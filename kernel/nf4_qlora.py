@@ -841,7 +841,9 @@ class _CompactBucketedDelta(torch.autograd.Function):
             torch.bmm(gdb, B[sg:sg + gb], out=gh[so:so + gb * w].view(gb, w, R))
             gBt.append(h[so:so + gb * w].view(gb, w, R).transpose(1, 2).bmm(gdb))
             so, sg = so + gb * w, sg + gb
-        del gd, B
+        # The loop variable is a view of `gd` and pins its storage: drop both, or the padded [P, N] grad stays live while the
+        # block `x` and its grad `gx` are built below (`del gd` alone frees nothing).
+        del gd, gdb, B
         x = torch.zeros(P, a_cat.shape[1], dtype=A.dtype, device=a_cat.device)
         x.index_copy_(0, flat, a_cat.to(A.dtype))
         gx = torch.empty_like(x)
@@ -852,7 +854,7 @@ class _CompactBucketedDelta(torch.autograd.Function):
             torch.bmm(ghb, A[sg:sg + gb], out=gx[so:so + gb * w].view(gb, w, -1))
             gAt.append(x[so:so + gb * w].view(gb, w, -1).transpose(1, 2).bmm(ghb))
             so, sg = so + gb * w, sg + gb
-        del x, gh, A
+        del x, gh, ghb, A                                                  # `ghb` is a view of `gh`: the same pin
         grad_a = None
         if ctx.needs_input_grad[0]:
             grad_a = gx.index_select(0, flat)                              # index_copy_'s backward for its source
