@@ -4,7 +4,7 @@
 
 Measured 2026-08-26 under PREREG-k8-fp8-compute-attn (+ its
 decode-path amendment). Receipts in `receipts-k8/` (RTX 5090, anchor
-7.26 ms, all arms knob-ON; instance destroyed, vast zero by-id and
+7.26 ms, all arms knob-ON; instance destroyed, none left running by-id and
 list).
 
 ```

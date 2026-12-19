@@ -2,7 +2,7 @@
 
 Measured 2026-08-25 under PREREG-k6b-productize. Receipts in
 `receipts-k6b/` (box 12: driver 580.119; box 13: driver 610.43,
-anchor-compliant at 7.34 ms; both instances destroyed, vast zero).
+anchor-compliant at 7.34 ms; both instances destroyed, none left running).
 
 ```
 K6-B VERDICT: PARTIAL  (both boxes)
