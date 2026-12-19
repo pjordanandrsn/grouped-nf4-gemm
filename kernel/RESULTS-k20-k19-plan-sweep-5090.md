@@ -2,10 +2,10 @@
 
 Measured 2026-10-01 under [`PREREG-k20-k19-plan-sweep-5090.md`](PREREG-k20-k19-plan-sweep-5090.md) (#420, `55bca8a`).
 Lane `k20-5090-1`:
-- **Box:** RTX 5090 (sm_120, driver 580.119.02, 475 W), torch 2.8.0+cu128 / triton 3.4.0, Vast instance 53653777.
+- **Box:** RTX 5090 (sm_120, driver 580.119.02, 475 W), torch 2.8.0+cu128 / triton 3.4.0, a rented instance.
 - **Code:** gnf4 at `55bca8a`, driven from experts4bit-qlora `bench/k20/` (#807, `360888a`).
 - **Cost:** $0.0615 (estimate $0.5625), about 3 minutes on the box. Destroyed 07:06:26Z, absent.
-- **Receipts:** [`receipts-k20/5090/`](receipts-k20/5090/), byte-identical to the adertha receipt store's.
+- **Receipts:** [`receipts-k20/5090/`](receipts-k20/5090/), byte-identical to the receipt store's.
 
 ```
 K20_VERDICT PROMISING: best/served 0.736 <= 0.77

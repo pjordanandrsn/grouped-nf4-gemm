@@ -4,7 +4,7 @@
 
 Measured 2026-08-26 under PREREG-k7-gemv-round2. Receipts in
 `receipts-k7/` (RTX 5090, gnf4 `a54445d`, anchor 7.28 ms; instance
-destroyed, vast zero by-id and list).
+destroyed, none left running by-id and list).
 
 ```
 K7 VERDICT: REFUTED  (ratio 0.903 = 41.6 / 46.1 us; PASS <= 0.39, PARTIAL <= 0.6)

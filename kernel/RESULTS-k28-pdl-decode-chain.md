@@ -16,8 +16,8 @@ Code under test: grouped-nf4-gemm at `afe815d` (0.36.0 with #448 and #449), torc
 
 ## The reading (`k28-5090-1`)
 
-**Host:** one RTX 5090 (sm_120, driver 580.95.05, 600 W, 3135 MHz) on an AMD EPYC 7C13 (256 threads), Vast
-instance 54112990 (machine 150527) at $0.58/h. **Cost:** $0.0237 (147 s). Teardown was proven at 06:11:33Z.
+**Host:** one RTX 5090 (sm_120, driver 580.95.05, 600 W, 3135 MHz) on an AMD EPYC 7C13 (256 threads), a rented host
+An instance at $0.58/h. **Cost:** $0.0237 (147 s). Teardown was proven at 06:11:33Z.
 
 **Timeline (the box's own log):** install at 06:10:23Z; the tripwire and the premise (`kernel/test_pdl.py` compiled on the
 card: **23 passed**, none skipped) until the bench at 06:10:46Z; the bench took 10.3 s; `TP_DONE` at 06:10:58Z.
@@ -73,7 +73,7 @@ non-gnf4 kernels than the glued graph does, so the served lane may read less. ll
 
 **Receipts** are in `receipts-k28/5090/`, with `SHA256SUMS`: `k28.json`, `summary.txt`, `forensics.txt`, `versions.txt`,
 `logs/pdl_contract.log`, `logs/k28_bench.log` and the teardown proof. The launcher's receipt and ledger row are in the
-receipt store (adertha-receipts `52253d0`; the ledger row landed with `4124b60`).
+receipt store (the receipt store `52253d0`; the ledger row landed with `4124b60`).
 
 The A2000 rehearsal's values in the pre-registration are not comparable to these: the synthetic stores come from the
 CUDA generator, whose stream depends on the device.

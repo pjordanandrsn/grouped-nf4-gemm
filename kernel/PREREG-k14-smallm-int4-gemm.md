@@ -143,7 +143,7 @@ shape as an observation; it does not clear anything.
 
 ## Where the runner lives, and why it is not here
 
-`pod-launch.sh` pins and stages exactly two repositories, `adertha` and `e4b`,
+`pod-launch.sh` pins and stages exactly two repositories, the launcher and `e4b`,
 by design — that allowlist is what makes "which code ran" answerable. So the
 box-side runner is `bench/k14/` in experts4bit-qlora, and it pins **this**
 repository the way P39 and P42 already do: a `GNF4_SHA` the box installs and
@@ -227,3 +227,5 @@ thing.
   K8 two-text perplexity gate that any adoption still requires.
 - **Budget unchanged** at ≤ $0.40 for the box. `k14-stagea`'s $0.03 counts
   against the $1.50 lane ceiling.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.
