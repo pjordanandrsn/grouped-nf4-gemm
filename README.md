@@ -36,11 +36,12 @@ GPU kernels need **Linux, an NVIDIA sm_80+ GPU, torch ≥ 2.8 and Triton ≥ 3.4
 CI tests Python 3.11. CPU pack/decode and provenance tools work without CUDA;
 macOS and Windows are not exercised by CI. ROCm and XPU are port targets.
 
-**New in 0.51.0:** with `NF4_QLORA_COMPACT_DELTA=1`, the compact delta's forward and backward each hold one padded
-block fewer at their peaks: the forward frees the zero-padded block before the delta is built, and the backward
-frees the rebuilt block before its grad. Every output and gradient is the same bytes as 0.50.0's. experts4bit-qlora's
-fit of Qwen3-30B-A3B's field recipe on a 24 GiB RTX 4090 (its TC1 amendment 78) ran on this code. The compact delta
-stays opt-in, and no memory or speed number is claimed in this package.
+**New in 0.52.0:** `build_group_tiles` keys its twin memo on the device and the current CUDA stream, and a graph
+capture neither reads nor fills it (#602): a caller that built tiles for the same sizes on two streams without
+ordering them could read a table before its upload landed. The grouped NF4 and MXFP4 GEMMs reach it when given host
+(list) group sizes on CUDA; tile values are unchanged, and the same-stream gate_up -> down twin still reuses its table.
+Also: `ColdTier` page-ins now equal misses, and the bucketed compact delta's backward frees its padded output grad
+before the block is rebuilt. No speed or memory number is claimed in this package.
 [Release notes](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/CHANGELOG.md)
 
 ## Try it on your GPU
