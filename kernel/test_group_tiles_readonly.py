@@ -96,3 +96,94 @@ def test_tensor_sizes_bypass_the_memo():
     for x, y in zip(a, b):
         assert torch.equal(x, y)
         assert x is not y
+
+
+# --- on CUDA the memo is per stream, and never used under capture -------------
+#
+# A memoized tile table is the result of an upload queued on the stream that
+# built it. The memo used to key on (sizes, block_m, device) only, so a second
+# stream got those tensors back with no dependency on that copy, and could read
+# the table before it landed (a private reproduction on one RTX 5090: a delayed
+# producer on one stream, the same sizes on another, and the consumer's
+# snapshot was wrong in 49 of 50 rounds). The key now carries the device index and the current
+# stream, as `to_device_i32`'s upload memo already did, and a capture neither
+# reads nor fills it. These tests drive the key on a CPU runner: the CUDA
+# queries are stubbed, and so is the upload, which counts its calls and returns
+# host tensors. The CUDA run of the same contract is
+# test_host_reuse.py::test_tile_memo_is_per_stream_and_capture_safe.
+
+_WANT = [[0, 16, 17, 22], [16, 1, 5, 12], [0, 0, 1, 2]]     # [17, 5, 12] at block_m 16
+
+
+class _FakeCuda:
+    def __init__(self):
+        self.stream = 101
+        self.capturing = False
+        self.uploads = 0
+
+
+def _fake_cuda(monkeypatch):
+    _build()
+    import nf4_grouped as NG
+    fc = _FakeCuda()
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "current_device", lambda: 0)
+    monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: fc.capturing)
+    monkeypatch.setattr(torch._C, "_cuda_getCurrentRawStream", lambda idx: fc.stream, raising=False)
+
+    def upload(seqs, device):
+        fc.uploads += 1
+        return [torch.tensor(s, dtype=torch.int32) for s in seqs]
+
+    monkeypatch.setattr(NG, "to_device_i32", upload)
+    NG._TILE_MEMO.clear()
+    return NG, fc
+
+
+def _tiles(NG, device=None):
+    out = NG.build_group_tiles([17, 5, 12], 16, device or torch.device("cuda", 0))
+    assert [t.tolist() for t in out] == _WANT
+    return out
+
+
+def test_cuda_twin_on_one_stream_is_still_a_hit(monkeypatch):
+    NG, fc = _fake_cuda(monkeypatch)
+    a = _tiles(NG)
+    b = _tiles(NG)
+    assert fc.uploads == 1 and all(x is y for x, y in zip(a, b))
+
+
+def test_cuda_memo_misses_on_another_stream(monkeypatch):
+    """The hazard itself: the second stream must build its own table."""
+    NG, fc = _fake_cuda(monkeypatch)
+    a = _tiles(NG)
+    fc.stream = 202
+    b = _tiles(NG)
+    assert fc.uploads == 2
+    assert all(x is not y for x, y in zip(a, b))
+
+
+def test_cuda_memo_resolves_the_device_index(monkeypatch):
+    """'cuda' and cuda:<current> name one device: the twin still hits."""
+    NG, fc = _fake_cuda(monkeypatch)
+    a = _tiles(NG, "cuda")
+    b = _tiles(NG, torch.device("cuda", 0))
+    assert fc.uploads == 1 and all(x is y for x, y in zip(a, b))
+
+
+def test_cuda_capture_neither_reads_nor_fills_the_memo(monkeypatch):
+    NG, fc = _fake_cuda(monkeypatch)
+    warm = _tiles(NG)                       # eager, memoized
+    fc.capturing = True
+    cap = _tiles(NG)                        # must stage its own copy
+    assert fc.uploads == 2 and all(x is not y for x, y in zip(cap, warm))
+    fc.capturing = False
+    again = _tiles(NG)                      # the capture did not replace the eager entry
+    assert fc.uploads == 2 and all(x is y for x, y in zip(again, warm))
+
+    NG._TILE_MEMO.clear()
+    fc.capturing = True
+    cap = _tiles(NG)
+    fc.capturing = False
+    eager = _tiles(NG)                      # nothing captured is served to an eager caller
+    assert fc.uploads == 4 and all(x is not y for x, y in zip(eager, cap))

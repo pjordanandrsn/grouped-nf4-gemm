@@ -771,6 +771,23 @@ def _to_device_i32(seqs, device):
 _TILE_MEMO: dict = {}
 
 
+def _tile_memo_key(sizes, block_m: int, device):
+    """The `_TILE_MEMO` key for a LIST call, or None when the memo must not be used.
+
+    A memoized table is the result of an upload queued on the stream that built it. On CUDA the key therefore carries
+    the device index and the raw current-stream handle (the same context `to_device_i32`'s upload memo keys on), so
+    another stream builds its own table instead of reading one whose copy it has no dependency on; the gate_up -> down
+    twin runs on one stream and still hits. Under capture there is no key: a captured graph stages its own copy, and an
+    eager caller is never handed a tensor a capture produced."""
+    dev = torch.device(device)
+    if dev.type == "cuda" and torch.cuda.is_available():
+        if torch.cuda.is_current_stream_capturing():
+            return None
+        idx = dev.index if dev.index is not None else torch.cuda.current_device()
+        return (tuple(sizes), block_m, idx, torch._C._cuda_getCurrentRawStream(idx))
+    return (tuple(sizes), block_m, str(device))
+
+
 def build_group_tiles(sizes, block_m: int, device):
     """Expand jagged group sizes into fixed M-tiles: (row0, valid_rows, group_idx).
 
@@ -785,7 +802,9 @@ def build_group_tiles(sizes, block_m: int, device):
     cannot corrupt a hit; tensor `sizes` bypass the memo (0-dim views are
     identity-hashed — a value key would be a hidden D2H). Callers must not
     mutate the returned tensors, which was already the contract (the kernel
-    only reads them).
+    only reads them). On CUDA a hit is per device and per current stream, and
+    a capture neither reads nor fills the memo (`_tile_memo_key`): a table
+    memoized on one stream is never returned to another.
 
     ``sizes`` is READ-ONLY here, and `int(m)` is what keeps it that way. When
     `sizes` is a tensor, `enumerate` yields 0-dim VIEWS into it, so a bare
@@ -796,13 +815,11 @@ def build_group_tiles(sizes, block_m: int, device):
     tensor — gate/up/down within a single MoE layer — saw `[0, 0]` on the
     second call.
     """
-    if isinstance(sizes, list):
-        key = (tuple(sizes), block_m, str(device))
+    key = _tile_memo_key(sizes, block_m, device) if isinstance(sizes, list) else None
+    if key is not None:
         hit = _TILE_MEMO.get(key)
         if hit is not None:
             return hit
-    else:
-        key = None
     t_row0, t_rows, t_group = [], [], []
     row = 0
     for g, m in enumerate(sizes):
