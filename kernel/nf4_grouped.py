@@ -769,6 +769,8 @@ def _to_device_i32(seqs, device):
 
 
 _TILE_MEMO: dict = {}
+# Read once at import (a hasattr on torch._C; it initializes nothing): a torch build without CUDA keeps the string key.
+_CUDA_COMPILED = torch.cuda._is_compiled()
 
 
 def _tile_memo_key(sizes, block_m: int, device):
@@ -778,14 +780,21 @@ def _tile_memo_key(sizes, block_m: int, device):
     the device index and the raw current-stream handle (the same context `to_device_i32`'s upload memo keys on), so
     another stream builds its own table instead of reading one whose copy it has no dependency on; the gate_up -> down
     twin runs on one stream and still hits. Under capture there is no key: a captured graph stages its own copy, and an
-    eager caller is never handed a tensor a capture produced."""
-    dev = torch.device(device)
-    if dev.type == "cuda" and torch.cuda.is_available():
-        if torch.cuda.is_current_stream_capturing():
-            return None
-        idx = dev.index if dev.index is not None else torch.cuda.current_device()
-        return (tuple(sizes), block_m, idx, torch._C._cuda_getCurrentRawStream(idx))
-    return (tuple(sizes), block_m, str(device))
+    eager caller is never handed a tensor a capture produced.
+
+    This runs on every list call, hits included, so it calls the CUDA bindings directly: a `torch.device` argument is
+    used as given rather than rebuilt, the capture query is the binding `torch.cuda.is_current_stream_capturing` wraps
+    (it creates no context), and there is no `torch.cuda.is_available()` probe, which reads an environment variable on
+    every call. A "cuda" device on a machine without one fails at the upload either way, as it did before the memo."""
+    dev = device if type(device) is torch.device else torch.device(device)
+    if dev.type != "cuda" or not _CUDA_COMPILED:
+        return (tuple(sizes), block_m, str(device))
+    if torch._C._cuda_isCurrentStreamCapturing():
+        return None
+    idx = dev.index
+    if idx is None:
+        idx = torch.cuda.current_device()
+    return (tuple(sizes), block_m, idx, torch._C._cuda_getCurrentRawStream(idx))
 
 
 def build_group_tiles(sizes, block_m: int, device):

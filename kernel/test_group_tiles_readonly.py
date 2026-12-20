@@ -126,9 +126,13 @@ def _fake_cuda(monkeypatch):
     _build()
     import nf4_grouped as NG
     fc = _FakeCuda()
+    # Both the torch.cuda wrappers and the torch._C bindings under them are stubbed, so the key may use either.
+    monkeypatch.setattr(NG, "_CUDA_COMPILED", True, raising=False)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.cuda, "current_device", lambda: 0)
+    monkeypatch.setattr(torch._C, "_cuda_getDevice", lambda: 0, raising=False)
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: fc.capturing)
+    monkeypatch.setattr(torch._C, "_cuda_isCurrentStreamCapturing", lambda: fc.capturing, raising=False)
     monkeypatch.setattr(torch._C, "_cuda_getCurrentRawStream", lambda idx: fc.stream, raising=False)
 
     def upload(seqs, device):
@@ -168,6 +172,24 @@ def test_cuda_memo_resolves_the_device_index(monkeypatch):
     NG, fc = _fake_cuda(monkeypatch)
     a = _tiles(NG, "cuda")
     b = _tiles(NG, torch.device("cuda", 0))
+    assert fc.uploads == 1 and all(x is y for x, y in zip(a, b))
+
+
+def test_torch_without_cuda_never_queries_a_stream(monkeypatch):
+    """On a torch build without CUDA, a "cuda" key stays the string key: no CUDA binding is called."""
+    NG, fc = _fake_cuda(monkeypatch)
+
+    def refuse(*a):
+        raise AssertionError("a CUDA query on a build without CUDA")
+
+    monkeypatch.setattr(NG, "_CUDA_COMPILED", False, raising=False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    for name in ("is_current_stream_capturing", "current_device"):
+        monkeypatch.setattr(torch.cuda, name, refuse)
+    for name in ("_cuda_isCurrentStreamCapturing", "_cuda_getCurrentRawStream", "_cuda_getDevice"):
+        monkeypatch.setattr(torch._C, name, refuse, raising=False)
+    a = _tiles(NG, "cuda:0")
+    b = _tiles(NG, "cuda:0")
     assert fc.uploads == 1 and all(x is y for x, y in zip(a, b))
 
 
