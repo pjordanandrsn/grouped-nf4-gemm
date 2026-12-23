@@ -82,6 +82,14 @@ def main(d):
     for ad in ("bf16", "fp32"):
         bka_box.main(["model", "--out", d, "--model", ck, "--data", os.path.join(d, "data.json"), "--adapters", ad, "--smoke"])
     bka_box.main(["reduce", "--out", d])
+    # the smoke files are void as readings, but what the stage writes must pass the reducer's own checks of a whole cell
+    for ad in ("bf16", "fp32"):
+        with open(os.path.join(d, f"model-{ad}.json")) as f:
+            pres = json.load(f)["presentations"]
+        for s in bka_box.SHAPES:
+            c = bka_box.read_cell([p for p in pres if p["shape"] == s])
+            print("BKA_REHEARSED", ad, s, c["defects"], c.get("cos_defects"), "admitted", c.get("admitted"), "cos_min", c.get("cos_min"))
+            assert not c["defects"] and not c["cos_defects"]
 
 
 if __name__ == "__main__":

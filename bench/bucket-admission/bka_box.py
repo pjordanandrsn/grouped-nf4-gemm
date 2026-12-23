@@ -2,7 +2,7 @@
 """Bucket-aware admission (#609) on one GPU: is a skewed LoRA delta faster as buckets than on the per-expert loop, and does it cost
 memory? The bars are in PREREG-bka.md. Three stages, each writing one JSON file:
 
-    bka_box.py replay --out DIR                                    single calls, no model; exit 40 when the saving is under the stop bar
+    bka_box.py replay --out DIR                                    single calls, no model; exit 40 at the stop rule
     bka_box.py model  --out DIR --model M --data F --adapters bf16|fp32    one load, each micro-batch with the flag off and on
     bka_box.py reduce --out DIR                                    verdict.json
 
@@ -10,6 +10,7 @@ memory? The bars are in PREREG-bka.md. Three stages, each writing one JSON file:
 """
 import argparse
 import json
+import math
 import os
 import statistics
 import sys
@@ -22,7 +23,7 @@ ORDERS = (("off", "on", "on", "off"), ("on", "off", "off", "on"))          # ABB
 SHAPES = {"packed": (1, 4096), "short": (32, 128)}                         # both 4,096 tokens: 32,768 routed rows a call at top-8
 E, TOPK, R, ALPHA, SEED = 128, 8, 16, 16, 3407
 ROWS, ROUNDS, COS_ROWS = 8, 2, 2
-STOP_MS = 10.0                       # replay: stop when a counted call saves less than this, for both adapter dtypes
+STOP_MS = 10.0                       # replay: stop when a counted call saves less than this with either adapter dtype
 TIME_BAR, SELF_LO, SELF_HI, MIN_ADMITTED, COS_BAR, PEAK_BAR = 0.985, 0.99, 1.01, 10, 0.999, 32 * 2 ** 20
 CUDA = torch.cuda.is_available()
 
@@ -79,6 +80,11 @@ def delta_unit(fn, a, A, B, gout):
     a, A, B = (t.detach().requires_grad_(True) for t in (a, A, B))
     fn(a, A, B).backward(gout)
     return a.grad, A.grad, B.grad
+
+
+def saves_too_little(saved_ms):
+    """The stop rule: T needs both adapter dtypes, so one that saves under ``STOP_MS`` a counted call ends the run."""
+    return not all(v >= STOP_MS for v in saved_ms.values())
 
 
 def replay(a):
@@ -143,8 +149,10 @@ def replay(a):
 
     out["saved_ms"] = {ad: statistics.median(c["saved_ms_per_call"] for c in out["cells"] if c["adapters"] == ad) for ad in ("bf16", "fp32")}
     out["routed_as_meant"] = all(c["off"]["calls"].get("loop") == 2 and c["on"]["calls"].get("adm_admitted") == 2 for c in out["cells"])
-    out["stop"] = not a.smoke and (not out["routed_as_meant"] or max(out["saved_ms"].values()) < STOP_MS)
+    out["stop"] = not a.smoke and saves_too_little(out["saved_ms"])
     dump(a.out, "replay.json", out)
+    if not out["routed_as_meant"]:
+        raise SystemExit("BKA REFUSED: a replayed call did not take the path it was meant to; nothing is read from it")
     print("BKA_REPLAY_DONE " + json.dumps({k: out[k] for k in ("saved_ms", "routed_as_meant", "stop")}), flush=True)
     return 40 if out["stop"] else 0
 
@@ -198,7 +206,7 @@ def model_stage(a):
     if n_fast <= 0 or not params:
         raise SystemExit(f"BKA REFUSED: enable_fast_train patched {n_fast} modules, {len(params)} trainable tensors")
     shapes = {"packed": (1, 64), "short": (4, 16)} if a.smoke else SHAPES
-    rows = token_rows(AutoTokenizer.from_pretrained(a.model), a.data, 2 if a.smoke else ROWS, shapes["packed"][1])
+    rows = token_rows(AutoTokenizer.from_pretrained(a.model), a.data, ROWS, shapes["packed"][1])
     out = {"smoke": a.smoke, "adapters": a.adapters, "n_fast": n_fast, "trainable": sum(p.numel() for p in params),
            "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if CUDA else "cpu", "presentations": []}
 
@@ -214,18 +222,22 @@ def model_stage(a):
         rec, loss = timed(lambda: step(rows[i].view(*shapes[shape]).to(dev)))
         return rec | {"shape": shape, "row": i, "arm": arm, "loss": float(loss)}
 
-    for shape in shapes:                                                    # compile, fill the allocator, settle the memos
-        for arm in ("off", "on"):
-            present(shape, 0, arm)
-    for rnd in range(1 if a.smoke else ROUNDS):
+    admits = {shape: [] for shape in shapes}
+    for shape in shapes:                                                    # uncounted: every row once with each arm, so nothing compiles,
+        for i in range(len(rows)):                                          # allocates or fills a memo for the first time inside a reading
+            present(shape, i, "off")
+            if present(shape, i, "on")["calls"].get("adm_admitted", 0):
+                admits[shape].append(i)
+    out["cos_rows"] = {shape: got[:COS_ROWS] for shape, got in admits.items()}   # the first rows on which the arms differ at all
+    for rnd in range(ROUNDS):
         for i in range(len(rows)):
             for shape in shapes:
                 ref = None
                 for pos, arm in enumerate(ORDERS[(rnd + i) % 2]):
                     rec = present(shape, i, arm) | {"round": rnd, "pos": pos}
-                    if rnd == 0 and i < COS_ROWS:                           # against the row's first presentation; outside the timing
+                    if rnd == 0 and i in out["cos_rows"][shape]:            # against the row's first presentation; outside the timing
                         if ref is None:
-                            ref, rec["ref"] = [p.grad.to("cpu", copy=True) for p in params], True
+                            ref = [p.grad.to("cpu", copy=True) for p in params]
                         else:
                             rec["cos"] = grads_cos(params, ref)
                     out["presentations"].append(rec)
@@ -240,37 +252,80 @@ def model_stage(a):
 
 # ---------------------------------------------------------------------------------------------------------------- reduce --
 
+def finite(x):
+    return isinstance(x, (int, float)) and math.isfinite(x)
+
+
+def defects(pres):
+    """Why one cell cannot be read, as a list; empty when it is whole. A cell is ``ROWS`` rows x ``ROUNDS`` rounds x 4 presentations."""
+    calls = lambda p, k: p["calls"].get(k, 0)                                                       # noqa: E731
+    bad = []
+    want = {(i, rnd, pos): arm for rnd in range(ROUNDS) for i in range(ROWS) for pos, arm in enumerate(ORDERS[(rnd + i) % 2])}
+    if len(pres) != len(want) or {(p["row"], p["round"], p["pos"]): p["arm"] for p in pres} != want:
+        return [f"{len(pres)} presentations, or not the registered rows, rounds and order; {len(want)} registered"]
+    if not all(finite(p["ms"]) and p["ms"] > 0 and finite(p["loss"]) and finite(p["peak"]) for p in pres):
+        bad.append("a time, loss or peak is not finite")
+    if any(calls(p, "loop") != calls(p, "adm_byte_refused") or calls(p, "adm_admitted") for p in pres if p["arm"] == "off"):
+        bad.append("an off presentation's loop calls are not its refused calls")
+    if any(calls(p, "loop") != calls(p, "adm_byte_refused") - calls(p, "adm_admitted") for p in pres if p["arm"] == "on"):
+        bad.append("an on presentation's loop calls are not its refused calls less its admitted ones")
+    if any(len({delta_calls(p) for p in pres if p["row"] == i}) != 1 for i in range(ROWS)):
+        bad.append("one row's presentations made different numbers of delta calls")
+    if not any(calls(p, "adm_admitted") for p in pres):
+        bad.append("no call was admitted, so the arms are the same")
+    return bad
+
+
+def delta_calls(p):
+    return sum(v for k, v in p["calls"].items() if not k.startswith("adm_"))
+
+
+def cos_defects(pres):
+    """Why a cell's gradients cannot be read: ``COS_ROWS`` rows, three finite cosines each, an admitted call in each."""
+    rows = sorted({p["row"] for p in pres if "cos" in p})
+    bad = [] if len(rows) == COS_ROWS else [f"cosines on {len(rows)} rows, {COS_ROWS} registered"]
+    for i in rows:
+        got = [p for p in pres if p["row"] == i and p["round"] == 0]
+        if sum("cos" in p for p in got) != 3 or not all(finite(p["cos"]) for p in got if "cos" in p):
+            bad.append(f"row {i}: not three finite cosines")
+        if not all(p["calls"].get("adm_admitted") for p in got if p["arm"] == "on"):
+            bad.append(f"row {i}: an on presentation admitted no call, so its cosine compares the loop with itself")
+    return bad
+
+
 def read_cell(pres):
     """One adapter dtype at one shape. Rows are paired: the same tokens, twice off and twice on, side by side."""
+    bad = defects(pres)
+    if bad:
+        return {"defects": bad}
     off, on = [p for p in pres if p["arm"] == "off"], [p for p in pres if p["arm"] == "on"]
-    first = sum(p["ms"] for p in off if p["pos"] in (0, 1))
-    second = sum(p["ms"] for p in off if p["pos"] in (2, 3))
     t_off, t_on = sum(p["ms"] for p in off), sum(p["ms"] for p in on)
     admitted = sum(p["calls"].get("adm_admitted", 0) for p in on)
-    n_calls = sum(v for p in off for k, v in p["calls"].items() if not k.startswith("adm_"))
-    loop = sum(p["calls"].get("loop", 0) for p in off)
-    return {"on_over_off": t_on / t_off, "off_self_pair": first / second, "admitted": admitted, "loop_share_of_calls": loop / n_calls,
-            "saved_ms_per_admitted_call": (t_off - t_on) / admitted if admitted else None,
+    cos_bad = cos_defects(pres)
+    return {"defects": [], "cos_defects": cos_bad, "on_over_off": t_on / t_off,
+            # each row's earlier off presentation over its later one, summed over rows and rounds: 1 when nothing drifts
+            "off_self_pair": sum(p["ms"] for p in off if p["pos"] < 2) / sum(p["ms"] for p in off if p["pos"] >= 2),
+            "admitted": admitted, "saved_ms_per_admitted_call": (t_off - t_on) / admitted,
+            "loop_share_of_calls": sum(p["calls"].get("loop", 0) for p in off) / sum(map(delta_calls, off)),
             "off_ms_median": statistics.median(p["ms"] for p in off),
+            "peak_rise_by_row": [max(p["peak"] for p in on if p["row"] == i) - max(p["peak"] for p in off if p["row"] == i) for i in range(ROWS)],
             "peak_off": max(p["peak"] for p in off), "peak_on": max(p["peak"] for p in on),
-            "cos_min": min((p["cos"] for p in pres if "cos" in p), default=None),
-            "loss_max_diff": max(abs(x["loss"] - y["loss"]) for x in off for y in on if x["row"] == y["row"]),
-            "off_admitted_none": not any(p["calls"].get("adm_admitted") for p in off),
-            "on_loop_is_refused_only": all(p["calls"].get("loop", 0) == p["calls"].get("adm_byte_refused", 0) - p["calls"].get("adm_admitted", 0) for p in on)}
+            "cos_min": None if cos_bad else min(p["cos"] for p in pres if "cos" in p),
+            "loss_max_diff": max(abs(x["loss"] - y["loss"]) for x in off for y in on if x["row"] == y["row"])}
 
 
 def verdict(cells):
-    """``cells``: {(adapters, shape): read_cell}. Time is read on the packed rows; peak and gradients on every cell."""
+    """``cells``: {(adapters, shape): read_cell}. Time is read on the packed rows; peak and gradients on every cell. One cell that is
+    missing or not whole leaves every bar UNTESTED."""
     v = {"T": "UNTESTED", "M": "UNTESTED", "G": "UNTESTED"}
-    packed = [c for (_, s), c in cells.items() if s == "packed"]
-    whole = len(cells) == 4 and all(c["off_admitted_none"] and c["on_loop_is_refused_only"] for c in cells.values())
-    if whole and all(SELF_LO <= c["off_self_pair"] <= SELF_HI and c["admitted"] >= MIN_ADMITTED for c in packed):
-        v["T"] = "HELD" if all(c["on_over_off"] <= TIME_BAR for c in packed) else "FALSIFIED"
-    if whole:
-        v["M"] = "HELD" if all(c["peak_on"] <= c["peak_off"] + PEAK_BAR for c in cells.values()) else "FALSIFIED"
-        if all(c["cos_min"] is not None for c in cells.values()):
+    if set(cells) == {(ad, s) for ad in ("bf16", "fp32") for s in SHAPES} and not any(c["defects"] for c in cells.values()):
+        packed = [c for (_, s), c in cells.items() if s == "packed"]
+        if all(SELF_LO <= c["off_self_pair"] <= SELF_HI and c["admitted"] >= MIN_ADMITTED for c in packed):
+            v["T"] = "HELD" if all(c["on_over_off"] <= TIME_BAR for c in packed) else "FALSIFIED"
+        v["M"] = "HELD" if all(max(c["peak_rise_by_row"]) <= PEAK_BAR for c in cells.values()) else "FALSIFIED"
+        if not any(c["cos_defects"] for c in cells.values()):
             v["G"] = "HELD" if all(c["cos_min"] >= COS_BAR for c in cells.values()) else "FALSIFIED"
-    v["default_on_licensed"] = set(v.values()) == {"HELD"}
+    v["default_on_licensed"] = all(v[k] == "HELD" for k in "TMG")
     return v
 
 
@@ -285,7 +340,7 @@ def reduce(a):
             d = json.load(f)
         if d["smoke"]:
             why.append(f"model-{ad}.json is a smoke file")
-        for s in ("packed", "short"):
+        for s in SHAPES:
             cells[ad, s] = read_cell([x for x in d["presentations"] if x["shape"] == s])
     v = {"void": why, "cells": {f"{a_}/{s}": c for (a_, s), c in cells.items()}}
     v.update(verdict({} if why else cells))
