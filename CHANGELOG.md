@@ -4,6 +4,22 @@
 
 Changes merged since the last release are one file each in [`changelog.d/`](changelog.d/); the release moves them into its section here. To add an entry, add `changelog.d/<pr-or-slug>.md`; never edit this section by hand.
 
+## 0.53.0 — 2026-12-22 — independent frozen and trainable NF4 expert layouts
+
+**0.53.0.** A training runtime can reorder packed NF4 rows while keeping the adapters in their original expert order, including during backward. This affects grouped NF4 training with host offload. Upgrade if you use profiled row placement or want the runtime to recognize the compact backward memory lifetime. Existing calls that supply both adapter matrices or omit both keep their current behavior. Callers that supplied only one must now supply the pair or omit both. Inference dispatch is unchanged.
+
+### Separate packed base placement from logical adapter order
+
+The optional frozen expert ID list addresses both the frozen projection and its input gradient. A row planner computes a minimum-row cover for a bounded number of contiguous transfers.
+
+### Expose the lifetime of compact bucket gradients
+
+The runtime planner can detect that the compact backward releases its output gradient before rebuilding the input.
+
+### Guard missing low-rank projection weights
+
+A grouped training call accepts an A/B pair or no adapter. An incomplete pair now raises before launching the base projection.
+
 ## 0.52.0 — 2026-12-20 — the tile memo is per stream and never used under capture
 
 **0.52.0.** `build_group_tiles` no longer hands a tile table built on one CUDA stream to another stream, and a CUDA
