@@ -17,7 +17,8 @@ change, so only what the prototype adds to it counts.
   everything else runs from a clone of it. experts4bit-qlora is not installed.
 - **Pins:** triton 3.4.0, transformers 5.18.0, bitsandbytes 0.50.2 (only the tests need the last two).
 - **Limits:** one box, one run. Every stage has its own time limit, 15 minutes at most, and none runs past the driver's deadline. The runner
-  stops before the install if the clone is not the commit it was staged from. The box needs no token.
+  stops before the install unless the clone holds exactly the registered `kernel/` directory, `layer_ab.py` and runner, by git's own hashes
+  and a comparison. The box needs no token.
 
 `grt_run.sh` runs, in this order:
 
@@ -48,13 +49,13 @@ change, so only what the prototype adds to it counts.
 - **Paired steps, not timed:** before those, six routings each run once under every arm. Gradients, loss and peak are compared there, on
   equal routings and from equal memory.
 - **Memory of earlier sizes:** the kernels keep recent group sizes in a few small tables. These are emptied before every step and again
-  before its backward, because in a model of 48 layers nearly every recompute finds its sizes gone.
+  before its backward, because in a model of 48 layers with its experts on the card nearly every recompute finds its sizes gone.
 
 ## Outcomes
 
 **C, each suite by itself:** PASSED if pytest ends 0, nothing is skipped, and every test that needs a card ran. FAILED if pytest ends 1 and
 a test failed for a reason that is not the machine's. Anything else is UNTESTED: a crash, a timeout, no report, a skip, or only failures
-that name a lost card, too little memory or a missing package.
+that name a lost card, too little memory or a missing package. An illegal memory access or a failed device assert is the code's.
 
 **B, at 4,096 tokens, for both adapter dtypes (bf16 and fp32):**
 
@@ -64,12 +65,14 @@ that name a lost card, too little memory or a missing package.
 | M, peak | the highest allocated peak of each paired routing, `device` against `reuse` | at most **32 MiB** above in every one | FALSIFIED |
 | T, step time | time of `device` over time of `reuse` in each block; the median of the 24 | at most **0.97** with both dtypes | FALSIFIED. UNTESTED if the self-pair of either arm leaves [0.99, 1.01] |
 
-- **The self-pair** is an arm's first step in a block over its second; the median of the 24. It is 1 when nothing drifts.
+- **The self-pair** is an arm's first step in a block over its second; the median of the 24. It is 1 when nothing drifts,
+  up to the difference between two routings (about 0.15 % on the median of the 24 by a CPU estimate).
 - **Medians, not sums:** one stalled step moves one block, not the reading. The ratio of sums is reported beside it.
 - **32 MiB** is what "no higher peak" means here, as in lane BKA. The prototype keeps about a quarter of a MiB more per layer between
   forward and backward by design.
-- **3 % is about ten times one call's rounding.** On a CPU, at the size of one registered call, the prototype's bf16 adapter gradients differ from the
-  bucketed path's by at most 0.27 %, and fp32 ones by less than 0.0001 %. An adapter gradient halved by mistake differs by 50 %.
+- **3 % is about four times the expected noise.** On a CPU, on a smaller eight-layer stack whose bf16 additions ran in random order, as a card's
+  may, the worst tensor differed by 0.67 % between `device` and `reuse`, and by 0.65 % between `host` and `reuse`. One expert's adapter
+  gradient left out differed by 7 % at the least, and a halved gradient by 50 %.
 
 **A cell that is not whole reads nothing.** T, M and A are all UNTESTED if, for either dtype:
 
@@ -91,7 +94,8 @@ that name a lost card, too little memory or a missing package.
 - **A FALSIFIED:** the prototype is wrong at this shape, and idea 2 stops until it is not.
 
 The 512-token cells are reported and move no verdict. At that length the baseline pads one single block, with fp32 adapters to one of a few
-fixed shapes, so the arms differ in more than the read.
+fixed shapes, so the arms differ in more than the read. Routing alone can move these ratios by about 1 %, and with fp32 adapters two timed
+steps may hold a kernel's first compile.
 
 **Failures.** A failed test is a result, and the run ends 0. If #613's tests do not pass, B is not run and reads UNTESTED. A suite without an
 answer, or a B that ran and left T, M or A UNTESTED, ends the run with code 19 after everything else has run. A crash in the 4,096-token A/B
@@ -99,13 +103,16 @@ or the reducer ends it with 29. Neither leaves the success marker. There is no s
 
 ## What it cannot show
 
-- **The offloaded case.** The layers stay on the card. A miss stops the resident case and says nothing about the offloaded one.
+- **The offloaded case.** The layers stay on the card. With experts offloaded, experts4bit-qlora also keeps the backward's index tensors
+  (`E4B_BACKWARD_INDEX_CACHE`, on by default there), which this stack does not have. A miss stops the resident case and says
+  nothing about the offloaded one.
 - **A real step's ratio.** The stack has no attention, router, norms or optimizer. A real step spends time elsewhere too, so its gain is
   likely to be smaller than this one. A plan kept for the recompute also has to be checked against the recompute's routes, which
   experts4bit-qlora does with one read per backward. Both `reuse` and `device` would need that check, and both leave it out.
 - **The full cost of new shapes.** A batched product costs the host more time on a shape the process has not met. In training nearly every
-  bucket shape is new; here about two thirds are, 82 % in the first 64 timed steps and 51 % in the last. `device` has one shape and does not
-  pay this, so on this point T can only be too hard on it. The ratios of the first and of the last eight blocks are reported.
+  bucket shape is new; here 78 % are, for each adapter dtype by itself: 88 to 89 % in the first third of the timed steps and 67 % in the last.
+  `device` has one shape and does not pay this, so on this point T can only be too hard on it. The ratios of the first and of
+  the last eight blocks are reported.
 - **Why**, from T alone: the prototype also pads its delta differently from the buckets. `device` against `device_read` is reported for that.
 - Real routing, another card, model, rank or batch shape, or training quality.
 

@@ -125,7 +125,7 @@ def test_a_missing_or_damaged_file_reads_nothing(d, tmp_path):
 
 @pytest.mark.parametrize("change,right", [
     (_set("paired", "diff", 0.03, **PAIR), True), (_set("paired", "diff", 0.0301, **PAIR), False),
-    (_set("paired", "diff", 0.5, draw=0, arm="device_read"), False), (_set("paired", "diff", NAN, **PAIR), False), (_set("paired", "diff", INF, **PAIR), False),
+    (_set("paired", "diff", 0.5, draw=0, arm="device_read"), False), (_set("paired", "diff", -INF, **PAIR), False), (_set("paired", "diff", NAN, **PAIR), False), (_set("paired", "diff", INF, **PAIR), False),
     (_set("paired", "loss", 0.5049, **PAIR), True), (_set("paired", "loss", 0.506, **PAIR), False), (_set("paired", "loss", 0.494, **PAIR), False),
     (_set("paired", "loss", NAN, **PAIR), False), (_set("timed", "loss", NAN, arm="device", block=9), False)])
 def test_a_wrong_answer_leaves_nothing_else_to_read(change, right, tmp_path):
@@ -313,7 +313,17 @@ def _fail(message, tag="failure"):
     ([(NEED, _fail("RuntimeError: called a synchronizing CUDA operation"))], 1, "FAILED"),
     ([(NEED, _fail("torch.AcceleratorError: CUDA error: device-side assert triggered"))], 1, "FAILED"),
     ([(NEED, _fail("torch.OutOfMemoryError: CUDA out of memory. Tried"))], 1, "UNTESTED"),
-    ([(NEED, _fail("torch.AcceleratorError: CUDA error: unspecified launch failure"))], 1, "UNTESTED"),
+    ([(NEED, _fail("torch.AcceleratorError: CUDA error: unspecified launch failure"))], 1, "FAILED"),
+    ([(NEED, _fail("torch.AcceleratorError: CUDA error: an illegal memory access was encountered\nCUDA kernel errors might be asynchronously reported at some other API call"))], 1, "FAILED"),
+    ([(NEED, _fail("RuntimeError: Triton Error [CUDA]: misaligned address"))], 1, "FAILED"),
+    ([(NEED, _fail("RuntimeError: CUDA error: invalid program counter"))], 1, "FAILED"),
+    ([(NEED, _fail("RuntimeError: cuBLAS error: CUBLAS_STATUS_EXECUTION_FAILED"))], 1, "FAILED"),
+    ([(NEED, _fail("RuntimeError: cuBLAS error: CUBLAS_STATUS_ALLOC_FAILED"))], 1, "UNTESTED"),
+    ([(NEED, _fail("RuntimeError: Triton Error [CUDA]: uncorrectable ECC error encountered"))], 1, "UNTESTED"),
+    ([(NEED, _fail("RuntimeError: Triton Error [CUDA]: invalid device context"))], 1, "UNTESTED"),
+    ([(NEED, _fail("RuntimeError: CUDA driver error: unknown error"))], 1, "UNTESTED"),
+    ([(NEED, _fail("RuntimeError: Unexpected error from cudaGetDeviceCount(). Did you run"))], 1, "UNTESTED"),
+    ([(NEED, _fail("ModuleNotFoundError: No module named 'transformers'"))], 1, "UNTESTED"),
     ([(NEED, _fail("RuntimeError: No CUDA GPUs are available")), ("test_x", _fail("AssertionError"))], 1, "FAILED"),
     ([(NEED, "<error/>")], 1, "UNTESTED"), ([(NEED, _fail("failed on setup", "error"))], 1, "UNTESTED"),
     ([(NEED, "<skipped/>")], 0, "UNTESTED"), ([(NEED, ""), ("test_x", "<skipped/>")], 0, "UNTESTED"),      # a skip is not a pass
