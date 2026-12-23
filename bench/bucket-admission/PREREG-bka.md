@@ -1,6 +1,6 @@
 # BKA: does bucket-aware admission make skewed training steps faster without raising the peak? (#609)
 
-**Status: run, see [RESULTS-bka.md](RESULTS-bka.md).** This is the draft. The registration is
+**Status: run. The results and receipts ship in their own pull request, linked from #610.** This is the draft. The registration is
 [experts4bit-qlora's copy](https://github.com/pjordanandrsn/experts4bit-qlora/blob/3cd5bfe02cd86544c472ab04cb22ffff30f4c64f/bench/bka/BKA-PREREG.md),
 which differs only in its status, its pins and how it names issues.
 
