@@ -1,6 +1,8 @@
 # BKA: does bucket-aware admission make skewed training steps faster without raising the peak? (#609)
 
-**Status: DRAFT, not registered.** No box has run. The maintainer registers it, fixes the pins and launches it.
+**Status: run, see [RESULTS-bka.md](RESULTS-bka.md).** This is the draft. The registration is
+[experts4bit-qlora's copy](https://github.com/pjordanandrsn/experts4bit-qlora/blob/3cd5bfe02cd86544c472ab04cb22ffff30f4c64f/bench/bka/BKA-PREREG.md),
+which differs only in its status, its pins and how it names issues.
 
 ## Question
 

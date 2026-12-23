@@ -9,5 +9,8 @@ loop because of a block it would not have built.
   the call is under the bucket gate, when a path is forced, or when `NF4_QLORA_PAD_WASTE_LIMIT` refuses it.
 - **Record.** `BUCKET_ADMISSION_STATS`: `byte_refused` counts every such call with the flag on or off, `admitted` and `too_big` split
   them with it on. `LORA_PAD_WASTE["last_bytes_bucketed"]` is the size used.
-- **Tested** (#609). CPU only: the admitted call is the bucketed delta byte for byte, and equals the loop to the existing tests' bound. No GPU
-  test, step time or memory peak was read, so the flag stays off.
+- **Tested** (#609). The admitted call is the bucketed delta byte for byte, and equals the loop to the existing tests' bound, on a CPU and on
+  an RTX 5090.
+- **Measured** on one RTX 5090 with Qwen3-30B-A3B (`bench/bucket-admission/RESULTS-bka.md`): packed steps took 0.908 (bf16 adapters) and 0.901
+  (fp32) of their time and no peak rose, but the gradients' cosine against the loop fell to 0.9982, under the registered 0.999. So the flag
+  stays off.

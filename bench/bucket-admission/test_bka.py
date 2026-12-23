@@ -1,5 +1,7 @@
 """bka_box.py on a CPU: the replay stage at a small size, and the verdict rule on made-up cells (PREREG-bka.md)."""
 import json
+import pathlib
+import shutil
 
 import bka_box as B
 import pytest
@@ -145,6 +147,16 @@ def test_a_missing_cell_or_file_reads_nothing(tmp_path):
     _all(read(), "UNTESTED")
     (tmp_path / "model-fp32.json").write_text(json.dumps(whole))
     _all(read(), "HELD")
+
+
+def test_the_committed_receipts_read_as_the_results_file_says(tmp_path):
+    got = pathlib.Path(__file__).parent / "receipts" / "bka-5090-1"
+    for ad in ("bf16", "fp32"):
+        shutil.copy(got / f"model-{ad}.json", tmp_path)
+    assert B.main(["reduce", "--out", str(tmp_path)]) == 0
+    v, box = (json.loads((d / "verdict.json").read_text()) for d in (tmp_path, got))
+    assert [v[k] for k in ("T", "M", "G", "default_on_licensed", "void")] == ["HELD", "HELD", "FALSIFIED", False, []]
+    assert all(v[k] == box[k] for k in box if k != "cells") and all(v["cells"][c].items() >= box["cells"][c].items() for c in box["cells"])
 
 
 def test_the_numbers_of_a_cell():
