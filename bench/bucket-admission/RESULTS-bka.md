@@ -79,7 +79,7 @@ Both would need a registration of their own before any new claim about the defau
 ## Receipts
 
 [`receipts/bka-5090-1/`](receipts/bka-5090-1/): every presentation (`model-bf16.json`, `model-fp32.json`), the replay, the box's own verdict and
-summary, versions and test logs. `verdict-rerun.json` is the same data through this branch's reducer. That has two changes made after the
+summary, versions and test logs. One line is shortened: numpy's in `versions.txt` held its package's build path. `verdict-rerun.json` is the same data through this branch's reducer. That has two changes made after the
 launch and before the data was read here: a peak of 0 leaves a cell unread, and the medians are reported. Neither changes an outcome.
 
 To rerun it, copy the folder and run `python bka_box.py reduce --out COPY`, which overwrites the copy's `verdict.json`.

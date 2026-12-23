@@ -1,7 +1,7 @@
 bitsandbytes==0.50.2
 experts4bit-qlora @ git+https://github.com/pjordanandrsn/experts4bit-qlora.git@99e470bf7cbd5f3462516efa9c3db7183d432d5b
 grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@924cc0d2f367bc6c2969f244f6d85c461106af9e
-numpy @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_numpy_1753401560/work/dist/numpy-2.3.2-cp311-cp311-linux_x86_64.whl#sha256=469440884ff65cdd5601d2ff9e1c5b9bcc2d8176c37e37ec78a0666703a54157
+numpy==2.3.2
 torch==2.8.0+cu128
 transformers==5.18.0
 triton==3.4.0
