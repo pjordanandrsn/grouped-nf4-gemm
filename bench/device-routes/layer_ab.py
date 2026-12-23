@@ -38,8 +38,10 @@ MUST_RUN = {"612": ("test_forward_matches_transformers_reference", "test_lora_de
                     "test_recompute_retains_no_dense_weights", "test_bytes_bitidentical_after_training_steps", "test_loss_descends",
                     "test_fused_matches_loop", "test_fused_repeated_calls_are_bitwise_identical", "test_the_compiled_fused_path_equals_the_loop"),
             "613": ("test_compiled_call_equals_the_host_one_and_never_synchronizes",)}
-#: A failure that says this is about the machine, not the code. (A device-side assert is a bad index: the code.)
-MACHINE = re.compile(r"out of memory|CUDA error(?!: device-side assert)|CUDA unknown|No CUDA|cuBLAS error|ImportError|ModuleNotFoundError|No space left", re.I)
+#: A failure that says this is about the machine, not the code: too little memory, a missing package, a lost card. Everything else is the
+#: code's, an illegal memory access and a device-side assert included.
+MACHINE = re.compile(r"out of memory|ALLOC_FAILED|bad_alloc|No space left|ImportError|ModuleNotFoundError|No CUDA|cudaGetDeviceCount|NOT_INITIALIZED"
+                     r"|CUDA.{0,40}(unknown error|ECC error|invalid device context|busy or unavailable|initialization|driver)", re.I | re.S)
 
 
 def order_of(block):
@@ -233,7 +235,7 @@ def finite(x):
 
 def same_answer(row, ref):
     """Gradients and loss of one paired step against ``reuse`` on the same routing."""
-    return row["diff"] <= DIFF_BAR and finite(row["loss"]) and abs(row["loss"] / ref["loss"] - 1) <= LOSS_BAR
+    return 0 <= row["diff"] <= DIFF_BAR and finite(row["loss"]) and abs(row["loss"] / ref["loss"] - 1) <= LOSS_BAR
 
 
 def defects(cell, adapters, tokens):

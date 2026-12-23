@@ -8,6 +8,8 @@
 # other failure ends it at once, without the success marker. Codes are ones tc1_drive.sh passes on: 9 a lever, git, the wrong commit or
 # the install; 12 the card or torch; 13 disk; 18 CUDA; 19 no answer; 29 the A/B or the reducer; 130 interrupted.
 # Every stage has its own time limit, and none runs past the driver's deadline. No token is needed: launch with HF_TOKEN_FILE=/dev/null.
+# KIT is git's own names for the registered commit's kernel/ (both pull requests' code) and layer_ab.py: another commit is refused.
+KIT="8a8cf3b94c50850043daf07f420c298b90611257 fa8b7d9029c3566c16203add4e246f915a02f8a2"
 set -uo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 ROOT=${GRT_ROOT:-/root}; W=$ROOT/tc1; cd "$W" || exit 9          # GRT_ROOT is for test_grt_run.py
@@ -34,7 +36,8 @@ case "$card" in "2.8.0+cu128 (12, 0) "*5090*) ;; *) stop 12 "registered: torch 2
 command -v git > /dev/null || stop 9 "no git: not the registered image"
 { timeout "$(lim 300)" git clone -q https://github.com/pjordanandrsn/grouped-nf4-gemm.git "$SRC" && git -C "$SRC" checkout -q "$GNF4_SHA"; } > logs/clone.log 2>&1 || { log "CLONE FAILED"; finish 9; }
 AB=$SRC/bench/device-routes/layer_ab.py
-[ -s "$AB" ] && cmp -s "$SELF" "$SRC/bench/device-routes/grt_run.sh" || stop 9 "$GNF4_SHA is not the commit this runner was staged from"
+GOT=$(git -C "$SRC" rev-parse HEAD:kernel HEAD:bench/device-routes/layer_ab.py 2> /dev/null | tr '\n' ' ')
+[ "$GOT" = "$KIT " ] && cmp -s "$SELF" "$SRC/bench/device-routes/grt_run.sh" || stop 9 "$GNF4_SHA does not hold the registered kernels and script: $GOT"
 echo "torch==2.8.0" > constraints.txt
 timeout "$(lim 900)" python -m pip install -q --no-input --prefer-binary -c constraints.txt "triton==3.4.0" "transformers==5.18.0" "bitsandbytes==0.50.2" \
   safetensors pytest numpy > logs/pip.log 2>&1 || { tail -5 logs/pip.log; log "PIP FAILED"; finish 9; }

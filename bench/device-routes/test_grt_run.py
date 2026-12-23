@@ -16,6 +16,8 @@ case "$me" in
   timeout) shift; exec "$@" ;;
   df) echo Avail; bad disk && echo 9G || echo 200G ;;
   git) bad clone && exit 1
+    case "$*" in *rev-parse*) [ -s "$2/bench/device-routes/layer_ab.py" ] || { echo HEAD:kernel; exit 128; }
+      set -- $(sed -n 's/^KIT="\\(.*\\)"$/\\1/p' "$GRT_KIT/grt_run.sh"); bad other-kernels && set -- 0 "$2"; bad other-script && set -- "$1" 0; printf '%s\\n' "$@"; exit 0 ;; esac
     if [ "$1" = clone ]; then
       mkdir -p "$4/kernel" "$4/bench/device-routes"; bad old-commit && exit 0
       cp "$GRT_KIT"/* "$4/bench/device-routes/" 2> /dev/null; bad other-runner && echo >> "$4/bench/device-routes/grt_run.sh"
@@ -65,6 +67,7 @@ def test_a_good_run_does_everything_in_order(tmp_path):
 
 @pytest.mark.parametrize("fail,code,never", [
     ("cuda", 18, "clone"), ("card", 12, "clone"), ("disk", 13, "clone"), ("clone", 9, "-m pip"), ("old-commit", 9, "-m pip"), ("other-runner", 9, "-m pip"),
+    ("other-kernels", 9, "-m pip"), ("other-script", 9, "-m pip"),
     ("install", 9, "-m pytest"),
     ("ab", 29, " reduce "), ("no-file", 29, " reduce "), ("reduce", 29, "test_nf4_grouped.py"), ("no-verdict", 29, "test_nf4_grouped.py")])
 def test_a_failure_ends_the_run(fail, code, never, tmp_path):
@@ -99,6 +102,10 @@ def test_no_stage_runs_past_the_deadline(deadline, limits, tmp_path):
     rc, calls, _ = _run(tmp_path, TC1_DEADLINE_EPOCH=epoch)
     given = {line.split()[1] for line in calls.splitlines() if re.match(r"timeout \d+ (git|python -m|python \S+ run)", line)}
     assert rc == 0 and given == limits
+
+
+def test_the_registered_code_is_named_by_two_git_hashes():
+    assert re.search(r'^KIT="[0-9a-f]{40} [0-9a-f]{40}"$', (HERE / "grt_run.sh").read_text(), re.M)
 
 
 def test_a_set_lever_is_refused(tmp_path):
