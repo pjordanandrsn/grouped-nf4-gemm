@@ -69,4 +69,4 @@ byte, on another machine. To repeat that, copy the folder and run `python layer_
 Two older suites, `test_nf4_grouped.py` and `test_eids_forms.py`, passed on the same card (77 tests). They cover the one shipped function this pull request
 changes.
 
-The branch has since taken main (#610, bucket-aware admission, off by default). `nf4_device_routes.py`, `nf4_grouped.py` and `layer_ab.py` are as measured.
+The branch has since taken main: #610 (bucket-aware admission, off by default), and #611 and #612, whose files the A/B does not load. `nf4_device_routes.py`, `nf4_grouped.py` and `layer_ab.py` are as measured.
