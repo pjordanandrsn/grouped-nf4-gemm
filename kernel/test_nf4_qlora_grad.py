@@ -186,7 +186,8 @@ def test_backward_holds_one_decoded_expert_at_a_time():
     a_c = torch.randn(2 * BIG_E, BIG_K, device="cuda",
                       dtype=torch.bfloat16).requires_grad_(True)
 
-    torch.cuda.synchronize(); torch.cuda.empty_cache()
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
     base = torch.cuda.memory_allocated()
     torch.cuda.reset_peak_memory_stats()
     out = FusedGroupedNf4.apply(a_c, packed_c, absmax_c, sizes, eids)
@@ -492,3 +493,34 @@ def test_p46_grouped_mm_refuses_on_cpu_and_matches_on_cuda(monkeypatch):
     except RuntimeError as e:
         pytest.skip(f"torch._grouped_mm not available on this device: {e}")
     assert got.shape == ref.shape and torch.allclose(got.float(), ref.float(), atol=2e-2, rtol=2e-2)
+
+
+@pytest.mark.skipif(not CUDA, reason="requires CUDA")
+@pytest.mark.parametrize("adapters", [False, True])
+def test_physical_row_order_keeps_logical_gradients(monkeypatch, adapters):
+    """Only base weights move. The trainable delta and its gradients stay logical."""
+    from nf4_qlora import ExpertRowOrder
+
+    if not torch.cuda.is_bf16_supported():
+        pytest.skip("requires BF16")
+    monkeypatch.setenv("GNF4_TRAIN_GEMM", "fused")
+    p, a = (t.cuda() for t in _packed_stack(seed=315))
+    layout = ExpertRowOrder([3, 0, 2, 1])
+    ids, sizes = [0, 1, 3], [2, 4, 1]
+    x = torch.randn(sum(sizes), K, device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    dy = torch.randn(sum(sizes), N, device="cuda", dtype=torch.bfloat16)
+    pair = tuple(torch.randn(shape, device="cuda", dtype=x.dtype, requires_grad=True)
+                 for shape in ((E, R, K), (E, N, R))) if adapters else ()
+
+    def run(packed, scales, **kwargs):
+        out = fused_grouped_lora(x, packed, scales, sizes, ids, *pair, **kwargs)
+        return (out.detach(), *torch.autograd.grad(out, (x, *pair), dy))
+
+    ref = run(p, a)
+    order = list(layout.order)
+    got = run(p[order], a[order], frozen_expert_ids=layout.slots(ids))
+    for original, reordered in zip(ref, got):
+        assert original.isfinite().all() and original.count_nonzero()
+        assert torch.equal(original, reordered)
+    with pytest.raises(ValueError):
+        run(p, a, frozen_expert_ids=[0, E, 1])

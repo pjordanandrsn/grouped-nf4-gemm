@@ -213,6 +213,22 @@ fallback above a size threshold).
 with an optional 8-bit nested trio (`absmax_8bit`/`absmax_code`/`absmax_offset`). We adopt
 what is actually in the code.
 
+### Frozen row placement during training
+
+`nf4_qlora.fused_grouped_lora` accepts a keyword-only `frozen_expert_ids`.
+Each element is the physical packed-row index for the corresponding logical
+group in `expert_ids`. The packed projection, its scales, the input gradient
+and any replacement weights returned by `weights_fn` must use the same order.
+The token grouping, trainable matrices and their gradients use logical IDs.
+Omitting the keyword selects the identity mapping. Supply both LoRA matrices
+or omit both when the projection is frozen. An incomplete pair raises.
+
+`nf4_qlora.ExpertRowOrder(order)` requires a complete slot-to-ID permutation.
+`slots(ids)` maps the groups to physical slots. `plan(ids, limit)` returns a
+minimum-row covering set of at most `limit` half-open ranges. A range can
+contain unrequested rows. Keep the mapping and staged buffers alive for every
+consumer. The caller orders transfers and verifies actual coverage before reads.
+
 ## Kernel tiers (mirroring #1949's structure)
 
 | tier | target | dtype | this project's scope |
