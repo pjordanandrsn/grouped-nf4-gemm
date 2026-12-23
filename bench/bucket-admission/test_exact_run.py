@@ -15,11 +15,13 @@ case "$me" in
   timeout) shift; exec "$@" ;;
   sha256sum) bad data && echo "00  data.json" || echo "68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json" ;;
   df) echo Avail; bad disk && echo 90G || echo 200G ;;
-  git) bad clone && exit 1; [ "$1" = clone ] && mkdir -p "$4/kernel"; exit 0 ;;
+  git) bad clone && exit 1; [ "$1" = clone ] && mkdir -p "$4/kernel" "$4/bench/bucket-admission"; exit 0 ;;
   python) case "$*" in
       *get_device_name*) bad cuda && exit 1; bad card && echo "2.8.0+cu128 (8, 9) NVIDIA GeForce RTX 4090" || echo "2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090" ;;
       *"-m pip"*) bad install && exit 1; exit 0 ;;
-      *"-m pytest"*) bad tests && exit 1; exit 0 ;;
+      *"exact_box.py --help"*) bad staged && exit 1; exit 0 ;;
+      *"-m pytest test_bucket"*) bad tests && exit 1; exit 0 ;;
+      *"-m pytest test_exact"*) bad arm-tests && exit 1; exit 0 ;;
       *snapshot_download*) bad fetch && exit 1; mkdir -p "$EXACT_ROOT/snap"; echo "$EXACT_ROOT/snap" ;;
       *"--adapters bf16"*) bad model-bf16 && exit 1; echo '{}' > exact-bf16.json; echo 'EXACT_ROW {}' ;;
       *"--adapters fp32"*) bad model-fp32 && exit 1; bad no-file || echo '{}' > exact-fp32.json; exit 0 ;;
@@ -54,8 +56,8 @@ def test_a_good_run(tmp_path):
 
 
 @pytest.mark.parametrize("fail,code,never", [
-    ("data", 78, "get_device_name"), ("cuda", 18, "-m pip"), ("card", 12, "-m pip"), ("disk", 13, "-m pip"), ("install", 9, "git clone"),
-    ("clone", 9, "-m pytest"), ("tests", 19, "snapshot_download"), ("fetch", 15, "--adapters"), ("model-bf16", 29, "--adapters fp32"),
+    ("data", 78, "get_device_name"), ("cuda", 18, "-m pip"), ("card", 12, "-m pip"), ("disk", 13, "-m pip"), ("staged", 9, "-m pip"), ("install", 9, "git clone"),
+    ("clone", 9, "-m pytest"), ("tests", 19, "test_exact.py"), ("arm-tests", 19, "snapshot_download"), ("fetch", 15, "--adapters"), ("model-bf16", 29, "--adapters fp32"),
     ("model-fp32", 29, "exact_box.py reduce"), ("no-file", 29, "exact_box.py reduce"), ("reduce", 29, None), ("no-verdict", 29, None),
     ("damaged", 29, None)])
 def test_the_first_failure_ends_the_run(fail, code, never, tmp_path):

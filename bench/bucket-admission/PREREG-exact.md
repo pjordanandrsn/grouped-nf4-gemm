@@ -15,7 +15,8 @@ which one is off, if either is. **Measured against the same calls done in float6
   4,096 tokens, each as 1 x 4,096 (`packed`) and as 32 x 128 (`short`).
 - **Pins:** experts4bit-qlora `99e470bf7cbd5f3462516efa9c3db7183d432d5b`, transformers 5.18.0, bitsandbytes 0.50.2. The grouped-nf4-gemm commit is named
   at registration. Every other switch is at its default.
-- **First, on the card:** `test_bucket_admission.py` must pass, or the run ends before the checkpoint is fetched.
+- **First, on the card:** `test_bucket_admission.py` and `test_exact.py` must pass, or the run ends before the checkpoint is fetched. The second
+  checks there that `exact` is the float64 delta to one rounding.
 - **Then one load per adapter dtype,** bf16 and fp32. Each of the 16 rows runs forward and backward five times, once per arm: 160 presentations in
   all. No optimizer step, so all arms of a row start from the same weights. Nothing is timed.
 
@@ -33,38 +34,47 @@ which one is off, if either is. **Measured against the same calls done in float6
 
 ## Bar
 
-**N, no farther from exact.** For each row: the distance of `buckets` over the mean distance of `loop` and `loop2`. For each adapter dtype the median
-of the 16 rows must be at most **1.25**, and the buckets may be farther in at most **12** of the 16.
+**N, no farther from exact.** For each row, the ratio: the distance of `buckets` over the mean distance of `loop` and `loop2`. For each adapter dtype
+the median of the 16 ratios must be at most **1.25**, and at most **12** of the 16 may be above **1.05**.
 
 - **HELD:** both hold with both adapter dtypes. **FALSIFIED:** anything else that is whole.
-- If each row were a fair coin, 13 or more of 16 would come up about 1 time in 100. The rows are not independent: each token row is used in both
-  shapes, and with both adapter dtypes.
-- The second half is strict on purpose. Buckets that are farther by a hair on nearly every row fail it, whatever the median says.
+- **Why 1.05 and not 1:** two sound paths are not a fair coin. In the CPU rehearsal, with nothing planted, the buckets came out farther in 12 of 16 rows
+  with one torch version and in 15 of 16 with another, by 0.2 and 0.6 % at the median. Without a margin a difference of that size would read as FALSIFIED.
+- **Were each row a fair coin even so,** 13 or more of 16 would come up about 1 time in 100 per adapter dtype. The rows are not independent: each token
+  row is used in both shapes, and with both adapter dtypes.
+- **Two outcomes to read with care.** FALSIFIED with a median near 1.05 means a small excess on nearly every row, not a broken path. HELD with a median
+  just under 1.25 means up to a quarter farther. The result says which it is and gives how many rows are above 1.
 
 **Not whole, so N is UNTESTED,** if for either adapter dtype:
 
 - the file is missing, or the presentations are not the registered rows and arms in the registered order;
 - a loss, a distance or a length is missing or not finite, or there are not 48 layers;
-- the adapters are not stored in the dtype named;
+- the adapters are not stored in the dtype named, or the four adapter tensors are not the same in every layer;
 - a presentation refused no call, or its refused calls did not all go where its arm sends them;
 - presentations made different numbers of delta calls; or
-- `loop` or `loop2` has the same gradients as `exact`, which would mean that `exact` did not run.
+- `exact` cannot serve as the reference:
+  - `loop` or `loop2` has the same gradients as `exact` on a row, or `loop` has the same loss as `exact` on every row: `exact` did not run;
+  - the median distance of `loop` is above **0.15**. In BKA the loop and the buckets were about 0.06 apart at the worst, so both cannot be that far from
+    a sound reference; or
+  - the losses of `loop` and `loop2` differ by more than **0.1 %** on a row. In BKA every arm repeated its loss to the last bit.
 
 A crash ends the run with a non-zero code and no success marker. There is no second run without an amendment pushed before it.
 
 ## Reported, no bar
 
-- **What the distances mean:** `loop2` from `loop` is the run's own noise. `jitter` from `loop` is how far the smallest possible change moves the
-  gradient. If that is about as far as `buckets` is from `loop`, BKA's gap is the model's sensitivity and not one path's error.
+- **What the distances mean:** `loop2` from `loop` is the run's own noise. `jitter` from `loop` is how far a change of one place in every output value
+  of the refused calls moves the gradient. If that is at least as far as `buckets` is from `loop`, BKA's gap needs no error in either path to explain
+  it. That does not show there is none. `jitter` leaves the rounding of the calls' own backward alone.
 - **Routing:** for every arm and layer, how many tokens chose other experts than under `exact`, and the first layer where any did.
-- The distances layer by layer, every loss, and the group sizes of every refused call. BKA did not record those.
+- **Layer by layer and tensor by tensor,** every distance. Also every loss, and for every arm but `buckets` the layer and group sizes of each refused
+  call of the forward. BKA did not record those.
 
 ## What each outcome licenses
 
 | outcome | what follows |
 |---|---|
 | N HELD | A pull request may propose bucket-aware admission as the default. It rests on BKA's time and peak bars and on this. BKA's gradient bar stays FALSIFIED, and the pull request says so. |
-| N FALSIFIED | It stays opt-in. The routing record says whether the paths part inside the delta or only after a layer's routing changed. |
+| N FALSIFIED | It stays opt-in. The distances by layer and the routing record show where the paths part. They do not show why: every layer's gradient also carries what later layers send back. |
 | N UNTESTED | Nothing. |
 
 ## What it cannot show
@@ -72,13 +82,16 @@ A crash ends the run with a non-zero code and no success marker. There is no sec
 - **The exact gradient of the model.** `exact` is exact only in the calls it replaces. The frozen kernel and everything else still round. That is the
   right reference for this switch and no reference for the rest.
 - **An error in the loop's own algebra.** `exact` runs the loop's code. `acc.py` compares both paths with a delta written out separately, on a CPU.
+- **An error in `lora_A`'s gradient.** At these starting weights, with B near zero, `lora_A` holds about 0.03 % of the squared gradient (CPU rehearsal), so
+  N hardly sees it. It is reported by itself. Adapters far from their starting weights are not covered either.
 - Held-out loss or training quality, another card, model, rank or batch shape, or a run with attention adapters.
 
 ## Rehearsed on a CPU
 
 - `test_exact.py` (in CI): `exact` equals a float64 delta written out separately, to one rounding; `jitter` moves every value one place and leaves its
-  gradient rule alone; the bar at and past each edge; and each way a file can fail to be whole.
+  gradient rule alone; the bar at and past each edge; and each way a file can fail to be whole, a broken `exact` included.
 - `exact_rehearse.py`: the model stage and the reducer's arithmetic on a tiny random Qwen3-MoE through experts4bit-qlora's loader and
-  `enable_fast_train`, with a stand-in for the frozen projection. A 5 % error planted in the buckets falsifies N with both adapter dtypes.
+  `enable_fast_train`, with a stand-in for the frozen projection. As it is, N holds with both adapter dtypes. With a 5 % error planted in the buckets
+  it fails with both.
 - `test_exact_run.py` (in CI): `exact_run.sh` with stand-ins for every command it calls.
 - **Not rehearsed:** anything that needs CUDA, the memory the float64 arm takes on the card, the real install and the real fetch.

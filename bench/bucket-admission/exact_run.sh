@@ -28,6 +28,7 @@ case "$card" in "2.8.0+cu128 (12, 0) "*5090*) ;; *) stop 12 "registered: torch 2
 { nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader; lscpu | grep -E "Model name|^CPU\(s\)"; grep MemTotal /proc/meminfo; } > forensics.txt
 
 command -v git > /dev/null || stop 9 "no git: not the registered image"
+timeout 180 python exact_box.py --help > /dev/null 2> logs/staged.log || stop 9 "exact_box.py does not load: $(tail -1 logs/staged.log | cut -c1-200)"
 echo "torch==2.8.0" > constraints.txt
 timeout 2400 python -m pip install -q --no-input --prefer-binary -c constraints.txt "git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@$GNF4_SHA" \
   "git+https://github.com/pjordanandrsn/experts4bit-qlora.git@$E4B_SHA" "transformers==5.18.0" "bitsandbytes==0.50.2" accelerate safetensors sentencepiece \
@@ -36,10 +37,12 @@ pip freeze | grep -i -E "^(torch|triton|transformers|bitsandbytes|numpy|grouped-
 { timeout 600 git clone -q https://github.com/pjordanandrsn/grouped-nf4-gemm.git "$SRC" && git -C "$SRC" checkout -q "$GNF4_SHA"; } > logs/clone.log 2>&1 || { log "CLONE FAILED"; finish 9; }
 
 log "tests on the card"
-t(){ (cd "$SRC/kernel" && timeout 900 python -m pytest "$@" -q -rs -p no:cacheprovider); }
-t test_bucket_admission.py > logs/tests.log 2>&1; rc=$?
-log "TESTS rc=$rc $(tail -1 logs/tests.log)"
-[ "$rc" = 0 ] || stop 19 "test_bucket_admission.py failed on this card"
+for f in kernel/test_bucket_admission.py bench/bucket-admission/test_exact.py; do
+  name=$(basename "$f" .py)
+  (cd "$SRC/$(dirname "$f")" && timeout 900 python -m pytest "$name.py" -q -rs -p no:cacheprovider) > "logs/$name.log" 2>&1; rc=$?
+  log "TESTS $name rc=$rc $(tail -1 "logs/$name.log")"
+  [ "$rc" = 0 ] || stop 19 "$name.py failed on this card"
+done
 
 log "fetch $QWEN@$QWEN_REV"
 snap=$(timeout 3600 python -c "
