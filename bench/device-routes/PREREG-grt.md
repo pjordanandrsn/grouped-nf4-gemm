@@ -68,6 +68,8 @@ that name a lost card, too little memory or a missing package.
 - **Medians, not sums:** one stalled step moves one block, not the reading. The ratio of sums is reported beside it.
 - **32 MiB** is what "no higher peak" means here, as in lane BKA. The prototype keeps about a quarter of a MiB more per layer between
   forward and backward by design.
+- **3 % is about ten times one call's rounding.** On a CPU, at the size of one registered call, the prototype's bf16 adapter gradients differ from the
+  bucketed path's by at most 0.27 %, and fp32 ones by less than 0.0001 %. An adapter gradient halved by mistake differs by 50 %.
 
 **A cell that is not whole reads nothing.** T, M and A are all UNTESTED if, for either dtype:
 

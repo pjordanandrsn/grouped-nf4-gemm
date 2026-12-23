@@ -48,6 +48,12 @@ def order_of(block):
     return p + p[::-1]
 
 
+def worst_diff(grads, refs):
+    """The largest relative difference of any one gradient tensor from its reference: |u - v| / |v|. NaN if any is NaN."""
+    d = [float((u.double() - v.to(u.device).double()).norm() / v.to(u.device).double().norm()) for u, v in zip(grads, refs)]
+    return math.nan if any(map(math.isnan, d)) else max(d)
+
+
 def fresh_routing(torch, g, experts, tokens, topk):
     """One step's made-up routing, a tensor per layer: Zipf over the experts, its exponent and its order of the experts drawn anew each
     time. With one exponent for all, the bucket shapes soon repeat, which spares the host-size arms the host time a new shape costs."""
@@ -179,11 +185,6 @@ def run(a):
                 "loss": float(loss.detach()), "reads": sum(layer.reads for layer in net),
                 "delta": {k: v - c0[k] for k, v in nf4_qlora.LORA_PATH_STATS.items() if v != c0[k]}}
 
-    def worst_diff(net, ref):
-        """The largest relative difference of any one adapter tensor's gradient from the reference: |u - v| / |v|. NaN if any is NaN."""
-        d = [float((p.grad.double() - r.to(dev).double()).norm() / r.to(dev).double().norm()) for p, r in zip(net.parameters(), ref)]
-        return math.nan if any(map(math.isnan, d)) else max(d)
-
     out = {"smoke": a.smoke, "tokens": a.tokens, "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if cuda else "cpu",
            "layers": LAYERS, "kernel_file": nf4_grouped.__file__, "cells": {}}
     for i, name in enumerate(DTYPES):
@@ -199,7 +200,7 @@ def run(a):
                 got = step(net, routes, arm)
                 if arm == "reuse":                                          # kept on the host, so that every arm starts from the same memory
                     ref = [p.grad.to("cpu", copy=True) for p in net.parameters()]
-                cell["paired"].append(got | {"draw": d, "arm": arm, "diff": worst_diff(net, ref)})
+                cell["paired"].append(got | {"draw": d, "arm": arm, "diff": worst_diff([p.grad for p in net.parameters()], ref)})
         if cuda:
             try:
                 step(net, first, "device", strict=True)
@@ -232,7 +233,7 @@ def finite(x):
 
 def same_answer(row, ref):
     """Gradients and loss of one paired step against ``reuse`` on the same routing."""
-    return finite(row["diff"]) and row["diff"] <= DIFF_BAR and finite(row["loss"]) and abs(row["loss"] / ref["loss"] - 1) <= LOSS_BAR
+    return row["diff"] <= DIFF_BAR and finite(row["loss"]) and abs(row["loss"] / ref["loss"] - 1) <= LOSS_BAR
 
 
 def defects(cell, adapters, tokens):

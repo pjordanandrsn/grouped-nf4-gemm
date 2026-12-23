@@ -1,6 +1,7 @@
 """layer_ab.py on a CPU: the verdict rule on made-up cells, whole and damaged, and the outcome of a test run (PREREG-grt.md)."""
 import ast
 import json
+import math
 import pathlib
 
 import layer_ab as L
@@ -78,6 +79,7 @@ DAMAGE = [
     ("a step twice, another missing", _rows("timed", lambda ps: ps[:-1] + [ps[0]])),
     ("an extra step", _rows("timed", lambda ps: ps + [ps[0]])),
     ("two arms swapped", _rows("timed", lambda ps: [p | {"arm": SWAP.get(p["arm"], p["arm"])} for p in ps])),
+    ("an extra paired step", _rows("paired", lambda ps: ps + [ps[0]])),
     ("no timed step", _rows("timed", lambda ps: [])), ("no paired step", _rows("paired", lambda ps: [])),
     ("a paired step missing", _rows("paired", lambda ps: ps[:-1])), ("a paired step twice", _rows("paired", lambda ps: ps[:-1] + [ps[0]])),
     ("another dtype's cell", lambda c: c.update(adapters={"bf16": "fp32", "fp32": "bf16"}[c["adapters"]])),
@@ -168,10 +170,20 @@ def test_the_peak_bar_is_read_per_draw(tmp_path):
         assert _bars(_reduce(tmp_path, d))[0] == bar
 
 
-@pytest.mark.parametrize("arm,bars", [("reuse", "-MA"), ("device", "-MA"), ("host", "TMA")])
-def test_drift_leaves_time_untested(arm, bars, tmp_path):
+@pytest.mark.parametrize("part", ["first", "second"])
+def test_one_stalled_step_does_not_leave_time_untested(part, tmp_path):
     d = _file()
-    for p in d["cells"]["bf16"]["timed"]:
+    for cell in d["cells"].values():
+        rows = [p for p in cell["timed"] if p["arm"] == "reuse" and (p["pos"] < 4) == (part == "first")]
+        rows[7]["ms"] *= 4.1
+    assert _bars(_reduce(tmp_path, d))[0] == "TMA"
+
+
+@pytest.mark.parametrize("dtype", L.DTYPES)
+@pytest.mark.parametrize("arm,bars", [("reuse", "-MA"), ("device", "-MA"), ("host", "TMA")])
+def test_drift_leaves_time_untested(arm, bars, dtype, tmp_path):
+    d = _file()
+    for p in d["cells"][dtype]["timed"]:
         if p["arm"] == arm and p["pos"] < 4:
             p["ms"] *= 1.03
     assert _bars(_reduce(tmp_path, d))[0] == bars
@@ -187,6 +199,30 @@ def test_the_short_batch_never_moves_the_verdict(tmp_path):
 def test_the_blocks_take_every_order_once_and_are_mirrored():
     seen = [L.order_of(b) for b in range(L.BLOCKS)]
     assert len(set(seen)) == 24 and all(s == s[::-1] and set(s[:4]) == set(L.ARMS) for s in seen)
+
+
+def test_the_worst_tensor_is_found_wherever_it_is():
+    torch = pytest.importorskip("torch")
+    ref = [torch.ones(4), torch.ones(9) * 2, torch.ones(4)]
+    assert L.worst_diff(ref, ref) == 0
+    assert L.worst_diff([ref[0], ref[1] * 1.5, ref[2] * 1.1], ref) == pytest.approx(0.5)
+    for i in range(3):                                                      # one that is not a number is never hidden by the others
+        assert math.isnan(L.worst_diff([t * float("nan") if i == k else t for k, t in enumerate(ref)], ref))
+    assert math.isnan(L.worst_diff([ref[0] * 0] * 3, [ref[0], ref[0] * 0, ref[0]]))      # nothing to compare with
+
+
+def test_the_registered_routing_never_reaches_the_loop_and_differs_by_dtype():
+    torch = pytest.importorskip("torch")
+    seen = []
+    for seed in (597, 598):
+        g = torch.Generator().manual_seed(seed)
+        for _ in range(3):
+            step = L.fresh_routing(torch, g, 128, 4096, 8)
+            seen += step
+            for ids in step:
+                n = torch.bincount(ids, minlength=128)
+                assert len(ids) == 32_768 and int(n.max()) * int((n > 0).sum()) * (2048 + 1536) * 2 < 2 ** 31
+    assert len({tuple(torch.bincount(ids, minlength=128).tolist()) for ids in seen}) == len(seen) == 48
 
 
 def _dense(z, W, sizes, eids, transpose=False):
