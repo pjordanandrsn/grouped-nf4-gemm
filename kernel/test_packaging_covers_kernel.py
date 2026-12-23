@@ -29,6 +29,7 @@ _DELIBERATELY_UNPACKAGED: dict[str, str] = {
     # not the calculator.
     "b393_bitwise_census": "lane B393 census instrument (#393): run from a clone on the box, not library API",
     "k1_verdict": "K1 decode-config campaign instrument, not library API",
+    "nf4_device_routes": "prototype (#596): off by default and called by nothing shipped; it ships when a GPU has read it",
     "k2_verdict": "K2 vectorized-nibbles campaign instrument, not library API",
     "k3_verdict": "K3 attribution campaign instrument, not library API",
     "k4_verdict": "K4 wide-loads campaign instrument, not library API",
