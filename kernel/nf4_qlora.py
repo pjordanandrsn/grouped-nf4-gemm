@@ -139,7 +139,9 @@ def _bucket_admission_enabled() -> bool:
 
     The ``auto`` rule sizes ``G * max(rows)`` rows, but a call past the bucket gate never allocates that block: it allocates
     ``sum(G_b * W_b)`` rows, at most twice the real ones. So a call with one hot expert is refused for a block it would not have
-    built. Opt-in until a within-box A/B reads the step time and the peak."""
+    built. Opt-in: on an RTX 5090 it made skewed steps 7 to 10 % faster with no higher peak, and failed its gradient bar
+    (``bench/bucket-admission/RESULTS-bka.md``). With fp32 adapters its gradients were farther from the exact ones than the loop's
+    (``RESULTS-exact.md`` there)."""
     return os.environ.get("NF4_QLORA_BUCKET_ADMISSION", "0").strip() == "1"
 
 

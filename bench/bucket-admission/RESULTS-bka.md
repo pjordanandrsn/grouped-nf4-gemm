@@ -60,6 +60,7 @@ by up to 0.005 and in both directions.
 ## What could settle it
 
 Both would need a registration of their own before any new claim about the default. This result stands either way.
+Both have since run: the first in #616, the second in [RESULTS-exact.md](RESULTS-exact.md).
 
 1. **On a CPU, no cost: is one path less accurate for a single call?** The loop and the buckets, each against the same call in float64, output
    and three gradients, bf16 and fp32 adapters, on the replay's skewed group sizes. The failing row's own sizes are UNKNOWN: the run

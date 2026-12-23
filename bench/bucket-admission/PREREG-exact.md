@@ -1,6 +1,8 @@
 # BEX: in a whole model, are the buckets farther from the exact gradient than the per-expert loop is? (#609)
 
-**Status: DRAFT, not registered.** Nothing has run on a card.
+**Status: run, see [RESULTS-exact.md](RESULTS-exact.md).** This is the draft. The registration is
+[experts4bit-qlora's copy](https://github.com/pjordanandrsn/experts4bit-qlora/blob/182e300e1209f873161557ceff958e743cf600e4/bench/bex/BEX-PREREG.md), also kept in
+[the receipts](receipts/bex-5090-1/BEX-PREREG.md), which differs in its status, the commit it names, how it names issues and a closing section with the ceiling and the run's ids.
 
 ## Question
 

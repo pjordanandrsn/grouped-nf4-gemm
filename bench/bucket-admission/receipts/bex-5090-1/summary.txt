@@ -1,0 +1,59 @@
+[22:55:15] CARD 2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090
+[22:55:51] tests on the card
+[22:55:54] TESTS test_bucket_admission rc=0 32 passed in 2.03s
+[22:55:57] TESTS test_exact rc=0 46 passed in 2.38s
+[22:55:57] fetch Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[22:57:43] model, bf16 adapters
+[23:02:36] MODEL bf16 rc=0
+EXACT_ROW {"shape": "short", "row": 7, "arm": "loop", "to_exact": 0.010655, "routing_parts_at": 39, "replaced": 6, "loss": 2.5438334941864014}
+EXACT_ROW {"shape": "short", "row": 7, "arm": "buckets", "to_exact": 0.010399, "routing_parts_at": 39, "replaced": 0, "loss": 2.543647527694702}
+EXACT_ROW {"shape": "short", "row": 7, "arm": "jitter", "to_exact": 0.010525, "routing_parts_at": 39, "replaced": 6, "loss": 2.544713258743286}
+EXACT_ROW {"shape": "short", "row": 7, "arm": "loop2", "to_exact": 0.01073, "routing_parts_at": 39, "replaced": 6, "loss": 2.5438334941864014}
+[23:02:36] model, fp32 adapters
+[23:08:26] MODEL fp32 rc=0
+EXACT_ROW {"shape": "short", "row": 7, "arm": "loop", "to_exact": 0.006173, "routing_parts_at": 40, "replaced": 6, "loss": 2.5384411811828613}
+EXACT_ROW {"shape": "short", "row": 7, "arm": "buckets", "to_exact": 0.008195, "routing_parts_at": 39, "replaced": 0, "loss": 2.5378830432891846}
+EXACT_ROW {"shape": "short", "row": 7, "arm": "jitter", "to_exact": 0.006608, "routing_parts_at": 40, "replaced": 6, "loss": 2.538334369659424}
+EXACT_ROW {"shape": "short", "row": 7, "arm": "loop2", "to_exact": 0.006255, "routing_parts_at": 40, "replaced": 6, "loss": 2.5384411811828613}
+EXACT_VERDICT {
+ "N": "FALSIFIED",
+ "defects": [],
+ "read": {
+  "bf16": {
+   "median_ratio": 0.9590010934870581,
+   "farther_in": 3,
+   "above_1_in": 5,
+   "of": 16,
+   "held": true,
+   "median_to_exact": {
+    "loop": 0.05290864645625515,
+    "buckets": 0.044614161249709086,
+    "jitter": 0.03976864239330334,
+    "loop2": 0.053184219014661596
+   },
+   "median_to_loop": {
+    "buckets": 0.051491125209044405,
+    "jitter": 0.056154803139455006,
+    "loop2": 0.007301014864214304
+   }
+  },
+  "fp32": {
+   "median_ratio": 1.2835225790882943,
+   "farther_in": 13,
+   "above_1_in": 14,
+   "of": 16,
+   "held": false,
+   "median_to_exact": {
+    "loop": 0.023520590885462347,
+    "buckets": 0.02747322996040744,
+    "jitter": 0.02440347262269278,
+    "loop2": 0.02330514100710073
+   },
+   "median_to_loop": {
+    "buckets": 0.02909983047485315,
+    "jitter": 0.02278811777202809,
+    "loop2": 0.006555381442456262
+   }
+  }
+ }
+}
