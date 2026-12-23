@@ -64,7 +64,7 @@ calls can have changed anything. Tokens sent to other experts there, over the 16
 
 ## What this does not say
 
-- **Why.** One call's own error was not measured on the card. The CPU check in #616 found no error in either path for single calls, and the fp32 output error there was 1.06 times the loop's.
+- **Why.** One call's own error was not measured on the card. The [CPU check](RESULTS-acc.md) found no error in either path for single calls, and the fp32 output error there was 1.06 times the loop's.
   A card runs other matrix code.
 - **That the buckets are wrong with fp32 adapters, or right with bf16.** Both distances are from an arm that is exact only in the refused calls.
 - **Whether it matters for training.** No step was taken, and held-out loss was not read.
