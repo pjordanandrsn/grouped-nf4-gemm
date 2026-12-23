@@ -80,5 +80,5 @@ Neither is a result, and each would need its own registration.
 ## Receipts
 
 [`receipts/bex-5090-1/`](receipts/bex-5090-1/): the registration's text, every presentation (`exact-bf16.json.gz`, `exact-fp32.json.gz`), the box's verdict and summary, versions and
-the logs of the tests on the card (78 passed). Numpy's line in `versions.txt` held its package's build path and is shortened. `test_bex_receipts.py` makes the verdict again from the records and holds the routing
+the logs of the tests on the card (78 passed). On Python 3.11, as on the box, the reducer makes the same `verdict.json` byte for byte. Numpy's line in `versions.txt` held its package's build path and is shortened. `test_bex_receipts.py` makes the verdict again from the records and holds the routing
 numbers above to them.

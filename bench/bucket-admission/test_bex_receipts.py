@@ -1,6 +1,7 @@
 """Lane BEX's receipts: today's reducer still makes its verdict from its records, and RESULTS-exact.md's routing numbers are what they hold."""
 import gzip
 import json
+import math
 import pathlib
 import statistics
 
@@ -29,7 +30,10 @@ def test_the_verdict_is_what_the_records_say(tmp_path):
         (tmp_path / f"exact-{ad}.json").write_bytes(gzip.decompress((HERE / f"exact-{ad}.json.gz").read_bytes()))
     assert X.main(["reduce", "--out", str(tmp_path)]) == 0
     v, again = (json.loads((d / "verdict.json").read_text()) for d in (HERE, tmp_path))
-    assert _leaves(again) == pytest.approx(_leaves(v), rel=1e-12, abs=0)      # from Python 3.12 on, sum() of floats rounds otherwise in the last digit
+    old, new = _leaves(v), _leaves(again)
+    assert old.keys() == new.keys()
+    for at, x in old.items():                                               # from Python 3.12 on, sum() of floats rounds otherwise in the last digit
+        assert math.isclose(new[at], x, rel_tol=1e-12) if isinstance(x, float) else new[at] == x, at
     assert v["N"] == "FALSIFIED" and [v["read"][ad]["held"] for ad in ("bf16", "fp32")] == [True, False]
 
 
