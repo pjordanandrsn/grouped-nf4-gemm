@@ -18,29 +18,44 @@ import itertools
 import json
 import math
 import os
+import re
 import statistics
 import sys
 import time
 import xml.etree.ElementTree as ET
 
 ARMS = ("host", "reuse", "device", "device_read")
-LAYERS, DRAWS, ROUNDS, ZIPF = 8, 6, 4, 0.6
+LAYERS, DRAWS, BLOCKS, ZIPF = 8, 6, 24, (0.3, 0.6)
+SMOKE = 1, 1                                # draws and blocks
 READS = {"host": 2 * LAYERS, "reuse": LAYERS, "device": 0, "device_read": LAYERS}
 DELTA_CALLS = 4 * LAYERS                    # two projections, in the forward and in the recompute
 DELTA_PATH = {4096: "padded_bucketed", 512: "padded"}       # the path of every host-size delta call at 32,768 and at 4,096 routed rows
-TIME_BAR, SELF_LO, SELF_HI, PEAK_BAR, COS_BAR, LOOK_BAR = 0.97, 0.99, 1.01, 32 * 2 ** 20, 0.999, 1.0
+TIME_BAR, SELF_LO, SELF_HI, LOOK_BAR = 0.97, 0.99, 1.01, 1.0
+PEAK_BAR, DIFF_BAR, LOSS_BAR = 32 * 2 ** 20, 0.03, 0.01
 DTYPES = ("bf16", "fp32")
 #: Every test of the two pull requests that skips without a card: each must have run for its suite to count as passed.
 MUST_RUN = {"612": ("test_forward_matches_transformers_reference", "test_lora_delta_exactly_zero_at_init", "test_grads_match_dense_autograd",
                     "test_recompute_retains_no_dense_weights", "test_bytes_bitidentical_after_training_steps", "test_loss_descends",
-                    "test_fused_matches_loop", "test_fused_repeated_calls_are_bitwise_identical"),
+                    "test_fused_matches_loop", "test_fused_repeated_calls_are_bitwise_identical", "test_the_compiled_fused_path_equals_the_loop"),
             "613": ("test_compiled_call_equals_the_host_one_and_never_synchronizes",)}
+#: A failure that says this is about the machine, not the code. (A device-side assert is a bad index: the code.)
+MACHINE = re.compile(r"out of memory|CUDA error(?!: device-side assert)|CUDA unknown|No CUDA|cuBLAS error|ImportError|ModuleNotFoundError|No space left", re.I)
 
 
-def order_of(rnd, draw):
+def order_of(block):
     """The arms of one block: a permutation, then its mirror, so a steady drift cancels. The 24 blocks take the 24 permutations."""
-    p = list(itertools.permutations(ARMS))[(rnd * DRAWS + draw) * 7 % 24]
+    p = list(itertools.permutations(ARMS))[block * 7 % BLOCKS]
     return p + p[::-1]
+
+
+def fresh_routing(torch, g, experts, tokens, topk):
+    """One step's made-up routing, a tensor per layer: Zipf over the experts, its exponent and its order of the experts drawn anew each
+    time. With one exponent for all, the bucket shapes soon repeat, which spares the host-size arms the host time a new shape costs."""
+    def one():
+        z = ZIPF[0] + (ZIPF[1] - ZIPF[0]) * float(torch.rand((), generator=g))
+        w = torch.arange(1, experts + 1).float().pow(-z)[torch.randperm(experts, generator=g)]
+        return torch.multinomial(w.expand(tokens, experts), topk, generator=g).reshape(-1)
+    return [one() for _ in range(LAYERS)]
 
 
 # ------------------------------------------------------------------------------------------------------------------- run --
@@ -62,7 +77,7 @@ def run(a):
         raise SystemExit("GRT REFUSED: needs CUDA (or --smoke)")
     dev = torch.device("cuda" if cuda else "cpu")
     E, TOPK, HID, INTER, RANK = (6, 2, 64, 64, 4) if a.smoke else (128, 8, 2048, 768, 16)
-    draws, rounds = (2, 1) if a.smoke else (DRAWS, ROUNDS)
+    draws, blocks = SMOKE if a.smoke else (DRAWS, BLOCKS)
     if a.smoke:                                 # the interpreter does not run the register-LUT loop (test_interp_contract.py)
         nf4_grouped.HAS_TL_GATHER, nf4_grouped._ALLOW_UNVERIFIED_V5 = False, True
 
@@ -71,8 +86,9 @@ def run(a):
             torch.cuda.synchronize()
 
     def forget():
-        """Empty what the kernels remember of earlier group sizes. Every training step routes new tokens, so its forwards always miss;
-        here a routing repeats, and a hit would spare the host-size arms work they really do."""
+        """Empty what the kernels remember of earlier group sizes: before a step, because its routing is new, and before its backward,
+        because in a model of 48 layers nearly every recompute finds its sizes gone from the few entries these keep. With eight layers
+        a third would still be there, and the host-size arms would be spared work they really do."""
         for m in (nf4_grouped._UPLOAD_MEMO, nf4_grouped._TILE_MEMO, nf4_qlora._PLAN_MEMO):
             m.clear()
         for m in (nf4_grouped._UPLOAD_FAST, nf4_grouped._BLOCK_M_FAST, nf4_route._PLAN_FAST):
@@ -85,8 +101,10 @@ def run(a):
         return (torch.randint(0, 256, (E, N, K // 2), dtype=torch.uint8, generator=g).to(dev),
                 (0.02 + 0.06 * torch.rand(E, N, K // 64, generator=g)).to(dev))
     gate_up, down = frozen(2 * INTER, HID), frozen(HID, INTER)
-    pop = [torch.arange(1, E + 1).float().pow(-ZIPF)[torch.randperm(E, generator=g)] for _ in range(LAYERS)]
-    routing = [[torch.multinomial(w.expand(a.tokens, E), TOPK, generator=g).reshape(-1).to(dev) for w in pop] for _ in range(draws)]
+    gr = torch.Generator()
+
+    def routing():
+        return [ids.to(dev) for ids in fresh_routing(torch, gr, E, a.tokens, TOPK)]
     x0 = (torch.randn(a.tokens, HID, generator=g) * 0.5).to(dev, torch.bfloat16)
 
     class Layer(torch.nn.Module):
@@ -130,9 +148,9 @@ def run(a):
             out = lin(torch.nn.functional.silu(gate) * up, down, self.dnA, self.dnB)
             return x + torch.zeros_like(out).index_copy(0, order, out).view(len(x), TOPK, HID).sum(1) / TOPK      # token order again
 
-    def step(net, draw, arm, strict=False):
+    def step(net, routes, arm, strict=False):
         """One step. ``strict``: any synchronizing call between the two clock readings raises."""
-        for layer, ids in zip(net, routing[draw]):
+        for layer, ids in zip(net, routes):
             layer.ids, layer.kept, layer.reads = ids, None, 0
         for p in net.parameters():
             p.grad = None
@@ -149,6 +167,7 @@ def run(a):
             for layer in net:                                               # re-entrant, as experts4bit-qlora's own checkpoint is
                 h = ckpt.checkpoint(layer, h, arm, use_reentrant=True, preserve_rng_state=False)
             loss = h.float().pow(2).mean()
+            forget()
             loss.backward()
             issued = time.perf_counter() - t0
         finally:
@@ -157,121 +176,139 @@ def run(a):
         sync()
         wall = time.perf_counter() - t0
         return {"ms": wall * 1e3, "issued_ms": issued * 1e3, "peak": torch.cuda.max_memory_allocated() if cuda else 0,
-                "loss": float(loss), "reads": sum(layer.reads for layer in net),
+                "loss": float(loss.detach()), "reads": sum(layer.reads for layer in net),
                 "delta": {k: v - c0[k] for k, v in nf4_qlora.LORA_PATH_STATS.items() if v != c0[k]}}
 
-    def dots(net, ref):
-        """Per adapter tensor: its gradient's product with the reference, and both squared lengths."""
-        return [[float((u.double() * v.double()).sum()) for u, v in ((p.grad, r), (p.grad, p.grad), (r, r))] for p, r in zip(net.parameters(), ref)]
+    def worst_diff(net, ref):
+        """The largest relative difference of any one adapter tensor's gradient from the reference: |u - v| / |v|. NaN if any is NaN."""
+        d = [float((p.grad.double() - r.to(dev).double()).norm() / r.to(dev).double().norm()) for p, r in zip(net.parameters(), ref)]
+        return math.nan if any(map(math.isnan, d)) else max(d)
 
     out = {"smoke": a.smoke, "tokens": a.tokens, "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if cuda else "cpu",
            "layers": LAYERS, "kernel_file": nf4_grouped.__file__, "cells": {}}
-    for name in DTYPES:
+    for i, name in enumerate(DTYPES):
+        gr.manual_seed(597 + i)
         net = torch.nn.ModuleList(Layer({"bf16": torch.bfloat16, "fp32": torch.float32}[name]) for _ in range(LAYERS))
-        cell = {"agree": [], "synced": None, "presentations": []}
-        for d in range(draws):                                              # uncounted: every routing once with every arm
-            step(net, d, "reuse")
-            ref = [p.grad for p in net.parameters()]
-            for arm in ARMS:
-                if arm != "reuse":
-                    step(net, d, arm)
-                    per = dots(net, ref)
-                    cell["agree"].append({"draw": d, "arm": arm, "cos": cosine([sum(t) for t in zip(*per)]),
-                                          "worst_tensor_cos": min(map(cosine, per))})
-            del ref
+        cell = {"adapters": name, "tokens": a.tokens, "synced": None, "paired": [], "timed": []}
+        first = routing()
+        for arm in ARMS:                                                    # uncounted: compiles, and what a first step allocates for good
+            step(net, first, arm)
+        for d in range(draws):                                              # one routing under all arms: gradients, loss and peak
+            routes = routing()
+            for arm in sorted(ARMS, key=lambda m: m != "reuse"):            # the reference first
+                got = step(net, routes, arm)
+                if arm == "reuse":                                          # kept on the host, so that every arm starts from the same memory
+                    ref = [p.grad.to("cpu", copy=True) for p in net.parameters()]
+                cell["paired"].append(got | {"draw": d, "arm": arm, "diff": worst_diff(net, ref)})
         if cuda:
             try:
-                step(net, 0, "device", strict=True)
+                step(net, first, "device", strict=True)
                 cell["synced"] = ""
             except RuntimeError as e:
                 cell["synced"] = str(e)[:300] or "RuntimeError"
-        for rnd in range(rounds):
-            for d in range(draws):
-                block = [step(net, d, arm) | {"round": rnd, "draw": d, "pos": pos, "arm": arm} for pos, arm in enumerate(order_of(rnd, d))]
-                cell["presentations"] += block
-                print("GRT_BLOCK " + json.dumps({"tokens": a.tokens, "adapters": name, "round": rnd, "draw": d, "ms": {
-                    m: [round(p["ms"], 1) for p in block if p["arm"] == m] for m in ARMS}}), flush=True)
+        for b in range(blocks):                                             # a new routing for every step, as in training
+            rows = [step(net, routing(), arm) | {"block": b, "pos": pos, "arm": arm} for pos, arm in enumerate(order_of(b))]
+            cell["timed"] += rows
+            print("GRT_BLOCK " + json.dumps({"tokens": a.tokens, "adapters": name, "block": b, "ms": {
+                m: [round(p["ms"], 1) for p in rows if p["arm"] == m] for m in ARMS}}), flush=True)
         out["cells"][name] = cell
         dump(a.out, f"layers-{a.tokens}.json", out)
         del net
     return 0
 
 
-def cosine(d):
-    """From (u.v, u.u, v.v); NaN when a length is 0 or not finite, which the reducer refuses."""
-    return d[0] / math.sqrt(d[1] * d[2]) if all(map(math.isfinite, d)) and d[1] * d[2] > 0 else math.nan
-
-
 # ---------------------------------------------------------------------------------------------------------------- reduce --
 
+def number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
 def finite(x):
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+    try:
+        return number(x) and math.isfinite(x)
+    except OverflowError:                       # an integer no float can hold
+        return False
 
 
-def defects(cell, tokens):
-    """Why one cell cannot be read, as a list; empty when it is whole. A cell is ROUNDS x DRAWS blocks of eight presentations."""
-    pres, bad = cell["presentations"], []
-    want = {(rnd, d, pos): arm for rnd in range(ROUNDS) for d in range(DRAWS) for pos, arm in enumerate(order_of(rnd, d))}
-    if len(pres) != len(want) or {(p["round"], p["draw"], p["pos"]): p["arm"] for p in pres} != want:
-        return [f"{len(pres)} presentations, or not the registered rounds, draws and order; {len(want)} registered"]
-    if not all(finite(p["ms"]) and p["ms"] > 0 and finite(p["loss"]) for p in pres):
-        bad.append("a time or a loss is not a finite number, or a time is not above 0")
-    if not all(finite(p["peak"]) and p["peak"] > 0 for p in pres):
-        bad.append("a peak is not a finite number above 0")
-    if any(p["reads"] != READS[p["arm"]] for p in pres):
-        bad.append("a presentation read the counts another number of times than its arm does")
-    if any(p["delta"] != ({} if p["arm"].startswith("device") else {DELTA_PATH[tokens]: DELTA_CALLS}) for p in pres):
+def same_answer(row, ref):
+    """Gradients and loss of one paired step against ``reuse`` on the same routing."""
+    return finite(row["diff"]) and row["diff"] <= DIFF_BAR and finite(row["loss"]) and abs(row["loss"] / ref["loss"] - 1) <= LOSS_BAR
+
+
+def defects(cell, adapters, tokens):
+    """Why one cell cannot be read, as a list; empty when it is whole. A device arm's own wrong numbers are not a defect: they are bar A's."""
+    paired, timed, bad = cell["paired"], cell["timed"], []
+    if cell["adapters"] != adapters or cell["tokens"] != tokens:
+        return ["the cell is another adapter dtype's or another length's"]
+    want = {(b, pos): arm for b in range(BLOCKS) for pos, arm in enumerate(order_of(b))}
+    if len(timed) != len(want) or {(p["block"], p["pos"]): p["arm"] for p in timed} != want:
+        return [f"{len(timed)} timed steps, or not the registered blocks and order; {len(want)} registered"]
+    if len(paired) != DRAWS * len(ARMS) or {(p["draw"], p["arm"]) for p in paired} != {(d, arm) for d in range(DRAWS) for arm in ARMS}:
+        return [f"not {DRAWS * len(ARMS)} paired steps, one per draw and arm"]
+    every = paired + timed
+    if not all(finite(p[k]) and p[k] > 0 for p in every for k in ("ms", "issued_ms", "peak")):
+        bad.append("a time or a peak is not a finite number above 0")
+    if not all(number(p["loss"]) for p in every) or not all(number(p["diff"]) for p in paired):
+        bad.append("a loss or a gradient difference is not a number")
+    if any(p["reads"] != READS[p["arm"]] for p in every):
+        bad.append("a step read the counts another number of times than its arm does")
+    if any(p["delta"] != ({} if p["arm"].startswith("device") else {DELTA_PATH[tokens]: DELTA_CALLS}) for p in every):
         bad.append(f"a host-size delta call did not take the {DELTA_PATH[tokens]} path, or a device arm took a host-size one")
     if cell["synced"] != "":
         bad.append(f"the device arm was not shown free of synchronizing calls: {cell['synced']}")
-    return bad
-
-
-def agree_defects(cell):
-    """Why a cell's gradients cannot be compared: every other arm against ``reuse`` once per draw, finite, and ``host`` equal to it."""
-    got = cell["agree"]
-    want = {(d, arm) for d in range(DRAWS) for arm in ARMS if arm != "reuse"}
-    if len(got) != len(want) or {(x["draw"], x["arm"]) for x in got} != want or not all(finite(x["cos"]) for x in got):
-        return [f"not {len(want)} finite cosines, one per draw and arm"]
-    if any(x["cos"] < COS_BAR for x in got if x["arm"] == "host"):
-        return ["the host arm does not reproduce the reuse arm's gradients, so nothing can be compared with them"]
+    if bad:
+        return bad
+    ref = {p["draw"]: p for p in paired if p["arm"] == "reuse"}
+    if not all(finite(p["loss"]) and p["loss"] > 0 for p in every if not p["arm"].startswith("device")) or any(p["diff"] != 0 for p in ref.values()):
+        return ["a host-size arm's loss is not a finite number above 0, or the reference's gradients differ from themselves"]
+    if not all(same_answer(p, ref[p["draw"]]) for p in paired if p["arm"] == "host"):
+        return ["the host arm does not reproduce the reuse arm, so nothing can be compared with either"]
     return []
 
 
-def read_cell(cell, tokens):
-    """One adapter dtype at one length. Blocks are paired: the same routing under every arm, side by side."""
-    bad = defects(cell, tokens)
+def read_cell(cell, adapters, tokens):
+    """One adapter dtype at one length. Time is a median over the blocks, so a stalled step moves one block of 24 and not the reading."""
+    bad = defects(cell, adapters, tokens)
     if bad:
         return {"defects": bad}
-    by = {arm: [p for p in cell["presentations"] if p["arm"] == arm] for arm in ARMS}
-    total = {arm: sum(p["ms"] for p in v) for arm, v in by.items()}
-    cos_bad = agree_defects(cell)
+    ms = {arm: [[p["ms"] for p in sorted(cell["timed"], key=lambda p: p["pos"]) if p["block"] == b and p["arm"] == arm] for b in range(BLOCKS)]
+          for arm in ARMS}
+    paired = {(p["draw"], p["arm"]): p for p in cell["paired"]}
 
-    def peak(arm, d):
-        return max(p["peak"] for p in by[arm] if p["draw"] == d)
-    return {"defects": [], "agree_defects": cos_bad,
-            "device_over_reuse": total["device"] / total["reuse"], "device_over_host": total["device"] / total["host"],
-            "reuse_over_host": total["reuse"] / total["host"], "device_over_device_read": total["device"] / total["device_read"],
-            # each block's earlier presentation of an arm over its later one, summed over blocks: 1 when nothing drifts
-            "self_pair": {arm: sum(p["ms"] for p in v if p["pos"] < 4) / sum(p["ms"] for p in v if p["pos"] >= 4) for arm, v in by.items()},
-            "ms_median": {arm: statistics.median(p["ms"] for p in v) for arm, v in by.items()},
-            "issued_share": {arm: sum(p["issued_ms"] for p in v) / total[arm] for arm, v in by.items()},
-            "peak_rise_by_draw": [peak("device", d) - peak("reuse", d) for d in range(DRAWS)],
-            "peak": {arm: max(p["peak"] for p in v) for arm, v in by.items()},
-            "cos_min": None if cos_bad else min(x["cos"] for x in cell["agree"] if x["arm"].startswith("device")),
-            "worst_tensor_cos": None if cos_bad else min(x["worst_tensor_cos"] for x in cell["agree"] if x["arm"].startswith("device"))}
+    def over(x, y):
+        return [sum(u) / sum(v) for u, v in zip(ms[x], ms[y])]
+
+    def total(arm):
+        return sum(map(sum, ms[arm]))
+    dev = [p for p in cell["paired"] if p["arm"].startswith("device")]
+    return {"defects": [],
+            "wrong": [f"draw {p['draw']}, {p['arm']}: gradient difference {p['diff']}, loss {p['loss']}" for p in dev
+                      if not same_answer(p, paired[p["draw"], "reuse"])]
+            + [f"block {p['block']}, {p['arm']}: loss {p['loss']}" for p in cell["timed"] if not finite(p["loss"])],
+            "device_over_reuse": statistics.median(over("device", "reuse")), "device_over_reuse_quartiles": statistics.quantiles(over("device", "reuse")),
+            "self_pair": {arm: statistics.median(first / second for first, second in v) for arm, v in ms.items()},
+            "peak_rise_by_draw": [paired[d, "device"]["peak"] - paired[d, "reuse"]["peak"] for d in range(DRAWS)],
+            "worst_diff": max((p["diff"] for p in dev if finite(p["diff"])), default=None),
+            "reported": {"device_over_host": statistics.median(over("device", "host")), "reuse_over_host": statistics.median(over("reuse", "host")),
+                         "device_over_device_read": statistics.median(over("device", "device_read")),
+                         "device_over_reuse_of_sums": total("device") / total("reuse"),
+                         "device_over_reuse_first_and_last_8_blocks": [statistics.median(over("device", "reuse")[k]) for k in (slice(8), slice(-8, None))],
+                         "ms_median": {arm: statistics.median(itertools.chain(*v)) for arm, v in ms.items()},
+                         "issued_share": {arm: sum(p["issued_ms"] for p in cell["timed"] if p["arm"] == arm) / total(arm) for arm in ARMS},
+                         "peak": {arm: max(paired[d, arm]["peak"] for d in range(DRAWS)) for arm in ARMS}}}
 
 
 def verdict(cells):
-    """``cells``: {adapters: read_cell} at 4,096 tokens. A dtype that is missing or not whole leaves every bar UNTESTED."""
+    """``cells``: {adapters: read_cell} at 4,096 tokens. A dtype that is missing or not whole leaves every bar UNTESTED, and a wrong answer
+    leaves time and peak unread."""
     v = {"T": "UNTESTED", "M": "UNTESTED", "A": "UNTESTED"}
     if set(cells) == set(DTYPES) and not any(c["defects"] for c in cells.values()):
         cs = list(cells.values())
-        if all(SELF_LO <= c["self_pair"][arm] <= SELF_HI for c in cs for arm in ("reuse", "device")):
-            v["T"] = "HELD" if all(c["device_over_reuse"] <= TIME_BAR for c in cs) else "FALSIFIED"
-        v["M"] = "HELD" if all(max(c["peak_rise_by_draw"]) <= PEAK_BAR for c in cs) else "FALSIFIED"
-        if not any(c["agree_defects"] for c in cs):
-            v["A"] = "HELD" if all(c["cos_min"] >= COS_BAR for c in cs) else "FALSIFIED"
+        v["A"] = "FALSIFIED" if any(c["wrong"] for c in cs) else "HELD"
+        if v["A"] == "HELD":
+            v["M"] = "HELD" if all(max(c["peak_rise_by_draw"]) <= PEAK_BAR for c in cs) else "FALSIFIED"
+            if all(SELF_LO <= c["self_pair"][arm] <= SELF_HI for c in cs for arm in ("reuse", "device")):
+                v["T"] = "HELD" if all(c["device_over_reuse"] <= TIME_BAR for c in cs) else "FALSIFIED"
     v["go_on_to_e4b"] = all(v[k] == "HELD" for k in "TMA")
     v["offloaded_look_justified"] = (v["T"], v["M"], v["A"]) == ("FALSIFIED", "HELD", "HELD") and all(
         c["device_over_reuse"] <= LOOK_BAR for c in cells.values())
@@ -285,12 +322,13 @@ def load(out, tokens):
             d = json.load(f)
         if d["smoke"] or d["tokens"] != tokens or d["layers"] != LAYERS:
             return {}, [f"layers-{tokens}.json is a smoke file, or not the registered shape"]
-        return {ad: read_cell(c, tokens) for ad, c in d["cells"].items()}, []
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return {ad: read_cell(c, ad, tokens) for ad, c in d["cells"].items()}, []
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as e:
         return {}, [f"layers-{tokens}.json cannot be read: {type(e).__name__}: {e}"]
 
 
 def reduce(a):
+    """0 when the A/B gave an answer, 41 when T, M or A was left without one."""
     cells, why = load(a.out, 4096)
     short, short_why = load(a.out, 512)
     v = {"void": why, "cells": cells} | verdict(cells) | {"reported_512": {"void": short_why, "cells": short}, "tests": {}}
@@ -302,12 +340,12 @@ def reduce(a):
             v["tests"][name] = "UNTESTED"
     dump(a.out, "verdict.json", v)
     print("GRT_VERDICT " + json.dumps(v, indent=1), flush=True)
-    return 0
+    return 0 if v["A"] == "FALSIFIED" or "UNTESTED" not in (v["T"], v["M"], v["A"]) else 41
 
 
 def tests(a):
     """One suite's outcome. PASSED: pytest ended 0, nothing was skipped, and the tests that need the card ran. FAILED: pytest ended 1 and
-    names a failure. Anything else (a crash, a timeout, no report, a skip) is UNTESTED."""
+    a test failed for a reason that is not the machine's. Anything else (a crash, a timeout, no report, a skip, a lost card) is UNTESTED."""
     out = {"name": a.name, "rc": a.rc, "outcome": "UNTESTED", "failed": [], "skipped": [], "ran": 0}
     try:
         cases = [(c.get("name"), {x.tag for x in c}) for c in ET.parse(a.xml).iter("testcase")]
@@ -317,7 +355,7 @@ def tests(a):
         out["ran"] = len(cases) - len(out["skipped"])
         if a.rc == 0 and not out["failed"] and not out["skipped"] and set(MUST_RUN[a.name]) <= ok:
             out["outcome"] = "PASSED"
-        elif a.rc == 1 and out["failed"]:
+        elif a.rc == 1 and any(f.tag == "failure" and not MACHINE.search(f.get("message") or "") for f in ET.parse(a.xml).iter()):
             out["outcome"] = "FAILED"
     except (OSError, ET.ParseError) as e:
         out["why"] = f"{type(e).__name__}: {e}"

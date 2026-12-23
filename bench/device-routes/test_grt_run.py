@@ -3,6 +3,7 @@ import os
 import pathlib
 import re
 import subprocess
+import time
 
 import pytest
 
@@ -14,7 +15,11 @@ bad(){ case " $GRT_FAIL " in *" $1 "*) return 0;; esac; return 1; }
 case "$me" in
   timeout) shift; exec "$@" ;;
   df) echo Avail; bad disk && echo 9G || echo 200G ;;
-  git) bad clone && exit 1; [ "$1" = clone ] && mkdir -p "$4/kernel"; exit 0 ;;
+  git) bad clone && exit 1
+    if [ "$1" = clone ]; then
+      mkdir -p "$4/kernel" "$4/bench/device-routes"; bad old-commit && exit 0
+      cp "$GRT_KIT"/* "$4/bench/device-routes/" 2> /dev/null; bad other-runner && echo >> "$4/bench/device-routes/grt_run.sh"
+    fi; exit 0 ;;
   python) case "$*" in
       *get_device_name*) bad cuda && exit 1; bad card && echo "2.8.0+cu128 (8, 9) NVIDIA GeForce RTX 4090" || echo "2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090" ;;
       *"-m pip"*) bad install && exit 1; exit 0 ;;
@@ -23,7 +28,8 @@ case "$me" in
       *"tests --out"*) for n in 612 613; do case "$*" in *"--name $n"*) bad "fail-$n" && exit 40; bad "none-$n" && exit 41; bad "crash-$n" && exit 1; esac; done; exit 0 ;;
       *"--tokens 4096"*) bad ab && exit 1; bad no-file || echo '{}' > layers-4096.json; exit 0 ;;
       *"--tokens 512"*) bad ab-512 && exit 1; exit 0 ;;
-      *" reduce "*) bad reduce && exit 1; echo '{}' > verdict.json; echo 'GRT_VERDICT {}' ;;
+      *" reduce "*) bad reduce && exit 1; bad no-verdict || echo '{}' > verdict.json; echo 'GRT_VERDICT {}'
+        bad void && exit 41; case "$(cat "$GRT_LOG")" in *"--tokens 4096"*) exit 0;; esac; exit 41 ;;
     esac ;;
 esac
 """
@@ -37,7 +43,7 @@ def _run(tmp_path, fail="", **env):
         f.write_text(STUB)
         f.chmod(0o755)
     base = {k: v for k, v in os.environ.items() if not k.startswith(("E4B_", "GNF4_", "NF4_QLORA_", "TRITON_"))}
-    env = base | {"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin", "GRT_ROOT": str(tmp_path), "GRT_FAIL": fail,
+    env = base | {"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin", "GRT_ROOT": str(tmp_path), "GRT_FAIL": fail, "GRT_KIT": str(HERE),
                   "GRT_LOG": str(tmp_path / "calls"), "TC1_RUN_NONCE": "n1", "E4B_SHA": "e" * 40, "GNF4_SHA": "a" * 40} | env
     rc = subprocess.run(["bash", str(HERE / "grt_run.sh")], env=env, capture_output=True, text=True).returncode
     w = tmp_path / "tc1"
@@ -58,8 +64,9 @@ def test_a_good_run_does_everything_in_order(tmp_path):
 
 
 @pytest.mark.parametrize("fail,code,never", [
-    ("cuda", 18, "clone"), ("card", 12, "clone"), ("disk", 13, "clone"), ("clone", 9, "-m pip"), ("install", 9, "-m pytest"),
-    ("ab", 29, " reduce "), ("no-file", 29, " reduce "), ("reduce", 29, "test_nf4_grouped.py")])
+    ("cuda", 18, "clone"), ("card", 12, "clone"), ("disk", 13, "clone"), ("clone", 9, "-m pip"), ("old-commit", 9, "-m pip"), ("other-runner", 9, "-m pip"),
+    ("install", 9, "-m pytest"),
+    ("ab", 29, " reduce "), ("no-file", 29, " reduce "), ("reduce", 29, "test_nf4_grouped.py"), ("no-verdict", 29, "test_nf4_grouped.py")])
 def test_a_failure_ends_the_run(fail, code, never, tmp_path):
     rc, calls, _ = _run(tmp_path, fail)
     assert rc == code and never not in calls
@@ -79,6 +86,19 @@ def test_one_suite_does_not_hide_the_other_and_only_613_stops_the_ab(fail, code,
 def test_what_is_only_reported_does_not_gate(fail, said, tmp_path):
     rc, calls, summary = _run(tmp_path, fail)
     assert rc == 0 and said in summary and " reduce " in calls
+
+
+def test_an_ab_without_an_answer_is_not_a_success(tmp_path):
+    rc, calls, summary = _run(tmp_path, "void")
+    assert rc == 19 and "THE A/B GAVE NO ANSWER" in summary and "test_nf4_grouped.py" in calls
+
+
+@pytest.mark.parametrize("deadline,limits", [("", {"300", "600", "900"}), ("x", {"300", "600", "900"}), (10_000, {"300", "600", "900"}), (0, {"1"})])
+def test_no_stage_runs_past_the_deadline(deadline, limits, tmp_path):
+    epoch = str(int(time.time()) + deadline) if isinstance(deadline, int) else deadline
+    rc, calls, _ = _run(tmp_path, TC1_DEADLINE_EPOCH=epoch)
+    given = {line.split()[1] for line in calls.splitlines() if re.match(r"timeout \d+ (git|python -m|python \S+ run)", line)}
+    assert rc == 0 and given == limits
 
 
 def test_a_set_lever_is_refused(tmp_path):

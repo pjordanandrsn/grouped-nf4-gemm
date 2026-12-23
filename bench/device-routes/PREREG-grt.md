@@ -16,6 +16,8 @@ change, so only what the prototype adds to it counts.
 - **Commit:** one grouped-nf4-gemm commit that merges both pull requests' branches, named at registration. The runner is staged from it and
   everything else runs from a clone of it. experts4bit-qlora is not installed.
 - **Pins:** triton 3.4.0, transformers 5.18.0, bitsandbytes 0.50.2 (only the tests need the last two).
+- **Limits:** one box, one run. Every stage has its own time limit, 15 minutes at most, and none runs past the driver's deadline. The runner
+  stops before the install if the clone is not the commit it was staged from. The box needs no token.
 
 `grt_run.sh` runs, in this order:
 
@@ -29,8 +31,9 @@ change, so only what the prototype adds to it counts.
 
 - **The stack:** eight fused MoE layers, each with 128 experts, top-8, hidden 2,048, expert width 768, rank-16 adapters. Frozen weights are
   random NF4 bytes, different for each expert. Each layer runs under the re-entrant checkpoint: forward, then recompute and backward.
-- **The routing** is made up: Zipf(0.6) over the experts, in another order in each layer. No host-size call then passes the 2 GiB limit, so
-  the per-expert loop (lane BKA's subject) is not in this comparison. Six draws.
+- **The routing** is made up: Zipf over the experts, with an exponent between 0.3 and 0.6 and an order of the experts drawn anew for every
+  layer and step. No host-size call then passes the 2 GiB limit (the largest is 1.57 GiB), so the per-expert loop (lane BKA's subject) is
+  not in this comparison.
 - **The arms**, each a whole step:
 
 | arm | reads of the counts | stands for |
@@ -40,35 +43,39 @@ change, so only what the prototype adds to it counts.
 | `device` | none | #613's prototype, its plan kept for the recompute |
 | `device_read` | one a layer, result unused | how much of `device` against `reuse` is the read itself |
 
-- **Order:** each draw runs all four arms and then the same four backwards. 24 such blocks for each adapter dtype take the 24 possible
-  orders once each: 192 presentations a cell, 48 an arm. Before them, every draw runs once with each arm, uncounted.
-- **Memory of earlier sizes:** the kernels remember recent group sizes. Real steps route new tokens, so these memos are emptied before every
-  presentation.
+- **Timed steps:** 24 blocks for each adapter dtype. A block runs all four arms and then the same four backwards, and the blocks take the 24
+  possible orders once each: 192 steps, 48 an arm. **Every one has a routing of its own**, as in training.
+- **Paired steps, not timed:** before those, six routings each run once under every arm. Gradients, loss and peak are compared there, on
+  equal routings and from equal memory.
+- **Memory of earlier sizes:** the kernels keep recent group sizes in a few small tables. These are emptied before every step and again
+  before its backward, because in a model of 48 layers nearly every recompute finds its sizes gone.
 
 ## Outcomes
 
 **C, each suite by itself:** PASSED if pytest ends 0, nothing is skipped, and every test that needs a card ran. FAILED if pytest ends 1 and
-names a failed test. Anything else (a crash, a timeout, no report, a skip) is UNTESTED.
+a test failed for a reason that is not the machine's. Anything else is UNTESTED: a crash, a timeout, no report, a skip, or only failures
+that name a lost card, too little memory or a missing package.
 
 **B, at 4,096 tokens, for both adapter dtypes (bf16 and fp32):**
 
 | | reads | HELD | otherwise |
 |---|---|---|---|
-| T, step time | time of `device` over time of `reuse`, all presentations | at most **0.97** with both dtypes | FALSIFIED. UNTESTED if the self-pair of either arm leaves [0.99, 1.01] |
-| M, peak | each draw's highest allocated peak, `device` against `reuse` | at most **32 MiB** above in every draw | FALSIFIED |
-| A, same answer | cosine of all adapter gradients against `reuse`, both device arms, each draw | at least **0.999** everywhere | FALSIFIED. UNTESTED without every cosine, or if `host` itself is below 0.999 |
+| A, same answer | both device arms against `reuse` on each of the six paired routings | every adapter tensor's gradient within **3 %** (length of the difference over length of the reference), the loss within **1 %**, and no loss that is not a number, timed steps included | FALSIFIED, and T and M are then not read |
+| M, peak | the highest allocated peak of each paired routing, `device` against `reuse` | at most **32 MiB** above in every one | FALSIFIED |
+| T, step time | time of `device` over time of `reuse` in each block; the median of the 24 | at most **0.97** with both dtypes | FALSIFIED. UNTESTED if the self-pair of either arm leaves [0.99, 1.01] |
 
-- **The self-pair** is an arm's earlier presentation in each block against its later one: the sum of the earlier times over the sum of the
-  later times. It is 1 when nothing drifts.
-- **32 MiB** is what "no higher peak" means here, as in lane BKA. The prototype keeps about a quarter of a MiB more per layer between forward and
-  backward by design.
+- **The self-pair** is an arm's first step in a block over its second; the median of the 24. It is 1 when nothing drifts.
+- **Medians, not sums:** one stalled step moves one block, not the reading. The ratio of sums is reported beside it.
+- **32 MiB** is what "no higher peak" means here, as in lane BKA. The prototype keeps about a quarter of a MiB more per layer between
+  forward and backward by design.
 
 **A cell that is not whole reads nothing.** T, M and A are all UNTESTED if, for either dtype:
 
-- the file is missing, or the 192 presentations are not exactly the registered ones in the registered order;
-- a time or a peak is not a finite number above 0, or a loss is not finite;
+- the file is missing, or its steps are not exactly the registered ones in the registered order;
+- a time or a peak is not a finite number above 0;
 - an arm read the counts another number of times than the table says;
-- a host-size delta call did not take the bucketed path, or a device arm made one; or
+- a host-size delta call did not take the bucketed path, or a device arm made one;
+- `host` does not give the same answer as `reuse`, by bar A's measure; or
 - one `device` step with synchronizing calls turned into errors did not finish.
 
 **What follows:**
@@ -79,26 +86,32 @@ names a failed test. Anything else (a crash, a timeout, no report, a skip) is UN
   (a ratio of at most **1.00**) with both dtypes. The prototype's extra work is then paid for even where the device seldom waits. Offloaded
   training is where lane RPA measured the read's cost, and there the device waits more. It would justify writing a proposal, not a run.
   A ratio above 1.00 with either dtype, a higher peak or a different answer justifies nothing further.
-- **A FALSIFIED:** the prototype is wrong. Nothing else is read from it.
+- **A FALSIFIED:** the prototype is wrong at this shape, and idea 2 stops until it is not.
 
-The 512-token cells are reported and move no verdict. At that length the baseline pads one single block, so the arms differ in more than the
-read.
+The 512-token cells are reported and move no verdict. At that length the baseline pads one single block, with fp32 adapters to one of a few
+fixed shapes, so the arms differ in more than the read.
 
 **Failures.** A failed test is a result, and the run ends 0. If #613's tests do not pass, B is not run and reads UNTESTED. A suite without an
-answer ends the run with code 19, after everything else has run. A crash in the 4,096-token A/B or the reducer ends it with 29 and no success
-marker. There is no second run without an amendment pushed before it.
+answer, or a B that ran and left T, M or A UNTESTED, ends the run with code 19 after everything else has run. A crash in the 4,096-token A/B
+or the reducer ends it with 29. Neither leaves the success marker. There is no second run without an amendment pushed before it.
 
 ## What it cannot show
 
 - **The offloaded case.** The layers stay on the card. A miss stops the resident case and says nothing about the offloaded one.
-- **A real step's ratio.** The stack has no attention, router, norms or optimizer, and leaves out the small on-device route check that reuse
-  makes. A real step spends time elsewhere too, so its gain is likely to be smaller than this one.
+- **A real step's ratio.** The stack has no attention, router, norms or optimizer. A real step spends time elsewhere too, so its gain is
+  likely to be smaller than this one. A plan kept for the recompute also has to be checked against the recompute's routes, which
+  experts4bit-qlora does with one read per backward. Both `reuse` and `device` would need that check, and both leave it out.
+- **The full cost of new shapes.** A batched product costs the host more time on a shape the process has not met. In training nearly every
+  bucket shape is new; here about two thirds are, 82 % in the first 64 timed steps and 51 % in the last. `device` has one shape and does not
+  pay this, so on this point T can only be too hard on it. The ratios of the first and of the last eight blocks are reported.
 - **Why**, from T alone: the prototype also pads its delta differently from the buckets. `device` against `device_read` is reported for that.
 - Real routing, another card, model, rank or batch shape, or training quality.
 
 ## Rehearsed on a CPU
 
-- `test_grt.py` (in CI): the bars at and past each edge, each way a cell or a file can be damaged, and the outcome of a test run.
-- `test_grt_run.py` (in CI): `grt_run.sh` with stand-ins for every command it calls: codes, markers, order, and what each failure skips.
-- `layer_ab.py run --smoke`: all four arms on a small stack through Triton's interpreter. The reducer refuses its file as a reading.
+- `test_grt.py` (in CI): the bars at and past each edge, each way a cell or a file can be damaged, stalled steps, the outcome of a test run, and
+  the whole measurement on a small stack with stand-ins for the compiled kernels, read by the reducer: once as it is, once with the
+  prototype's adapter gradients halved.
+- `test_grt_run.py` (in CI): `grt_run.sh` with stand-ins for every command it calls: codes, markers, order, limits, and what each failure skips.
+- `layer_ab.py run --smoke`: all four arms with the real kernels through Triton's interpreter. The reducer refuses its file as a reading.
 - **Not rehearsed:** anything that needs CUDA, the full shape, the real install and the real clone.
