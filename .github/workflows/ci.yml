@@ -241,7 +241,7 @@ jobs:
 
       # The bucket-admission lane's box script on a CPU, and its verdict rule (#609). No reading comes from here.
       - name: bucket-admission kit (CPU)
-        run: cd bench/bucket-admission && PYTHONPATH=../../kernel python -m pytest test_bka.py test_bka_run.py -q
+        run: cd bench/bucket-admission && PYTHONPATH=../../kernel python -m pytest test_bka.py test_bka_run.py test_acc.py -q
 
       # The static instruction counter (bench/sass_count): compiled for NVIDIA targets with triton's bundled ptxas, no
       # GPU. On this latest triton it checks STRUCTURE only: the MMA shape and count, no unroll, and weight loads
