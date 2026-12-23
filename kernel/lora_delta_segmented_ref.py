@@ -77,7 +77,7 @@ def scratch_bytes(sizes, K, N, r, itemsize):
     """Bytes of row-shaped buffers one delta call works in, per layout, from the group sizes alone.
 
     ``single`` and ``bucketed`` are the padded input and output blocks; ``segmented`` is the same two at the real rows; ``per_row``
-    adds a copy of the row's own ``A`` and ``B`` for every row, as ``ExpertsMxfp4LoRA._lora_rows`` gathers them; ``distinct`` is
+    adds a copy of the row's own ``A`` and ``B`` for every row, as GPT-OSS's fused path gathered them before #612; ``distinct`` is
     one copy of each present expert's matrices, which is all the segmented form reads. Arithmetic, not a measured peak."""
     from nf4_qlora import _bucket_groups, _pad_buckets
     rows = [int(n) for n in sizes if int(n) > 0]
