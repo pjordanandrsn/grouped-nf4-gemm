@@ -26,6 +26,7 @@ import xml.etree.ElementTree as ET
 
 ARMS = ("host", "reuse", "device", "device_read")
 LAYERS, DRAWS, BLOCKS, ZIPF = 8, 6, 24, (0.3, 0.6)
+SMOKE = 1, 1                                # draws and blocks
 READS = {"host": 2 * LAYERS, "reuse": LAYERS, "device": 0, "device_read": LAYERS}
 DELTA_CALLS = 4 * LAYERS                    # two projections, in the forward and in the recompute
 DELTA_PATH = {4096: "padded_bucketed", 512: "padded"}       # the path of every host-size delta call at 32,768 and at 4,096 routed rows
@@ -76,7 +77,7 @@ def run(a):
         raise SystemExit("GRT REFUSED: needs CUDA (or --smoke)")
     dev = torch.device("cuda" if cuda else "cpu")
     E, TOPK, HID, INTER, RANK = (6, 2, 64, 64, 4) if a.smoke else (128, 8, 2048, 768, 16)
-    draws, blocks = (1, 1) if a.smoke else (DRAWS, BLOCKS)
+    draws, blocks = SMOKE if a.smoke else (DRAWS, BLOCKS)
     if a.smoke:                                 # the interpreter does not run the register-LUT loop (test_interp_contract.py)
         nf4_grouped.HAS_TL_GATHER, nf4_grouped._ALLOW_UNVERIFIED_V5 = False, True
 
@@ -175,7 +176,7 @@ def run(a):
         sync()
         wall = time.perf_counter() - t0
         return {"ms": wall * 1e3, "issued_ms": issued * 1e3, "peak": torch.cuda.max_memory_allocated() if cuda else 0,
-                "loss": float(loss), "reads": sum(layer.reads for layer in net),
+                "loss": float(loss.detach()), "reads": sum(layer.reads for layer in net),
                 "delta": {k: v - c0[k] for k, v in nf4_qlora.LORA_PATH_STATS.items() if v != c0[k]}}
 
     def worst_diff(net, ref):

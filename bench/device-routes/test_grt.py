@@ -189,6 +189,60 @@ def test_the_blocks_take_every_order_once_and_are_mirrored():
     assert len(set(seen)) == 24 and all(s == s[::-1] and set(s[:4]) == set(L.ARMS) for s in seen)
 
 
+def _dense(z, W, sizes, eids, transpose=False):
+    """A frozen projection without Triton: any fixed linear map per expert will do, made here from the expert's own bytes."""
+    torch = pytest.importorskip("torch")
+    out, r = [], 0
+    for n, e in zip(sizes, eids):
+        w = W[e].float().repeat_interleave(2, dim=1) / 2550 - 0.05
+        out.append(z[r:r + n].float() @ (w if transpose else w.T))
+        r += n
+    return torch.cat(out).to(z.dtype)
+
+
+@pytest.mark.parametrize("scale,bars", [(1.0, "HELD"), (0.5, "FALSIFIED")])
+def test_what_run_writes_is_what_reduce_reads(scale, bars, tmp_path, monkeypatch):
+    """The measurement itself on a small stack, every draw and block of it, with stand-ins for the compiled kernels only. ``scale``: a
+    fault, the prototype's adapter gradients halved, which leaves their direction and the loss as they were."""
+    pytest.importorskip("torch")
+    import nf4_device_routes
+    import nf4_grouped
+    for k, v in (("GNF4_TRAIN_GEMM", "fused"), ("GNF4_DEVICE_ROUTES", "1"), ("TRITON_INTERPRET", "1")):
+        monkeypatch.setenv(k, v)
+    for k in ("HAS_TL_GATHER", "_ALLOW_UNVERIFIED_V5"):
+        monkeypatch.setattr(nf4_grouped, k, getattr(nf4_grouped, k, False), raising=False)      # ``run`` sets them: put them back after
+
+    def tiles(t):
+        rows, n, e = (v.tolist() for v in t)
+        live = [(a, b, c) for a, b, c in zip(rows, n, e) if b > 0]
+        assert [a for a, _, _ in live] == [sum(b for _, b, _ in live[:i]) for i in range(len(live))]
+        return [b for _, b, _ in live], [c for _, _, c in live]
+    monkeypatch.setattr(nf4_grouped, "gemm_4bit_grouped", lambda z, W, s, sizes, eids, *a, **k: _dense(z, W, sizes, eids))
+    monkeypatch.setattr(nf4_grouped, "dgrad_4bit_grouped", lambda g, W, s, sizes, eids, *a, **k: _dense(g, W, sizes, eids, True))
+    monkeypatch.setattr(nf4_device_routes, "gemm_4bit_grouped_captured", lambda z, W, s, *t, block_m: _dense(z, W, *tiles(t)))
+    monkeypatch.setattr(nf4_device_routes, "dgrad_4bit_grouped", lambda g, W, s, sizes, eids, config, tiles: _dense(g, W, *unpack(tiles), True))
+    unpack = tiles
+    for m in (nf4_grouped, nf4_device_routes):
+        monkeypatch.setattr(m, "dgrad_eligible", lambda *a, **k: None)
+    real = nf4_device_routes._TiledDelta.backward
+    monkeypatch.setattr(nf4_device_routes._TiledDelta, "backward",
+                        staticmethod(lambda ctx, g: tuple(t * scale if i in (1, 2) else t for i, t in enumerate(real(ctx, g)))))
+    monkeypatch.setattr(L, "SMOKE", (L.DRAWS, L.BLOCKS))
+    monkeypatch.setitem(L.DELTA_PATH, 24, "padded")
+    assert L.main(["run", "--smoke", "--tokens", "24", "--out", str(tmp_path)]) == 0
+    f = tmp_path / "layers-24.json"
+    d = json.loads(f.read_text()) | {"smoke": False}
+    for c in d["cells"].values():                                           # what only a card can fill in
+        assert c["synced"] is None and {p["peak"] for p in c["paired"] + c["timed"]} == {0}
+        c["synced"] = ""
+        for p in c["paired"] + c["timed"]:
+            p["peak"] = 1
+    f.write_text(json.dumps(d))
+    cells, why = L.load(str(tmp_path), 24)
+    assert not why and [c["defects"] for c in cells.values()] == [[], []]
+    assert L.verdict(cells)["A"] == bars, [c["wrong"][:2] for c in cells.values()]
+
+
 def _needs_card(name):
     f = KERNEL / name
     return {n.name for n in ast.parse(f.read_text()).body
