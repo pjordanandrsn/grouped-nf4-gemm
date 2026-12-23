@@ -18,8 +18,8 @@ By their code the two paths round at the same places and differ in the order the
   part of what is left. In small made-up calls of that kind, plain rounding alone passed 2 % for one expert, alike on both paths. This check says
   nothing about how large it is on real rows.
 - **It is not the failing row.** BKA recorded call counts, not routing. The group sizes here are BKA's replay sizes.
-- **A CPU rounds differently from a card**, and runs other matrix code. On a card the bucketed path also gathers its rows in another way and reuses
-  its plan for `down`. An error found here has to be seen on a card before it is called the card's.
+- **A CPU rounds differently from a card**, and runs other matrix code. On a card the bucketed path also gathers its adapters and puts back their
+  gradients in another way, and reuses its plan for `down`. An error found here has to be seen on a card before it is called the card's.
 - **A bf16 error between rounding and 1 %** passes unseen.
 - **The scaling step and empty experts.** The scale is 1, which skips the step, and every expert has rows.
 
@@ -49,7 +49,7 @@ is stored in bf16 with either adapter dtype.
 
 | stored in | bar | why |
 |---|---|---|
-| bf16 | **1 %** | one rounding is at most 0.4 %, and a part goes through two at most: 0.92 % at the worst |
+| bf16 | **1 %** | one rounding is at most 0.4 %, and a part goes through two at most. For the output and the rows' gradient that is 0.92 % at the worst. For A and B it is about 0.25 % on independent draws, with no such limit |
 | fp32 | **0.001 %** | one rounding is at most 0.000006 %. A part adds up to about 4,000 terms, whose errors have random signs and grow with the square root: about 0.0004 % |
 
 **Nothing is read** if a call is missing or out of order, or has other sizes or widths; an error is not a number above 0; a call took another path
@@ -73,7 +73,7 @@ BKA's result stands whatever this reads. No outcome moves BKA's bar or reopens i
 - The unit tests hold the bucketed path to the loop in fp32, at small sizes, to the existing bound.
 - The kit's own tests ran `acc.py --smoke`: 1,024 rows and an eighth of the widths. Neither path was over a bar there.
 - For lane GRT, one call of the bucketed path at this size was compared with #613's prototype on a CPU, adapter gradients only: at most 0.27 % apart
-  in bf16 and under 0.0001 % in fp32. Neither was compared with float64 or with the loop.
+  in bf16 and under 0.0001 % in fp32. Neither was compared with float64 or with the loop, and no receipt of it was kept.
 - An independent review of this kit measured rounding at the small size on x86-64 and arm: about 0.16 % for one bf16 rounding, 0.30 % for the worst
   expert, and at most 0.00006 % in fp32. It put faults into one path. A 1 % shrink was caught, and 0.5 % and 0.8 % were not. It did not run the
   registered size.

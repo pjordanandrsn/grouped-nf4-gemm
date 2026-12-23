@@ -98,7 +98,7 @@ def run(a):
             small = sorted(range(K.E), key=sizes.__getitem__)[:2]
             for path in PATHS:
                 ids = list(range(K.E))
-                if path == "planted":                                       # the two smallest experts trade adapters: a real error, and a small one
+                if path == "planted":                                       # the two smallest experts trade adapters: a real error, on few rows
                     ids[small[0]], ids[small[1]] = small[1], small[0]
                 os.environ[K.FLAG] = "0" if path == "loop" else "1"
                 c0, n0, leaf = K.counters(), Q.COMPACT_BUCKETS_STATS["calls"], [v.clone().requires_grad_(True) for v in (x, A, B)]
@@ -109,7 +109,7 @@ def run(a):
                        "err": errors((out.detach(), *(v.grad for v in leaf)), want, sizes)}
                 f.write(json.dumps(rec) + "\n")
                 f.flush()
-                print("ACC " + json.dumps({m: rec[m] for m in ("cell", "path", "calls", "compact", "err")}), flush=True)
+                print("ACC " + json.dumps(rec), flush=True)                    # all of it: the log alone can be reduced
     os.environ.pop(K.FLAG, None)
     return 0
 
