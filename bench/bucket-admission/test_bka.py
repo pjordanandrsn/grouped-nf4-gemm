@@ -151,6 +151,11 @@ def test_the_numbers_of_a_cell():
     c = B.read_cell(_pres(ms_on=80.0))
     assert c["on_over_off"] == 0.8 and c["off_self_pair"] == 1.0 and c["loop_share_of_calls"] == 0.01
     assert c["admitted"] == 2 * 32 and c["saved_ms_per_admitted_call"] == 10.0
+    ps = _pres(ms_on=100.0)                                                 # equally fast, but two off steps of the cell stall
+    for pos in (0, 1), (2, 3):
+        next(p for p in ps if p["arm"] == "off" and p["pos"] in pos and p["row"] == 1 + pos[0])["ms"] *= 4
+    c = B.read_cell(ps)
+    assert c["on_over_off"] < 0.95 and c["reported_medians"] == {"on_over_off": 1.0, "off_self_pair": 1.0}
 
 
 @pytest.mark.parametrize("bf16,fp32,stop", [(10.0, 10.0, False), (12.0, 9.9, True), (9.9, 12.0, True), (NAN, 12.0, True), (12.0, NAN, True)])

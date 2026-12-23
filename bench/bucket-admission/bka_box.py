@@ -302,9 +302,14 @@ def read_cell(pres):
     t_off, t_on = sum(p["ms"] for p in off), sum(p["ms"] for p in on)
     admitted = sum(p["calls"].get("adm_admitted", 0) for p in on)
     cos_bad = cos_defects(pres)
+    blocks = [sorted((p for p in pres if (p["row"], p["round"]) == k), key=lambda p: p["pos"]) for k in sorted({(p["row"], p["round"]) for p in pres})]
+    ms = [{arm: [p["ms"] for p in b if p["arm"] == arm] for arm in ("off", "on")} for b in blocks]
     return {"defects": [], "cos_defects": cos_bad, "on_over_off": t_on / t_off,
             # each row's earlier off presentation over its later one, summed over rows and rounds: 1 when nothing drifts
             "off_self_pair": sum(p["ms"] for p in off if p["pos"] < 2) / sum(p["ms"] for p in off if p["pos"] >= 2),
+            # reported, no bar reads them: the same two as medians over the row-and-round blocks, which a few stalled steps cannot move
+            "reported_medians": {"on_over_off": statistics.median(sum(m["on"]) / sum(m["off"]) for m in ms),
+                                 "off_self_pair": statistics.median(m["off"][0] / m["off"][1] for m in ms)},
             "admitted": admitted, "saved_ms_per_admitted_call": (t_off - t_on) / admitted,
             "loop_share_of_calls": sum(p["calls"].get("loop", 0) for p in off) / sum(map(delta_calls, off)),
             "off_ms_median": statistics.median(p["ms"] for p in off),
