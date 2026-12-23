@@ -263,8 +263,8 @@ def defects(pres):
     want = {(i, rnd, pos): arm for rnd in range(ROUNDS) for i in range(ROWS) for pos, arm in enumerate(ORDERS[(rnd + i) % 2])}
     if len(pres) != len(want) or {(p["row"], p["round"], p["pos"]): p["arm"] for p in pres} != want:
         return [f"{len(pres)} presentations, or not the registered rows, rounds and order; {len(want)} registered"]
-    if not all(finite(p["ms"]) and p["ms"] > 0 and finite(p["loss"]) and finite(p["peak"]) for p in pres):
-        bad.append("a time, loss or peak is not finite")
+    if not all(finite(p["ms"]) and p["ms"] > 0 and finite(p["loss"]) and finite(p["peak"]) and p["peak"] > 0 for p in pres):
+        bad.append("a time, loss or peak is not finite, or a time or peak is not above 0")
     if any(calls(p, "loop") != calls(p, "adm_byte_refused") or calls(p, "adm_admitted") for p in pres if p["arm"] == "off"):
         bad.append("an off presentation's loop calls are not its refused calls")
     if any(calls(p, "loop") != calls(p, "adm_byte_refused") - calls(p, "adm_admitted") for p in pres if p["arm"] == "on"):

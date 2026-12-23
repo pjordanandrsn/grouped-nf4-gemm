@@ -68,6 +68,8 @@ def _calls(arm, row=None, **new):
     ("one time NaN", _set("ms", NAN, row=2, round=1, pos=0)),
     ("one time infinite", _set("ms", float("inf"), row=2, round=1, pos=0)),
     ("one peak NaN", _set("peak", NAN, row=2, round=1, pos=0)),
+    ("every peak 0", _set("peak", 0)),
+    ("one peak 0", _set("peak", 0, row=2, round=1, pos=0)),
     ("off loops are not the refusals", _calls("off", loop=1, padded_bucketed=199)),
     ("an off presentation admitted", _calls("off", row=1, adm_admitted=1)),
     ("on loops are not refused less admitted", _calls("on", loop=1, padded_bucketed=199)),
