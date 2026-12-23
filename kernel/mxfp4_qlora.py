@@ -307,21 +307,22 @@ class ExpertsMxfp4LoRA(nn.Module):
         tok_of_pair = torch.div(order, k, rounding_mode="floor")
         pos_of_pair = order - tok_of_pair * k
         uniq, counts = torch.unique_consecutive(eids_sorted, return_counts=True)
-        sizes = [int(c) for c in counts]
+        # one host read for both: the launch grids need the sizes, and the adapter delta needs host expert ids to know that
+        # they are unique
+        eids, sizes = torch.stack((uniq, counts)).tolist()
         uniq_dev = uniq.to(torch.int32)
 
         a_cat = hidden_states[tok_of_pair]                       # [T*k, H] sorted by expert
         gu = _FusedGroupedMxfp4.apply(a_cat, base.gate_up_blocks,
                                       base.gate_up_scales, sizes, uniq_dev)
         gu = gu + base.gate_up_bias[eids_sorted].to(gu.dtype)
-        gu = gu + self._lora_rows(a_cat, eids_sorted,
-                                  self.gate_up_lora_A, self.gate_up_lora_B)
+        gu = gu + self._lora_grouped(a_cat, sizes, eids, self.gate_up_lora_A, self.gate_up_lora_B)
         h = apply_gate_gptoss(gu, base.alpha, base.limit).to(hidden_states.dtype)
         h = h.contiguous()
         dn = _FusedGroupedMxfp4.apply(h, base.down_blocks,
                                       base.down_scales, sizes, uniq_dev)
         dn = dn + base.down_bias[eids_sorted].to(dn.dtype)
-        dn = dn + self._lora_rows(h, eids_sorted, self.down_lora_A, self.down_lora_B)
+        dn = dn + self._lora_grouped(h, sizes, eids, self.down_lora_A, self.down_lora_B)
 
         w = routing_weights[tok_of_pair, pos_of_pair, None]
         next_states = torch.zeros_like(hidden_states)
@@ -335,12 +336,11 @@ class ExpertsMxfp4LoRA(nn.Module):
         _index_add_ordered_(next_states, tok_of_pair, (dn * w).to(hidden_states.dtype))
         return next_states
 
-    def _lora_rows(self, x, eids_sorted, A, B):
-        """Row-wise LoRA where row i uses expert ``eids_sorted[i]``'s adapter:
-        ``scaling * ((x_i @ A[e_i].T) @ B[e_i].T)`` via batched gathers."""
-        xa = torch.einsum("tk,trk->tr", x.to(A.dtype), A[eids_sorted])
-        delta = torch.einsum("tr,tnr->tn", xa, B[eids_sorted])
-        return (self.scaling * delta).to(x.dtype)
+    def _lora_grouped(self, x, sizes, eids, A, B):
+        """``scaling * ((x_i @ A[e_i].T) @ B[e_i].T)`` for rows sorted by expert, through the NF4 path's grouped delta: it
+        copies each present expert's matrices once, where gathering ``A[e_i]`` and ``B[e_i]`` copied them for every row (#598)."""
+        from nf4_qlora import lora_delta_grouped
+        return lora_delta_grouped(x, A, B, sizes, eids, self.scaling).to(x.dtype)
 
 
 def lora_parameters(module: nn.Module):
