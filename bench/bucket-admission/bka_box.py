@@ -88,9 +88,6 @@ def saves_too_little(saved_ms):
 
 
 def replay(a):
-    from types import SimpleNamespace
-
-    from mxfp4_qlora import ExpertsMxfp4LoRA
     from nf4_qlora import lora_delta_grouped
     dev = "cuda" if CUDA else "cpu"
     div = 32 if a.smoke else 1
@@ -140,9 +137,11 @@ def replay(a):
     owner = torch.repeat_interleave(torch.arange(n_exp, device=dev), torch.tensor(sizes, device=dev))
     inputs = tensors(rows, n_exp, R, K, N, torch.bfloat16, torch.float32)
     os.environ["NF4_QLORA_PAD_BUCKETS"] = "1"
-    one = SimpleNamespace(scaling=1.0)
+
+    def gather(x, A, B):                                                    # ExpertsMxfp4LoRA._lora_rows at a scale of 1, which #612 removed
+        return torch.einsum("tr,tnr->tn", torch.einsum("tk,trk->tr", x.to(A.dtype), A[owner]), B[owner]).to(x.dtype)
     out["per_row"] = compare({
-        "gather": lambda x, A, B, go: delta_unit(lambda *t: ExpertsMxfp4LoRA._lora_rows(one, t[0], owner, t[1], t[2]), x, A, B, go.to(x.dtype)),
+        "gather": lambda x, A, B, go: delta_unit(gather, x, A, B, go.to(x.dtype)),
         "buckets": lambda x, A, B, go: delta_unit(lambda *t: lora_delta_grouped(*t, sizes, list(range(n_exp)), 1.0), x, A, B, go)}, inputs)
     os.environ.pop("NF4_QLORA_PAD_BUCKETS")
     print("BKA_PER_ROW " + json.dumps(out["per_row"]), flush=True)
