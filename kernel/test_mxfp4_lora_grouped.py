@@ -79,17 +79,15 @@ class _FrozenStandIn(torch.autograd.Function):
         return torch.cat([p @ w for p, w in zip(g.split(ctx.sizes), ctx.w)]), None, None, None, None
 
 
-@pytest.mark.parametrize("T", [1, 48])
-def test_the_fused_path_equals_the_loop(T, monkeypatch):
-    pytest.importorskip("triton", reason="the fused path's combine is imported from mxfp4_pipelined")
-    monkeypatch.setattr(mxfp4_qlora, "_FusedGroupedMxfp4", _FrozenStandIn)
+def _fused_against_loop(T, device, tol):
+    """The module's fused path against its per-expert loop. Adapter B is not zero, so the delta and A's gradient are not either."""
     m = _make(E=8, H=64, I=64, seed=10)
-    x, idx, sc = _route(m, T=T, seed=29, device="cpu")
+    x, idx, sc = _route(m, T=T, seed=29, device=device)
     if T > 1:
         idx[3, 1] = m["E"]                                              # transformers' padded routing: that pair is dropped
     res = []
     for mode in ("loop", "fused"):
-        mod = _lora(m, "cpu", mode=mode, seed=31)
+        mod = _lora(m, device, mode=mode, seed=31)
         with torch.no_grad():
             for i, p in enumerate((mod.gate_up_lora_B, mod.down_lora_B)):
                 p.copy_(torch.randn(p.shape, generator=torch.Generator().manual_seed(i)) * 0.05)
@@ -99,7 +97,22 @@ def test_the_fused_path_equals_the_loop(T, monkeypatch):
         res.append([out.detach(), xi.grad] + [p.grad for p in mxfp4_qlora.adapter_parameters(mod)])
     for name, a, b in zip(("out", "x", "gu_A", "gu_B", "dn_A", "dn_B"), res[1], res[0]):
         rel = (a.float() - b.float()).norm() / b.float().norm().clamp_min(1e-12)
-        assert rel <= 2e-2, (name, float(rel))
+        assert b.any() and rel <= tol, (name, float(rel))
+
+
+@pytest.mark.parametrize("T", [1, 48])
+def test_the_fused_path_equals_the_loop(T, monkeypatch):
+    pytest.importorskip("triton", reason="the fused path's combine is imported from mxfp4_pipelined")
+    monkeypatch.setattr(mxfp4_qlora, "_FusedGroupedMxfp4", _FrozenStandIn)
+    _fused_against_loop(T, "cpu", 2e-2)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+@pytest.mark.parametrize("T", [1, 48])
+def test_the_compiled_fused_path_equals_the_loop(T):
+    """The same with the compiled frozen kernel, in the band of test_mxfp4_qlora.py's test_fused_matches_loop, whose adapter B is zero."""
+    pytest.importorskip("triton")
+    _fused_against_loop(T, "cuda", 3e-2)
 
 
 def test_autograd_keeps_no_copy_per_row():
