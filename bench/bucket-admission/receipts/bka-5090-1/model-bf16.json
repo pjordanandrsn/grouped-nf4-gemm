@@ -1,0 +1,2080 @@
+{
+ "smoke": false,
+ "adapters": "bf16",
+ "n_fast": 48,
+ "trainable": 629145600,
+ "torch": "2.8.0+cu128",
+ "gpu": "NVIDIA GeForce RTX 5090",
+ "presentations": [
+  {
+   "ms": 2968.803720003052,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "packed",
+   "row": 0,
+   "arm": "off",
+   "loss": 1.4379276037216187,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2771.6463659962756,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "packed",
+   "row": 0,
+   "arm": "on",
+   "loss": 1.4389138221740723,
+   "round": 0,
+   "pos": 1,
+   "cos": 0.9990631978340814
+  },
+  {
+   "ms": 2772.2264980038744,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "packed",
+   "row": 0,
+   "arm": "on",
+   "loss": 1.4389138221740723,
+   "round": 0,
+   "pos": 2,
+   "cos": 0.9990825018383394
+  },
+  {
+   "ms": 2968.0237180000404,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "packed",
+   "row": 0,
+   "arm": "off",
+   "loss": 1.4379276037216187,
+   "round": 0,
+   "pos": 3,
+   "cos": 0.9999479769574867
+  },
+  {
+   "ms": 2673.555640001723,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 0,
+   "arm": "off",
+   "loss": 2.2217025756835938,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2552.2637060057605,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 0,
+   "arm": "on",
+   "loss": 2.221187114715576,
+   "round": 0,
+   "pos": 1,
+   "cos": 0.999944943550691
+  },
+  {
+   "ms": 2552.7830260034534,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 0,
+   "arm": "on",
+   "loss": 2.221187114715576,
+   "round": 0,
+   "pos": 2,
+   "cos": 0.9999447629566367
+  },
+  {
+   "ms": 2672.8697740036296,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 0,
+   "arm": "off",
+   "loss": 2.2217025756835938,
+   "round": 0,
+   "pos": 3,
+   "cos": 0.9999909069897747
+  },
+  {
+   "ms": 2763.8652800014825,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 10,
+    "adm_admitted": 10
+   },
+   "shape": "packed",
+   "row": 1,
+   "arm": "on",
+   "loss": 1.3588865995407104,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 3110.9148079995066,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 10,
+    "padded_bucketed": 182,
+    "adm_byte_refused": 10
+   },
+   "shape": "packed",
+   "row": 1,
+   "arm": "off",
+   "loss": 1.3632383346557617,
+   "round": 0,
+   "pos": 1,
+   "cos": 0.9982526969011903
+  },
+  {
+   "ms": 3112.7685720057343,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 10,
+    "padded_bucketed": 182,
+    "adm_byte_refused": 10
+   },
+   "shape": "packed",
+   "row": 1,
+   "arm": "off",
+   "loss": 1.3632383346557617,
+   "round": 0,
+   "pos": 2,
+   "cos": 0.9982115306456381
+  },
+  {
+   "ms": 2764.2991850007093,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 10,
+    "adm_admitted": 10
+   },
+   "shape": "packed",
+   "row": 1,
+   "arm": "on",
+   "loss": 1.3588865995407104,
+   "round": 0,
+   "pos": 3,
+   "cos": 0.9999475565388559
+  },
+  {
+   "ms": 2549.145810997288,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 1,
+   "arm": "on",
+   "loss": 2.4189398288726807,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2762.0487090025563,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 1,
+   "arm": "off",
+   "loss": 2.420974016189575,
+   "round": 0,
+   "pos": 1,
+   "cos": 0.9996975705375655
+  },
+  {
+   "ms": 2761.758109998482,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 1,
+   "arm": "off",
+   "loss": 2.420974016189575,
+   "round": 0,
+   "pos": 2,
+   "cos": 0.9996921510733564
+  },
+  {
+   "ms": 2548.1554819998564,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 1,
+   "arm": "on",
+   "loss": 2.4189398288726807,
+   "round": 0,
+   "pos": 3,
+   "cos": 0.9999921733890081
+  },
+  {
+   "ms": 3049.815241996839,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 2,
+   "arm": "off",
+   "loss": 1.3804426193237305,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2772.614205001446,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 2,
+   "arm": "on",
+   "loss": 1.384961485862732,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 2772.7048999950057,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 2,
+   "arm": "on",
+   "loss": 1.384961485862732,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 3048.740945996542,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 2,
+   "arm": "off",
+   "loss": 1.3804426193237305,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2746.460936999938,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 2,
+   "arm": "off",
+   "loss": 2.3724515438079834,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2559.7447430045577,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 2,
+   "arm": "on",
+   "loss": 2.3744759559631348,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 2559.174030997383,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 2,
+   "arm": "on",
+   "loss": 2.3744759559631348,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 2744.429701997433,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 2,
+   "arm": "off",
+   "loss": 2.3724515438079834,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2762.85576599912,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 3,
+   "arm": "on",
+   "loss": 1.0693180561065674,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 3065.183396000066,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 3,
+   "arm": "off",
+   "loss": 1.069923996925354,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 3064.346236002166,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 3,
+   "arm": "off",
+   "loss": 1.069923996925354,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 2762.6187870046124,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 3,
+   "arm": "on",
+   "loss": 1.0693180561065674,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2544.6174289972987,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "short",
+   "row": 3,
+   "arm": "on",
+   "loss": 2.287161350250244,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2847.0761419957853,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "short",
+   "row": 3,
+   "arm": "off",
+   "loss": 2.2837955951690674,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 2846.613688998332,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "short",
+   "row": 3,
+   "arm": "off",
+   "loss": 2.2837955951690674,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 2543.9272439980414,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "short",
+   "row": 3,
+   "arm": "on",
+   "loss": 2.287161350250244,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 3071.20269099687,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 4,
+   "arm": "off",
+   "loss": 1.433863639831543,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2781.219033000525,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 4,
+   "arm": "on",
+   "loss": 1.4376554489135742,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 2781.0005490027834,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 4,
+   "arm": "on",
+   "loss": 1.4376554489135742,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 3069.0563450043555,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 4,
+   "arm": "off",
+   "loss": 1.433863639831543,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2905.006870998477,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 10,
+    "padded_bucketed": 182,
+    "adm_byte_refused": 10
+   },
+   "shape": "short",
+   "row": 4,
+   "arm": "off",
+   "loss": 2.5274498462677,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2565.869729005499,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 10,
+    "adm_admitted": 10
+   },
+   "shape": "short",
+   "row": 4,
+   "arm": "on",
+   "loss": 2.526024580001831,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 2567.4496479987283,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 10,
+    "adm_admitted": 10
+   },
+   "shape": "short",
+   "row": 4,
+   "arm": "on",
+   "loss": 2.526024580001831,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 2904.053621998173,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 10,
+    "padded_bucketed": 182,
+    "adm_byte_refused": 10
+   },
+   "shape": "short",
+   "row": 4,
+   "arm": "off",
+   "loss": 2.5274498462677,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2764.9177069979487,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 5,
+   "arm": "on",
+   "loss": 1.358170509338379,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 3041.5560620022006,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 5,
+   "arm": "off",
+   "loss": 1.358884572982788,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 3042.4148599995533,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 5,
+   "arm": "off",
+   "loss": 1.358884572982788,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 2765.0376300007338,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 5,
+   "arm": "on",
+   "loss": 1.358170509338379,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2546.010190999368,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 5,
+   "arm": "on",
+   "loss": 2.473396062850952,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2683.510110997304,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 5,
+   "arm": "off",
+   "loss": 2.4744083881378174,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 2684.271355996316,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 5,
+   "arm": "off",
+   "loss": 2.4744083881378174,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 2544.6927309967577,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 5,
+   "arm": "on",
+   "loss": 2.473396062850952,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 3041.5415079987724,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 6,
+   "arm": "off",
+   "loss": 1.3700082302093506,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2763.323908999155,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 6,
+   "arm": "on",
+   "loss": 1.372282862663269,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 2763.21366999764,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 6,
+   "arm": "on",
+   "loss": 1.372282862663269,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 3041.6097859997535,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 6,
+   "arm": "off",
+   "loss": 1.3700082302093506,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2687.001521997445,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 6,
+   "arm": "off",
+   "loss": 2.4401447772979736,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2545.8956259972183,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 6,
+   "arm": "on",
+   "loss": 2.440154790878296,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 2545.621878998645,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 6,
+   "arm": "on",
+   "loss": 2.440154790878296,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 2686.5804440021748,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 6,
+   "arm": "off",
+   "loss": 2.4401447772979736,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2765.187529999821,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 7,
+   "arm": "on",
+   "loss": 1.5665054321289062,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 3046.931960998336,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 7,
+   "arm": "off",
+   "loss": 1.5626230239868164,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 3047.2443260005093,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 7,
+   "arm": "off",
+   "loss": 1.5626230239868164,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 2765.3442509981687,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 7,
+   "arm": "on",
+   "loss": 1.5665054321289062,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2548.3759439957794,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 7,
+   "arm": "on",
+   "loss": 2.543647527694702,
+   "round": 0,
+   "pos": 0
+  },
+  {
+   "ms": 2733.5348570049973,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 7,
+   "arm": "off",
+   "loss": 2.5438334941864014,
+   "round": 0,
+   "pos": 1
+  },
+  {
+   "ms": 2733.8548219995573,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 7,
+   "arm": "off",
+   "loss": 2.5438334941864014,
+   "round": 0,
+   "pos": 2
+  },
+  {
+   "ms": 2548.0603110045195,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 7,
+   "arm": "on",
+   "loss": 2.543647527694702,
+   "round": 0,
+   "pos": 3
+  },
+  {
+   "ms": 2771.536451000429,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "packed",
+   "row": 0,
+   "arm": "on",
+   "loss": 1.4389138221740723,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2967.518712997844,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "packed",
+   "row": 0,
+   "arm": "off",
+   "loss": 1.4379276037216187,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2967.8536339997663,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "packed",
+   "row": 0,
+   "arm": "off",
+   "loss": 1.4379276037216187,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2771.5955860039685,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "packed",
+   "row": 0,
+   "arm": "on",
+   "loss": 1.4389138221740723,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2552.6936749956803,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 0,
+   "arm": "on",
+   "loss": 2.221187114715576,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2671.9644559998414,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 0,
+   "arm": "off",
+   "loss": 2.2217025756835938,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2671.828627004288,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 0,
+   "arm": "off",
+   "loss": 2.2217025756835938,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2552.257389004808,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 0,
+   "arm": "on",
+   "loss": 2.221187114715576,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 3112.019706997671,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 10,
+    "padded_bucketed": 182,
+    "adm_byte_refused": 10
+   },
+   "shape": "packed",
+   "row": 1,
+   "arm": "off",
+   "loss": 1.3632383346557617,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2764.003094001964,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 10,
+    "adm_admitted": 10
+   },
+   "shape": "packed",
+   "row": 1,
+   "arm": "on",
+   "loss": 1.3588865995407104,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2763.4387079961016,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 10,
+    "adm_admitted": 10
+   },
+   "shape": "packed",
+   "row": 1,
+   "arm": "on",
+   "loss": 1.3588865995407104,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 3111.265145998914,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 10,
+    "padded_bucketed": 182,
+    "adm_byte_refused": 10
+   },
+   "shape": "packed",
+   "row": 1,
+   "arm": "off",
+   "loss": 1.3632383346557617,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2762.0224170022993,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 1,
+   "arm": "off",
+   "loss": 2.420974016189575,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2547.635049006203,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 1,
+   "arm": "on",
+   "loss": 2.4189398288726807,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2548.7010450015077,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 1,
+   "arm": "on",
+   "loss": 2.4189398288726807,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2762.7900790030253,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 1,
+   "arm": "off",
+   "loss": 2.420974016189575,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2773.9661150044412,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 2,
+   "arm": "on",
+   "loss": 1.384961485862732,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 3048.799225005496,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 2,
+   "arm": "off",
+   "loss": 1.3804426193237305,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 3049.2517439997755,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 2,
+   "arm": "off",
+   "loss": 1.3804426193237305,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2773.7166349979816,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 2,
+   "arm": "on",
+   "loss": 1.384961485862732,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2560.0270930008264,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 2,
+   "arm": "on",
+   "loss": 2.3744759559631348,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2744.7799500005203,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 2,
+   "arm": "off",
+   "loss": 2.3724515438079834,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2744.6011689971783,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 2,
+   "arm": "off",
+   "loss": 2.3724515438079834,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2559.5056009988184,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 2,
+   "arm": "on",
+   "loss": 2.3744759559631348,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 3065.6911709957058,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 3,
+   "arm": "off",
+   "loss": 1.069923996925354,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2762.963941997441,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 3,
+   "arm": "on",
+   "loss": 1.0693180561065674,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2763.5296320004272,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 3,
+   "arm": "on",
+   "loss": 1.0693180561065674,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 3064.695005006797,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 3,
+   "arm": "off",
+   "loss": 1.069923996925354,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2847.3227379945456,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "short",
+   "row": 3,
+   "arm": "off",
+   "loss": 2.2837955951690674,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2544.4869679995463,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "short",
+   "row": 3,
+   "arm": "on",
+   "loss": 2.287161350250244,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2545.4361849988345,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "short",
+   "row": 3,
+   "arm": "on",
+   "loss": 2.287161350250244,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2846.538308003801,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "short",
+   "row": 3,
+   "arm": "off",
+   "loss": 2.2837955951690674,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2782.29081799509,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 4,
+   "arm": "on",
+   "loss": 1.4376554489135742,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 3069.2004619995714,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 4,
+   "arm": "off",
+   "loss": 1.433863639831543,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 3068.619083998783,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 4,
+   "arm": "off",
+   "loss": 1.433863639831543,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2780.7191839965526,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 4,
+   "arm": "on",
+   "loss": 1.4376554489135742,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2566.06086800457,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 10,
+    "adm_admitted": 10
+   },
+   "shape": "short",
+   "row": 4,
+   "arm": "on",
+   "loss": 2.526024580001831,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2904.1583470025216,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 10,
+    "padded_bucketed": 182,
+    "adm_byte_refused": 10
+   },
+   "shape": "short",
+   "row": 4,
+   "arm": "off",
+   "loss": 2.5274498462677,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2904.062113004329,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 10,
+    "padded_bucketed": 182,
+    "adm_byte_refused": 10
+   },
+   "shape": "short",
+   "row": 4,
+   "arm": "off",
+   "loss": 2.5274498462677,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2565.7880480066524,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 10,
+    "adm_admitted": 10
+   },
+   "shape": "short",
+   "row": 4,
+   "arm": "on",
+   "loss": 2.526024580001831,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 3042.396071003168,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 5,
+   "arm": "off",
+   "loss": 1.358884572982788,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2765.238596002746,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 5,
+   "arm": "on",
+   "loss": 1.358170509338379,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2765.807413998118,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 5,
+   "arm": "on",
+   "loss": 1.358170509338379,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 3042.194533001748,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 5,
+   "arm": "off",
+   "loss": 1.358884572982788,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2685.1752910006326,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 5,
+   "arm": "off",
+   "loss": 2.4744083881378174,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2545.7670820032945,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 5,
+   "arm": "on",
+   "loss": 2.473396062850952,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2544.9834920000285,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 5,
+   "arm": "on",
+   "loss": 2.473396062850952,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2684.2172849937924,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 5,
+   "arm": "off",
+   "loss": 2.4744083881378174,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2763.8292830015416,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 6,
+   "arm": "on",
+   "loss": 1.372282862663269,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 3042.0134970045183,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 6,
+   "arm": "off",
+   "loss": 1.3700082302093506,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 3041.8002159931348,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 6,
+   "arm": "off",
+   "loss": 1.3700082302093506,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2762.95833200129,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 6,
+   "arm": "on",
+   "loss": 1.372282862663269,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2547.1215510042384,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 6,
+   "arm": "on",
+   "loss": 2.440154790878296,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2687.6280970027437,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 6,
+   "arm": "off",
+   "loss": 2.4401447772979736,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2686.722712001938,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 4,
+    "padded_bucketed": 188,
+    "adm_byte_refused": 4
+   },
+   "shape": "short",
+   "row": 6,
+   "arm": "off",
+   "loss": 2.4401447772979736,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2545.671106003283,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 4,
+    "adm_admitted": 4
+   },
+   "shape": "short",
+   "row": 6,
+   "arm": "on",
+   "loss": 2.440154790878296,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 3047.2135140007595,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 7,
+   "arm": "off",
+   "loss": 1.5626230239868164,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2765.31316999899,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 7,
+   "arm": "on",
+   "loss": 1.5665054321289062,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2764.781853002205,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 8,
+    "adm_admitted": 8
+   },
+   "shape": "packed",
+   "row": 7,
+   "arm": "on",
+   "loss": 1.5665054321289062,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 3047.186370000418,
+   "peak": 22363236864,
+   "peak_over_start": 1791349760,
+   "calls": {
+    "loop": 8,
+    "padded_bucketed": 184,
+    "adm_byte_refused": 8
+   },
+   "shape": "packed",
+   "row": 7,
+   "arm": "off",
+   "loss": 1.5626230239868164,
+   "round": 1,
+   "pos": 3
+  },
+  {
+   "ms": 2734.439111001848,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 7,
+   "arm": "off",
+   "loss": 2.5438334941864014,
+   "round": 1,
+   "pos": 0
+  },
+  {
+   "ms": 2548.9589720018557,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 7,
+   "arm": "on",
+   "loss": 2.543647527694702,
+   "round": 1,
+   "pos": 1
+  },
+  {
+   "ms": 2548.3174690016313,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "padded_bucketed": 192,
+    "adm_byte_refused": 6,
+    "adm_admitted": 6
+   },
+   "shape": "short",
+   "row": 7,
+   "arm": "on",
+   "loss": 2.543647527694702,
+   "round": 1,
+   "pos": 2
+  },
+  {
+   "ms": 2734.0352309984155,
+   "peak": 22360919552,
+   "peak_over_start": 1789032448,
+   "calls": {
+    "loop": 6,
+    "padded_bucketed": 186,
+    "adm_byte_refused": 6
+   },
+   "shape": "short",
+   "row": 7,
+   "arm": "off",
+   "loss": 2.5438334941864014,
+   "round": 1,
+   "pos": 3
+  }
+ ],
+ "cos_rows": {
+  "packed": [
+   0,
+   1
+  ],
+  "short": [
+   0,
+   1
+  ]
+ }
+}
