@@ -1,0 +1,301 @@
+{
+ "smoke": false,
+ "cells": [
+  {
+   "off": {
+    "ms": 81.88907499788911,
+    "peak_over_start": 497654784,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 3.2907819986576214,
+    "peak_over_start": 497069056,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "bf16",
+   "proj": "gate_up",
+   "hot": 3072,
+   "saved_ms_per_call": 39.299146499615745
+  },
+  {
+   "off": {
+    "ms": 82.02883349440526,
+    "peak_over_start": 499805184,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 3.3341814996674657,
+    "peak_over_start": 500585472,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "bf16",
+   "proj": "gate_up",
+   "hot": 3600,
+   "saved_ms_per_call": 39.3473259973689
+  },
+  {
+   "off": {
+    "ms": 82.10825950300205,
+    "peak_over_start": 501435904,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 3.306597503978992,
+    "peak_over_start": 486493184,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "bf16",
+   "proj": "gate_up",
+   "hot": 4000,
+   "saved_ms_per_call": 39.40083099951153
+  },
+  {
+   "off": {
+    "ms": 49.21916450257413,
+    "peak_over_start": 490413056,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 2.377561504545156,
+    "peak_over_start": 342256640,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "bf16",
+   "proj": "down",
+   "hot": 3072,
+   "saved_ms_per_call": 23.420801499014487
+  },
+  {
+   "off": {
+    "ms": 49.791250999987824,
+    "peak_over_start": 494743040,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 2.4079800023173448,
+    "peak_over_start": 344028160,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "bf16",
+   "proj": "down",
+   "hot": 3600,
+   "saved_ms_per_call": 23.69163549883524
+  },
+  {
+   "off": {
+    "ms": 48.786676499730675,
+    "peak_over_start": 498024960,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 2.3863134993007407,
+    "peak_over_start": 336927744,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "bf16",
+   "proj": "down",
+   "hot": 4000,
+   "saved_ms_per_call": 23.200181500214967
+  },
+  {
+   "off": {
+    "ms": 107.62053500002366,
+    "peak_over_start": 1038481920,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 8.896483999706106,
+    "peak_over_start": 994137088,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "fp32",
+   "proj": "gate_up",
+   "hot": 3072,
+   "saved_ms_per_call": 49.36202550015878
+  },
+  {
+   "off": {
+    "ms": 107.82437899979413,
+    "peak_over_start": 1038464512,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 9.042628000315744,
+    "peak_over_start": 1001170944,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "fp32",
+   "proj": "gate_up",
+   "hot": 3600,
+   "saved_ms_per_call": 49.390875499739195
+  },
+  {
+   "off": {
+    "ms": 107.85770350048551,
+    "peak_over_start": 1038468096,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 8.973380998213543,
+    "peak_over_start": 972985344,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "fp32",
+   "proj": "gate_up",
+   "hot": 4000,
+   "saved_ms_per_call": 49.442161251135985
+  },
+  {
+   "off": {
+    "ms": 82.01667149842251,
+    "peak_over_start": 999357440,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 6.031672000972321,
+    "peak_over_start": 684512256,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "fp32",
+   "proj": "down",
+   "hot": 3072,
+   "saved_ms_per_call": 37.992499748725095
+  },
+  {
+   "off": {
+    "ms": 81.8269315022917,
+    "peak_over_start": 1008575488,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 6.133839498943416,
+    "peak_over_start": 688056320,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "fp32",
+   "proj": "down",
+   "hot": 3600,
+   "saved_ms_per_call": 37.84654600167414
+  },
+  {
+   "off": {
+    "ms": 81.76043099956587,
+    "peak_over_start": 1015566336,
+    "calls": {
+     "loop": 2,
+     "adm_byte_refused": 2
+    }
+   },
+   "on": {
+    "ms": 6.059755494788988,
+    "peak_over_start": 673854464,
+    "calls": {
+     "padded_bucketed": 2,
+     "adm_byte_refused": 2,
+     "adm_admitted": 2
+    }
+   },
+   "adapters": "fp32",
+   "proj": "down",
+   "hot": 4000,
+   "saved_ms_per_call": 37.85033775238844
+  }
+ ],
+ "per_row": {
+  "gather": {
+   "ms": 36.57947100145975,
+   "peak_over_start": 8022654976,
+   "calls": {}
+  },
+  "buckets": {
+   "ms": 6.065310000849422,
+   "peak_over_start": 463584256,
+   "calls": {
+    "padded_bucketed": 2
+   }
+  }
+ },
+ "saved_ms": {
+  "bf16": 31.495390999225492,
+  "fp32": 43.67726262444194
+ },
+ "routed_as_meant": true,
+ "stop": false
+}
