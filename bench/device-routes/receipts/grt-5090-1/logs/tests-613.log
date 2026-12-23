@@ -1,0 +1,8 @@
+.......................................................................  [100%]
+=============================== warnings summary ===============================
+kernel/test_device_routes.py::test_compiled_call_equals_the_host_one_and_never_synchronizes[dtype0]
+  /opt/conda/lib/python3.11/site-packages/torch/cuda/__init__.py:1193: UserWarning: Synchronization debug mode is a prototype feature and does not yet detect all synchronizing operations (Triggered internally at /pytorch/torch/csrc/cuda/Module.cpp:976.)
+    torch._C._cuda_set_sync_debug_mode(debug_mode)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+71 passed, 1 warning in 3.69s

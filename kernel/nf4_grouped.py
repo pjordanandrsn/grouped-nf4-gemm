@@ -2328,7 +2328,7 @@ def dgrad_eligible(grad_out, B, absmax, block_k: int = 64):
     return None
 
 
-def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None):
+def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None, tiles=None):
     """``grad_a[t, :] = grad_out[t, :] @ dequant_nf4(B[e(t)])`` in one launch.
 
     The backward companion to :func:`gemm_4bit_grouped`, taking the same
@@ -2343,11 +2343,14 @@ def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None):
     ``config`` overrides ``(BLOCK_M, BLOCK_N, BLOCK_K, num_warps)``; see
     ``_DGRAD_DEFAULT`` for where the default came from. Benchmark support — the
     output does not depend on it.
+
+    ``tiles`` is a prebuilt device table ``(t_row0, t_rows, t_group)`` for this ``BLOCK_M`` and takes the place of ``sizes``, which
+    is then not read. Tiles of 0 rows write nothing.
     """
     E, N, half = B.shape
     K = half * 2
     T = grad_out.shape[0]
-    assert sum(sizes) == T, (sum(sizes), T)
+    assert tiles is not None or sum(sizes) == T, (sum(sizes), T)
     dev = grad_out.device
     if dev.type != "cuda" and os.environ.get("TRITON_INTERPRET") != "1":
         raise RuntimeError(
@@ -2362,7 +2365,7 @@ def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None):
             f"dgrad_4bit_grouped cannot run this problem: {why}. Callers that can "
             "fall back should check dgrad_eligible() first rather than catching this."
         )
-    t_row0, t_rows, t_group = build_group_tiles(sizes, block_m, dev)
+    t_row0, t_rows, t_group = tiles if tiles is not None else build_group_tiles(sizes, block_m, dev)
     # Same boundary conversion as the forward's: a CUDA tensor passes through,
     # anything host (list or CPU tensor) converts once through a pinned
     # transfer. `ctx` hands this whatever the caller supplied, unchanged.
