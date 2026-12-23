@@ -71,6 +71,7 @@ On CPU it explains which GPU measurement is unavailable.
 | Task | API or guide |
 | :--- | :--- |
 | Grouped NF4 forward and backward | `nf4_grouped.gemm_4bit_grouped`, `dgrad_4bit_grouped` |
+| Logical expert LoRA with a reordered frozen base | `nf4_qlora.ExpertRowOrder`, `nf4_qlora.fused_grouped_lora` |
 | NF4 single-row decode, bandwidth route (default at Qwen3-30B-A3B's, Granite-3.1-3b-a800m's, OLMoE-1B-7B's and Mixtral-8x7B's expert shapes on >= 160-SM parts; Qwen3's also on the RTX 4090: sm_89, 128 SMs) | `GNF4_GEMV_BW` (`auto`; `1` everywhere, `0` off) with `gemm_4bit_grouped`; NF4 guide <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/nf4-grouped-gemm-without-bf16-materialization.md> |
 | Dense bf16 single-row decode GEMV (lane K35; an API only: it routes nothing, and its consumer's served read is the timing of record) | `dense_gemv.gemv_bf16_bw` |
 | Int8-weight single-row decode GEMV for an int8 lm_head (lane K36; an API only, as K35's) | `dense_gemv.gemv_i8_bw`, `dense_gemv.quantize_rows_int8` |
@@ -738,6 +739,17 @@ Both blocks finish without an assertion. The GPU block returns `[T, N]` bf16 in 
 - Training: `nf4_grouped.dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids)` is the input gradient in one launch; `nf4_qlora.gemm_4bit_grouped_train` and `nf4_qlora.fused_grouped_lora` wrap it in autograd, the latter adding the LoRA delta pre-activation.
 - [`examples/dequant_tax.py`](../../examples/dequant_tax.py) times the round trip against the fused path on your GPU, with a self-pair beside every ratio.
 
+## Reordered frozen bases
+
+`ExpertRowOrder.from_counts(tokens, hits)` ranks experts by decreasing
+window hits, then token counts and finally increasing logical ID. Give both
+arrays an entry for every expert, including zeros. Pack every frozen weight
+and scale with `layout.order`. Pass `frozen_expert_ids=layout.slots(expert_ids)`
+to `nf4_qlora.fused_grouped_lora`. The LoRA pair keeps its original ordering.
+Omitting the pair still propagates gradients to the input. Use the same
+physical mapping when restaging in backward. The paired e4b training context
+handles this for ordinary host-offloaded NF4 layers.
+
 ## Limitations
 
 - Against a CUDA-graphed per-expert baseline the fused path loses at the decode band; the memory-traffic win survives at training shape on bandwidth-limited cards (claim `gnf4.kernel.graphed-baseline-decode-loses`). Read [`STATUS.md`](../STATUS.md) before quoting a decode win.
@@ -1115,6 +1127,7 @@ Register: [`claims.json`](../claims.json). Confirmed: claim `gnf4.mxfp4.train-9.
     "nf4_grouped:repack_from_bnb",
     "nf4_pack_ref:quantize_pack_nf4",
     "nf4_qlora:gemm_4bit_grouped_train",
+    "nf4_qlora:ExpertRowOrder",
     "nf4_qlora:fused_grouped_lora",
     "nf4_route:grouped_mm_forward",
     "nf4_route:grouped_mm_dgrad",
@@ -2120,6 +2133,22 @@ fallback above a size threshold).
 #1949 source contains no E4M4; the pinned convention at the op boundary is **fp32 absmax**
 with an optional 8-bit nested trio (`absmax_8bit`/`absmax_code`/`absmax_offset`). We adopt
 what is actually in the code.
+
+### Frozen row placement during training
+
+`nf4_qlora.fused_grouped_lora` accepts a keyword-only `frozen_expert_ids`.
+Each element is the physical packed-row index for the corresponding logical
+group in `expert_ids`. The packed projection, its scales, the input gradient
+and any replacement weights returned by `weights_fn` must use the same order.
+The token grouping, trainable matrices and their gradients use logical IDs.
+Omitting the keyword selects the identity mapping. Supply both LoRA matrices
+or omit both when the projection is frozen. An incomplete pair raises.
+
+`nf4_qlora.ExpertRowOrder(order)` requires a complete slot-to-ID permutation.
+`slots(ids)` maps the groups to physical slots. `plan(ids, limit)` returns a
+minimum-row covering set of at most `limit` half-open ranges. A range can
+contain unrequested rows. Keep the mapping and staged buffers alive for every
+consumer. The caller orders transfers and verifies actual coverage before reads.
 
 ## Kernel tiers (mirroring #1949's structure)
 

@@ -138,6 +138,17 @@ Both blocks finish without an assertion. The GPU block returns `[T, N]` bf16 in 
 - Training: `nf4_grouped.dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids)` is the input gradient in one launch; `nf4_qlora.gemm_4bit_grouped_train` and `nf4_qlora.fused_grouped_lora` wrap it in autograd, the latter adding the LoRA delta pre-activation.
 - [`examples/dequant_tax.py`](../../examples/dequant_tax.py) times the round trip against the fused path on your GPU, with a self-pair beside every ratio.
 
+## Reordered frozen bases
+
+`ExpertRowOrder.from_counts(tokens, hits)` ranks experts by decreasing
+window hits, then token counts and finally increasing logical ID. Give both
+arrays an entry for every expert, including zeros. Pack every frozen weight
+and scale with `layout.order`. Pass `frozen_expert_ids=layout.slots(expert_ids)`
+to `nf4_qlora.fused_grouped_lora`. The LoRA pair keeps its original ordering.
+Omitting the pair still propagates gradients to the input. Use the same
+physical mapping when restaging in backward. The paired e4b training context
+handles this for ordinary host-offloaded NF4 layers.
+
 ## Limitations
 
 - Against a CUDA-graphed per-expert baseline the fused path loses at the decode band; the memory-traffic win survives at training shape on bandwidth-limited cards (claim `gnf4.kernel.graphed-baseline-decode-loses`). Read [`STATUS.md`](../STATUS.md) before quoting a decode win.

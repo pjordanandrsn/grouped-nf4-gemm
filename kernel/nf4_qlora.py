@@ -21,6 +21,7 @@ See ``fused_grouped_lora`` below, which does exactly that.
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 
 import torch
 
@@ -47,6 +48,9 @@ LORA_PATH_STATS = {"loop": 0, "padded": 0, "grouped_mm": 0, "padded_bucketed": 0
 #: Bucketed calls that took the compact node (the default; ``NF4_QLORA_COMPACT_BUCKETS=0`` off, :class:`_CompactBucketedDelta`), a subset of
 #: ``LORA_PATH_STATS["padded_bucketed"]``.
 COMPACT_BUCKETS_STATS = {"calls": 0}
+# The paired runtime may budget the compact path more tightly only when the
+# last output-gradient view dies before the input block is reconstructed.
+COMPACT_BUCKETS_RELEASES_OUTPUT_GRAD = True
 # Which backward served each frozen-GEMM dgrad: the single-launch kernel, the grouped_mm route, the dense route, or the
 # per-expert decode loop -- with the loop's reason (`dgrad_eligible`'s, offload-staged storage, or dgrad_kernel=False). The loop is
 # exact and slow; it used to be taken silently, so a run asking for the kernel could not tell it had not had it.
@@ -1034,19 +1038,72 @@ def _lora_delta_grouped_loop(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1
     return out
 
 
+@dataclass(frozen=True, init=False)
+class ExpertRowOrder:
+    """Immutable placement of packed base rows, independent of logical adapter IDs."""
+
+    order: tuple[int, ...]
+    inverse: tuple[int, ...]
+
+    def __init__(self, order):
+        object.__setattr__(self, 'order', tuple(order))
+        n = len(self.order)
+        if not n or any(type(e) is not int for e in self.order) or sorted(self.order) != list(range(n)):
+            raise ValueError("expert order must be a permutation of all logical IDs")
+        inverse = [0] * n
+        for slot, logical in enumerate(self.order):
+            inverse[logical] = slot
+        object.__setattr__(self, 'inverse', tuple(inverse))
+
+    @classmethod
+    def from_counts(cls, tokens, hits=None):
+        """Sort by window hits then tokens when hits are available. Ties use logical ID."""
+        if hits is None:
+            hits = [0] * len(tokens)
+        if len(hits) != len(tokens) or any(v < 0 for v in (*tokens, *hits)):
+            raise ValueError("invalid profile counts")
+        return cls(sorted(range(len(tokens)), key=lambda e: (-int(hits[e]), -int(tokens[e]), e)))
+
+    def slots(self, ids):
+        ids = tuple(ids)
+        if any(type(e) is not int or not 0 <= e < len(self.order) for e in ids):
+            raise ValueError("invalid logical expert ID")
+        return [self.inverse[e] for e in ids]
+
+    def plan(self, ids, limit):
+        """Minimal same-width row count in at most limit contiguous half-open intervals."""
+        if type(limit) is not int or limit < 1:
+            raise ValueError("at least one interval is required")
+        rows = sorted(set(self.slots(ids)))
+        if not rows:
+            return []
+        gaps = [(b - a - 1, j + 1) for j, (a, b) in enumerate(zip(rows, rows[1:])) if b > a + 1]
+        cuts = sorted(idx for _, idx in sorted(gaps, reverse=True)[:limit - 1])
+        return [(rows[a], rows[b - 1] + 1) for a, b in zip([0] + cuts, cuts + [len(rows)])]
+
+
 def fused_grouped_lora(a_cat, packed, absmax, sizes, expert_ids,
                        lora_A=None, lora_B=None, weights_fn=None, scaling=1.0,
-                       dgrad_kernel=True):
+                       dgrad_kernel=True, *, frozen_expert_ids=None):
     """Frozen 4-bit projection through the fused kernel **plus** the trainable
     low-rank delta, returned pre-activation so callers can apply SwiGLU after.
+
+    Optional frozen_expert_ids select physical slots for the packed base and its
+    input gradient only. LoRA and grouped rows retain logical expert order.
 
     This is the composition the forward-only kernel could not express:
     ``W x`` fused and differentiable w.r.t. ``x``, ``B(Ax)`` differentiable
     w.r.t. ``A`` and ``B``, summed before any nonlinearity.
     """
-    out = gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, expert_ids,
+    if (lora_A is None) != (lora_B is None):
+        raise ValueError("supply both LoRA matrices or neither for a frozen projection")
+    physical = expert_ids if frozen_expert_ids is None else frozen_expert_ids
+    if frozen_expert_ids is not None and (len(physical) != len(sizes) or len(physical) != len(expert_ids)
+                                          or any(type(x) is not int or not 0 <= x < packed.shape[0] for x in physical)):
+        raise ValueError("invalid frozen expert slots")
+    out = gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, physical,
                                   weights_fn=weights_fn, dgrad_kernel=dgrad_kernel)
-    if lora_A is None or lora_B is None:
+    if lora_A is None:
         return out
     delta = lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling)
     return out + delta.to(out.dtype)
