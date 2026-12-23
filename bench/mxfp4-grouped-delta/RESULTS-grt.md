@@ -16,7 +16,7 @@ skipped card test as no answer, so the tests that need a card did run there:
 **Not measured: step time and peak.** The memory saving is still arithmetic. The tests use small layers, and no GPT-OSS checkpoint was loaded.
 
 `mxfp4_qlora.py` and both test files are as measured. Main has since added bucket-aware admission (#610, off by default) to `nf4_qlora.py`, whose delta this path
-calls. The card ran that file without it.
+calls. The card ran that file without it. #611, which has landed since too, touches no file the card ran.
 
 Receipts: [`receipts/grt-5090-1/`](receipts/grt-5090-1/). `tests-612.xml` names every test; the box's host name is removed from it. In `versions.txt`, numpy's line held a
 build path and is shortened.
