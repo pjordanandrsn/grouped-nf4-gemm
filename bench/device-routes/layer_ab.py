@@ -1,152 +1,350 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """#596: is a training step faster when the group sizes never reach the host? No model: a stack of fused MoE layers at Qwen3-30B-A3B's
-per-layer shape on made-up routing, checkpointed, forward then backward, the three arms side by side.
+per-layer shape on made-up routing, checkpointed, forward then backward. The bars are in PREREG-grt.md.
 
-    python layer_ab.py --out FILE            on a GPU
-    python layer_ab.py --out FILE --smoke    small, on a CPU through Triton's interpreter: wiring only, never a reading
+    layer_ab.py run    --out DIR --tokens 4096|512          layers-<tokens>.json, on a GPU
+    layer_ab.py run    --out DIR --tokens 24 --smoke        small, on a CPU through Triton's interpreter: wiring only
+    layer_ab.py tests  --out DIR --name 612 --xml F --rc N  tests-<name>.json from one pytest run on the card
+    layer_ab.py reduce --out DIR                            verdict.json
 
-Arms:
-    host     the counts are read once per layer pass, in the forward and in the recompute: experts4bit-qlora's default
-    reuse    the forward's sizes are kept for the recompute, so one read a layer is left: its E4B_ROUTE_PLAN_REUSE=1
-    device   device routes, kept for the recompute: no read
-
-``device`` against ``reuse`` is what the prototype adds; ``reuse`` against ``host`` needs no kernel change. Each layer's read waits for the
-layers queued before it. 4,096 tokens is a packed row; 512 is a short batch, where the device waits for the host more and the prototype's
-fixed padding weighs most.
+Arms, each a whole step:
+    host         the counts are read once per layer pass, in the forward and in the recompute: experts4bit-qlora's default
+    reuse        the forward's plan is kept for the recompute, so one read a layer is left: its E4B_ROUTE_PLAN_REUSE=1
+    device       device routes, kept for the recompute: no read
+    device_read  ``device`` plus the read that ``reuse`` keeps, its result unused: how much of ``device`` against ``reuse`` is the read
 """
 import argparse
+import itertools
 import json
+import math
 import os
 import statistics
+import sys
 import time
+import xml.etree.ElementTree as ET
 
-os.environ["GNF4_DEVICE_ROUTES"] = "1"
-ap = argparse.ArgumentParser()
-ap.add_argument("--out", required=True)
-ap.add_argument("--smoke", action="store_true")
-ap.add_argument("--layers", type=int, default=8)
-ap.add_argument("--reps", type=int, default=12)
-a = ap.parse_args()
-if a.smoke:
-    os.environ["TRITON_INTERPRET"] = "1"
-
-import torch                                                                       # noqa: E402
-import torch.utils.checkpoint as ckpt                                              # noqa: E402
-
-import nf4_grouped                                                                 # noqa: E402
-from nf4_device_routes import device_routes, fused_grouped_lora_device             # noqa: E402
-from nf4_pack_ref import make_stack                                                # noqa: E402
-from nf4_qlora import LORA_PATH_STATS, fused_grouped_lora                          # noqa: E402
-
-CUDA = torch.cuda.is_available()
-if not CUDA and not a.smoke:
-    raise SystemExit("needs CUDA (or --smoke)")
-dev = "cuda" if CUDA else "cpu"
-E, TOPK, HID, INTER, RANK = (6, 2, 64, 64, 4) if a.smoke else (128, 8, 2048, 768, 16)
-TOKENS, LAYERS, REPS = ((24,), 2, 1) if a.smoke else ((4096, 512), a.layers, a.reps)
-ARMS = ("host", "reuse", "device")
-if a.smoke:                                     # the interpreter does not run the register-LUT loop (test_interp_contract.py)
-    nf4_grouped.HAS_TL_GATHER, nf4_grouped._ALLOW_UNVERIFIED_V5 = False, True
+ARMS = ("host", "reuse", "device", "device_read")
+LAYERS, DRAWS, ROUNDS, ZIPF = 8, 6, 4, 0.6
+READS = {"host": 2 * LAYERS, "reuse": LAYERS, "device": 0, "device_read": LAYERS}
+DELTA_CALLS = 4 * LAYERS                    # two projections, in the forward and in the recompute
+DELTA_PATH = {4096: "padded_bucketed", 512: "padded"}       # the path of every host-size delta call at 32,768 and at 4,096 routed rows
+TIME_BAR, SELF_LO, SELF_HI, PEAK_BAR, COS_BAR, LOOK_BAR = 0.97, 0.99, 1.01, 32 * 2 ** 20, 0.999, 1.0
+DTYPES = ("bf16", "fp32")
+#: Every test of the two pull requests that skips without a card: each must have run for its suite to count as passed.
+MUST_RUN = {"612": ("test_forward_matches_transformers_reference", "test_lora_delta_exactly_zero_at_init", "test_grads_match_dense_autograd",
+                    "test_recompute_retains_no_dense_weights", "test_bytes_bitidentical_after_training_steps", "test_loss_descends",
+                    "test_fused_matches_loop", "test_fused_repeated_calls_are_bitwise_identical"),
+            "613": ("test_compiled_call_equals_the_host_one_and_never_synchronizes",)}
 
 
-def sync():
-    if CUDA:
-        torch.cuda.synchronize()
+def order_of(rnd, draw):
+    """The arms of one block: a permutation, then its mirror, so a steady drift cancels. The 24 blocks take the 24 permutations."""
+    p = list(itertools.permutations(ARMS))[(rnd * DRAWS + draw) * 7 % 24]
+    return p + p[::-1]
 
 
-def stack(N, K, seed):
-    """E experts' packed weights. On the full shape one packed expert is repeated: values do not matter to the time."""
-    B, A = make_stack(E if a.smoke else 1, N, K, seed=seed)
-    return (B if a.smoke else B.repeat(E, 1, 1)).to(dev), (A if a.smoke else A.repeat(E, 1, 1)).to(dev)
+# ------------------------------------------------------------------------------------------------------------------- run --
 
+def run(a):
+    os.environ["GNF4_DEVICE_ROUTES"] = "1"
+    if a.smoke:
+        os.environ["TRITON_INTERPRET"] = "1"
+    import torch
+    import torch.utils.checkpoint as ckpt
 
-GATE_UP, DOWN = stack(2 * INTER, HID, 0), stack(HID, INTER, 1)
+    import nf4_grouped
+    import nf4_qlora
+    import nf4_route
+    from nf4_device_routes import device_routes, fused_grouped_lora_device
 
+    cuda = torch.cuda.is_available()
+    if not cuda and not a.smoke:
+        raise SystemExit("GRT REFUSED: needs CUDA (or --smoke)")
+    dev = torch.device("cuda" if cuda else "cpu")
+    E, TOPK, HID, INTER, RANK = (6, 2, 64, 64, 4) if a.smoke else (128, 8, 2048, 768, 16)
+    draws, rounds = (2, 1) if a.smoke else (DRAWS, ROUNDS)
+    if a.smoke:                                 # the interpreter does not run the register-LUT loop (test_interp_contract.py)
+        nf4_grouped.HAS_TL_GATHER, nf4_grouped._ALLOW_UNVERIFIED_V5 = False, True
 
-class Layer(torch.nn.Module):
-    def __init__(self, seed, dtype, tokens):
-        super().__init__()
-        g = torch.Generator().manual_seed(seed)
+    def sync():
+        if cuda:
+            torch.cuda.synchronize()
 
-        def p(*s):
-            return torch.nn.Parameter((torch.randn(*s, generator=g) * 0.02).to(dev, dtype))
-        self.guA, self.guB, self.dnA, self.dnB = p(E, RANK, HID), p(E, 2 * INTER, RANK), p(E, RANK, INTER), p(E, HID, RANK)
-        hot = torch.arange(1, E + 1).float().pow(-0.7)[torch.randperm(E, generator=g)]
-        self.ids = torch.multinomial(hot.expand(tokens, E), TOPK, generator=g).to(dev).reshape(-1)
-        self.kept, self.reads = None, 0
+    def forget():
+        """Empty what the kernels remember of earlier group sizes. Every training step routes new tokens, so its forwards always miss;
+        here a routing repeats, and a hit would spare the host-size arms work they really do."""
+        for m in (nf4_grouped._UPLOAD_MEMO, nf4_grouped._TILE_MEMO, nf4_qlora._PLAN_MEMO):
+            m.clear()
+        for m in (nf4_grouped._UPLOAD_FAST, nf4_grouped._BLOCK_M_FAST, nf4_route._PLAN_FAST):
+            m.entries.clear()
 
-    def plan(self, arm):
-        kept, self.kept = self.kept, None                                   # the recompute takes what its forward left
-        if kept is not None:
-            return kept
-        if arm == "device":
-            made = device_routes(self.ids, E)
-        else:
-            order = torch.argsort(self.ids, stable=True)
-            counts = torch.zeros(E, dtype=torch.int64, device=dev).scatter_add_(0, self.ids, torch.ones_like(self.ids)).tolist()
+    g = torch.Generator().manual_seed(596)
+
+    def frozen(N, K):
+        """Any bytes are valid NF4 codes, so every expert gets its own weights without packing any."""
+        return (torch.randint(0, 256, (E, N, K // 2), dtype=torch.uint8, generator=g).to(dev),
+                (0.02 + 0.06 * torch.rand(E, N, K // 64, generator=g)).to(dev))
+    gate_up, down = frozen(2 * INTER, HID), frozen(HID, INTER)
+    pop = [torch.arange(1, E + 1).float().pow(-ZIPF)[torch.randperm(E, generator=g)] for _ in range(LAYERS)]
+    routing = [[torch.multinomial(w.expand(a.tokens, E), TOPK, generator=g).reshape(-1).to(dev) for w in pop] for _ in range(draws)]
+    x0 = (torch.randn(a.tokens, HID, generator=g) * 0.5).to(dev, torch.bfloat16)
+
+    class Layer(torch.nn.Module):
+        def __init__(self, dtype):
+            super().__init__()
+
+            def p(*s):
+                return torch.nn.Parameter((torch.randn(*s, generator=g) * 0.02).to(dev, dtype))
+            self.guA, self.guB, self.dnA, self.dnB = p(E, RANK, HID), p(E, 2 * INTER, RANK), p(E, RANK, INTER), p(E, HID, RANK)
+            self.ids = self.kept = None
+            self.reads = 0
+
+        def counts(self):
+            """experts4bit-qlora's ``_group_by_expert``: the counts, and the one read that brings them back."""
             self.reads += 1
-            made = order, [n for n in counts if n], [e for e, n in enumerate(counts) if n]
-        if arm != "host":
-            self.kept = made
-        return made
+            return torch.zeros(E, dtype=torch.int64, device=dev).scatter_add_(0, self.ids, torch.ones_like(self.ids)).tolist()
 
-    def forward(self, x, arm):
-        plan = self.plan(arm)
-        order = plan.order if arm == "device" else plan[0]
+        def plan(self, arm):
+            kept, self.kept = self.kept, None                               # the recompute takes what its forward left
+            if kept is not None:
+                return kept
+            if arm.startswith("device"):
+                made = device_routes(self.ids, E)
+                if arm == "device_read":
+                    self.counts()
+            else:
+                order, n = torch.argsort(self.ids, stable=True), self.counts()
+                made = order, [c for c in n if c], [e for e, c in enumerate(n) if c]
+            if arm != "host":
+                self.kept = made
+            return made
 
-        def lin(z, W, A, B):
-            if arm == "device":
-                return fused_grouped_lora_device(z, *W, plan, A, B)
-            return fused_grouped_lora(z, *W, *plan[1:], A, B)
-        gate, up = lin(x.index_select(0, order // TOPK), GATE_UP, self.guA, self.guB).chunk(2, dim=-1)
-        out = lin(torch.nn.functional.silu(gate) * up, DOWN, self.dnA, self.dnB)
-        return x + torch.zeros_like(out).index_copy(0, order, out).view(len(x), TOPK, HID).sum(1) / TOPK      # token order, no atomics
+        def forward(self, x, arm):
+            plan = self.plan(arm)
+            on_device = arm.startswith("device")
+            order = plan.order if on_device else plan[0]
+
+            def lin(z, W, A, B):
+                return fused_grouped_lora_device(z, *W, plan, A, B) if on_device else nf4_qlora.fused_grouped_lora(z, *W, *plan[1:], A, B)
+            gate, up = lin(x.index_select(0, order // TOPK), gate_up, self.guA, self.guB).chunk(2, dim=-1)
+            out = lin(torch.nn.functional.silu(gate) * up, down, self.dnA, self.dnB)
+            return x + torch.zeros_like(out).index_copy(0, order, out).view(len(x), TOPK, HID).sum(1) / TOPK      # token order again
+
+    def step(net, draw, arm, strict=False):
+        """One step. ``strict``: any synchronizing call between the two clock readings raises."""
+        for layer, ids in zip(net, routing[draw]):
+            layer.ids, layer.kept, layer.reads = ids, None, 0
+        for p in net.parameters():
+            p.grad = None
+        forget()
+        c0 = dict(nf4_qlora.LORA_PATH_STATS)
+        sync()
+        if cuda:
+            torch.cuda.reset_peak_memory_stats()
+        if strict:
+            torch.cuda.set_sync_debug_mode("error")
+        try:
+            t0 = time.perf_counter()
+            h = x0.clone().requires_grad_(True)
+            for layer in net:                                               # re-entrant, as experts4bit-qlora's own checkpoint is
+                h = ckpt.checkpoint(layer, h, arm, use_reentrant=True, preserve_rng_state=False)
+            loss = h.float().pow(2).mean()
+            loss.backward()
+            issued = time.perf_counter() - t0
+        finally:
+            if strict:
+                torch.cuda.set_sync_debug_mode("default")
+        sync()
+        wall = time.perf_counter() - t0
+        return {"ms": wall * 1e3, "issued_ms": issued * 1e3, "peak": torch.cuda.max_memory_allocated() if cuda else 0,
+                "loss": float(loss), "reads": sum(layer.reads for layer in net),
+                "delta": {k: v - c0[k] for k, v in nf4_qlora.LORA_PATH_STATS.items() if v != c0[k]}}
+
+    def dots(net, ref):
+        """Per adapter tensor: its gradient's product with the reference, and both squared lengths."""
+        return [[float((u.double() * v.double()).sum()) for u, v in ((p.grad, r), (p.grad, p.grad), (r, r))] for p, r in zip(net.parameters(), ref)]
+
+    out = {"smoke": a.smoke, "tokens": a.tokens, "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if cuda else "cpu",
+           "layers": LAYERS, "kernel_file": nf4_grouped.__file__, "cells": {}}
+    for name in DTYPES:
+        net = torch.nn.ModuleList(Layer({"bf16": torch.bfloat16, "fp32": torch.float32}[name]) for _ in range(LAYERS))
+        cell = {"agree": [], "synced": None, "presentations": []}
+        for d in range(draws):                                              # uncounted: every routing once with every arm
+            step(net, d, "reuse")
+            ref = [p.grad for p in net.parameters()]
+            for arm in ARMS:
+                if arm != "reuse":
+                    step(net, d, arm)
+                    per = dots(net, ref)
+                    cell["agree"].append({"draw": d, "arm": arm, "cos": cosine([sum(t) for t in zip(*per)]),
+                                          "worst_tensor_cos": min(map(cosine, per))})
+            del ref
+        if cuda:
+            try:
+                step(net, 0, "device", strict=True)
+                cell["synced"] = ""
+            except RuntimeError as e:
+                cell["synced"] = str(e)[:300] or "RuntimeError"
+        for rnd in range(rounds):
+            for d in range(draws):
+                block = [step(net, d, arm) | {"round": rnd, "draw": d, "pos": pos, "arm": arm} for pos, arm in enumerate(order_of(rnd, d))]
+                cell["presentations"] += block
+                print("GRT_BLOCK " + json.dumps({"tokens": a.tokens, "adapters": name, "round": rnd, "draw": d, "ms": {
+                    m: [round(p["ms"], 1) for p in block if p["arm"] == m] for m in ARMS}}), flush=True)
+        out["cells"][name] = cell
+        dump(a.out, f"layers-{a.tokens}.json", out)
+        del net
+    return 0
 
 
-def step(net, x, arm):
-    for p in net.parameters():
-        p.grad = None
-    for layer in net:
-        layer.kept, layer.reads = None, 0
-    sync()
-    if CUDA:
-        torch.cuda.reset_peak_memory_stats()
-    t0 = time.perf_counter()
-    h = x.clone().requires_grad_(True)
-    for layer in net:
-        h = ckpt.checkpoint(layer, h, arm, use_reentrant=False)
-    h.float().pow(2).mean().backward()
-    host = time.perf_counter() - t0
-    sync()
-    wall = time.perf_counter() - t0
-    assert sum(layer.reads for layer in net) == {"host": 2, "reuse": 1, "device": 0}[arm] * len(net)
-    return {"ms": wall * 1e3, "host_ms": host * 1e3, "peak": torch.cuda.max_memory_allocated() if CUDA else 0}
+def cosine(d):
+    """From (u.v, u.u, v.v); NaN when a length is 0 or not finite, which the reducer refuses."""
+    return d[0] / math.sqrt(d[1] * d[2]) if all(map(math.isfinite, d)) and d[1] * d[2] > 0 else math.nan
 
 
-res = {"smoke": a.smoke, "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if CUDA else "cpu", "layers": LAYERS, "cells": []}
-for tokens in TOKENS:
-    for name, dtype in (("bf16", torch.bfloat16), ("fp32", torch.float32)):
-        net = torch.nn.ModuleList(Layer(s, dtype, tokens) for s in range(LAYERS))
-        x = (torch.randn(tokens, HID, generator=torch.Generator().manual_seed(9)) * 0.5).to(dev, torch.bfloat16)
-        cell, ref = {"tokens": tokens, "adapters": name, "grad_cos_min": {}}, None
-        for arm in ARMS:                                                    # uncounted: compiles and fills every memo
-            before = dict(LORA_PATH_STATS)
-            step(net, x, arm)
-            cell[arm] = {"delta_paths": {q: v - before[q] for q, v in LORA_PATH_STATS.items() if v != before[q]}}
-            grads = [p.grad.float().flatten() for p in net.parameters()]
-            ref = ref or grads
-            cell["grad_cos_min"][arm] = min(float(torch.nn.functional.cosine_similarity(u, v, dim=0)) for u, v in zip(ref, grads))
-        del ref, grads
-        got = {arm: [] for arm in ARMS}
-        for i in range(REPS):
-            for arm in ARMS[i % 3:] + ARMS[:i % 3]:
-                got[arm].append(step(net, x, arm))
-        for arm, v in got.items():
-            cell[arm] |= {f: statistics.median(q[f] for q in v) for f in ("ms", "host_ms")} | {"peak": max(q["peak"] for q in v)}
-            cell[arm]["ms_all"] = [round(q["ms"], 3) for q in v]
-        cell["device_over_reuse"], cell["reuse_over_host"] = (statistics.median(p["ms"] / q["ms"] for p, q in zip(got[m], got[n]))
-                                                              for m, n in (("device", "reuse"), ("reuse", "host")))
-        res["cells"].append(cell)
-        print("LAYER_AB " + json.dumps(cell), flush=True)
-with open(a.out, "w") as f:
-    json.dump(res, f, indent=1)
+# ---------------------------------------------------------------------------------------------------------------- reduce --
+
+def finite(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def defects(cell, tokens):
+    """Why one cell cannot be read, as a list; empty when it is whole. A cell is ROUNDS x DRAWS blocks of eight presentations."""
+    pres, bad = cell["presentations"], []
+    want = {(rnd, d, pos): arm for rnd in range(ROUNDS) for d in range(DRAWS) for pos, arm in enumerate(order_of(rnd, d))}
+    if len(pres) != len(want) or {(p["round"], p["draw"], p["pos"]): p["arm"] for p in pres} != want:
+        return [f"{len(pres)} presentations, or not the registered rounds, draws and order; {len(want)} registered"]
+    if not all(finite(p["ms"]) and p["ms"] > 0 and finite(p["loss"]) for p in pres):
+        bad.append("a time or a loss is not a finite number, or a time is not above 0")
+    if not all(finite(p["peak"]) and p["peak"] > 0 for p in pres):
+        bad.append("a peak is not a finite number above 0")
+    if any(p["reads"] != READS[p["arm"]] for p in pres):
+        bad.append("a presentation read the counts another number of times than its arm does")
+    if any(p["delta"] != ({} if p["arm"].startswith("device") else {DELTA_PATH[tokens]: DELTA_CALLS}) for p in pres):
+        bad.append(f"a host-size delta call did not take the {DELTA_PATH[tokens]} path, or a device arm took a host-size one")
+    if cell["synced"] != "":
+        bad.append(f"the device arm was not shown free of synchronizing calls: {cell['synced']}")
+    return bad
+
+
+def agree_defects(cell):
+    """Why a cell's gradients cannot be compared: every other arm against ``reuse`` once per draw, finite, and ``host`` equal to it."""
+    got = cell["agree"]
+    want = {(d, arm) for d in range(DRAWS) for arm in ARMS if arm != "reuse"}
+    if len(got) != len(want) or {(x["draw"], x["arm"]) for x in got} != want or not all(finite(x["cos"]) for x in got):
+        return [f"not {len(want)} finite cosines, one per draw and arm"]
+    if any(x["cos"] < COS_BAR for x in got if x["arm"] == "host"):
+        return ["the host arm does not reproduce the reuse arm's gradients, so nothing can be compared with them"]
+    return []
+
+
+def read_cell(cell, tokens):
+    """One adapter dtype at one length. Blocks are paired: the same routing under every arm, side by side."""
+    bad = defects(cell, tokens)
+    if bad:
+        return {"defects": bad}
+    by = {arm: [p for p in cell["presentations"] if p["arm"] == arm] for arm in ARMS}
+    total = {arm: sum(p["ms"] for p in v) for arm, v in by.items()}
+    cos_bad = agree_defects(cell)
+
+    def peak(arm, d):
+        return max(p["peak"] for p in by[arm] if p["draw"] == d)
+    return {"defects": [], "agree_defects": cos_bad,
+            "device_over_reuse": total["device"] / total["reuse"], "device_over_host": total["device"] / total["host"],
+            "reuse_over_host": total["reuse"] / total["host"], "device_over_device_read": total["device"] / total["device_read"],
+            # each block's earlier presentation of an arm over its later one, summed over blocks: 1 when nothing drifts
+            "self_pair": {arm: sum(p["ms"] for p in v if p["pos"] < 4) / sum(p["ms"] for p in v if p["pos"] >= 4) for arm, v in by.items()},
+            "ms_median": {arm: statistics.median(p["ms"] for p in v) for arm, v in by.items()},
+            "issued_share": {arm: sum(p["issued_ms"] for p in v) / total[arm] for arm, v in by.items()},
+            "peak_rise_by_draw": [peak("device", d) - peak("reuse", d) for d in range(DRAWS)],
+            "peak": {arm: max(p["peak"] for p in v) for arm, v in by.items()},
+            "cos_min": None if cos_bad else min(x["cos"] for x in cell["agree"] if x["arm"].startswith("device")),
+            "worst_tensor_cos": None if cos_bad else min(x["worst_tensor_cos"] for x in cell["agree"] if x["arm"].startswith("device"))}
+
+
+def verdict(cells):
+    """``cells``: {adapters: read_cell} at 4,096 tokens. A dtype that is missing or not whole leaves every bar UNTESTED."""
+    v = {"T": "UNTESTED", "M": "UNTESTED", "A": "UNTESTED"}
+    if set(cells) == set(DTYPES) and not any(c["defects"] for c in cells.values()):
+        cs = list(cells.values())
+        if all(SELF_LO <= c["self_pair"][arm] <= SELF_HI for c in cs for arm in ("reuse", "device")):
+            v["T"] = "HELD" if all(c["device_over_reuse"] <= TIME_BAR for c in cs) else "FALSIFIED"
+        v["M"] = "HELD" if all(max(c["peak_rise_by_draw"]) <= PEAK_BAR for c in cs) else "FALSIFIED"
+        if not any(c["agree_defects"] for c in cs):
+            v["A"] = "HELD" if all(c["cos_min"] >= COS_BAR for c in cs) else "FALSIFIED"
+    v["go_on_to_e4b"] = all(v[k] == "HELD" for k in "TMA")
+    v["offloaded_look_justified"] = (v["T"], v["M"], v["A"]) == ("FALSIFIED", "HELD", "HELD") and all(
+        c["device_over_reuse"] <= LOOK_BAR for c in cells.values())
+    return v
+
+
+def load(out, tokens):
+    """One length's cells, and why the file cannot be used."""
+    try:
+        with open(os.path.join(out, f"layers-{tokens}.json")) as f:
+            d = json.load(f)
+        if d["smoke"] or d["tokens"] != tokens or d["layers"] != LAYERS:
+            return {}, [f"layers-{tokens}.json is a smoke file, or not the registered shape"]
+        return {ad: read_cell(c, tokens) for ad, c in d["cells"].items()}, []
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return {}, [f"layers-{tokens}.json cannot be read: {type(e).__name__}: {e}"]
+
+
+def reduce(a):
+    cells, why = load(a.out, 4096)
+    short, short_why = load(a.out, 512)
+    v = {"void": why, "cells": cells} | verdict(cells) | {"reported_512": {"void": short_why, "cells": short}, "tests": {}}
+    for name in MUST_RUN:
+        try:
+            with open(os.path.join(a.out, f"tests-{name}.json")) as f:
+                v["tests"][name] = json.load(f)["outcome"]
+        except (OSError, ValueError, KeyError, TypeError):
+            v["tests"][name] = "UNTESTED"
+    dump(a.out, "verdict.json", v)
+    print("GRT_VERDICT " + json.dumps(v, indent=1), flush=True)
+    return 0
+
+
+def tests(a):
+    """One suite's outcome. PASSED: pytest ended 0, nothing was skipped, and the tests that need the card ran. FAILED: pytest ended 1 and
+    names a failure. Anything else (a crash, a timeout, no report, a skip) is UNTESTED."""
+    out = {"name": a.name, "rc": a.rc, "outcome": "UNTESTED", "failed": [], "skipped": [], "ran": 0}
+    try:
+        cases = [(c.get("name"), {x.tag for x in c}) for c in ET.parse(a.xml).iter("testcase")]
+        out["failed"] = [n for n, k in cases if k & {"failure", "error"}]
+        out["skipped"] = [n for n, k in cases if "skipped" in k]
+        ok = {n.split("[")[0] for n, k in cases if not k & {"failure", "error", "skipped"}}
+        out["ran"] = len(cases) - len(out["skipped"])
+        if a.rc == 0 and not out["failed"] and not out["skipped"] and set(MUST_RUN[a.name]) <= ok:
+            out["outcome"] = "PASSED"
+        elif a.rc == 1 and out["failed"]:
+            out["outcome"] = "FAILED"
+    except (OSError, ET.ParseError) as e:
+        out["why"] = f"{type(e).__name__}: {e}"
+    dump(a.out, f"tests-{a.name}.json", out)
+    print("GRT_TESTS " + json.dumps(out), flush=True)
+    return {"PASSED": 0, "FAILED": 40, "UNTESTED": 41}[out["outcome"]]
+
+
+def dump(out, name, obj):
+    with open(os.path.join(out, name), "w") as f:
+        json.dump(obj, f, indent=1)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stage", choices=("run", "tests", "reduce"))
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--tokens", type=int)
+    ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--name", choices=tuple(MUST_RUN))
+    ap.add_argument("--xml")
+    ap.add_argument("--rc", type=int)
+    a = ap.parse_args(argv)
+    if a.stage == "run" and not a.smoke and a.tokens not in DELTA_PATH:
+        ap.error("--tokens must be 4096 or 512")
+    return {"run": run, "tests": tests, "reduce": reduce}[a.stage](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

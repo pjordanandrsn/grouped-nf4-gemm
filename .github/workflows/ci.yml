@@ -239,6 +239,10 @@ jobs:
       - name: harness unit tests
         run: cd bench/phase1 && python -m pytest test_plan_modes.py -q
 
+      # The device-routes lane's box script on a CPU, and its verdict rule (#596). No reading comes from here.
+      - name: device-routes kit (CPU)
+        run: cd bench/device-routes && PYTHONPATH=../../kernel python -m pytest test_grt.py test_grt_run.py -q
+
       # The static instruction counter (bench/sass_count): compiled for NVIDIA targets with triton's bundled ptxas, no
       # GPU. On this latest triton it checks STRUCTURE only: the MMA shape and count, no unroll, and weight loads
       # that vectorize under the JIT's divisibility hints and scalarize without them. The counts move with the
