@@ -241,7 +241,7 @@ jobs:
 
       # The bucket-admission lane's box script on a CPU, and its verdict rule (#609). No reading comes from here.
       - name: bucket-admission kit (CPU)
-        run: cd bench/bucket-admission && PYTHONPATH=../../kernel python -m pytest test_bka.py test_bka_run.py test_acc.py -q
+        run: cd bench/bucket-admission && PYTHONPATH=../../kernel python -m pytest test_bka.py test_bka_run.py test_acc.py test_exact.py test_exact_run.py test_bex_receipts.py -q
 
       # The device-routes lane's box script on a CPU, and its verdict rule (#596). No reading comes from here.
       - name: device-routes kit (CPU)

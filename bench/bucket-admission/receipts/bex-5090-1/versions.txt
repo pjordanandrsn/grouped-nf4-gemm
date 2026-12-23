@@ -1,0 +1,7 @@
+bitsandbytes==0.50.2
+experts4bit-qlora @ git+https://github.com/pjordanandrsn/experts4bit-qlora.git@99e470bf7cbd5f3462516efa9c3db7183d432d5b
+grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@127a01f241c5c2f4c2bf60ec5cf2f060b26be00a
+numpy==2.3.2
+torch==2.8.0+cu128
+transformers==5.18.0
+triton==3.4.0

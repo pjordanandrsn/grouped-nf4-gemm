@@ -33,7 +33,7 @@ The largest error of any expert in any of the 12 calls per adapter dtype, agains
 - **The default stays as it is**, as registered for this outcome. `NF4_QLORA_BUCKET_ADMISSION` stays opt-in.
 - **BKA's failed gradient bar stands.** This does not explain it. One call has no later layers whose routing could change, its rows cannot nearly cancel as
   real ones may, and a CPU rounds differently from a card. It does not say which path is nearer in a whole model either.
-- That question is drafted as its own run, on a card, in #618.
+- That question had its own run on a card: [RESULTS-exact.md](RESULTS-exact.md).
 
 ## Receipts
 
