@@ -136,16 +136,14 @@ def test_random_floats_stay_within_rounding_of_fp64(r, name):
 
 @pytest.mark.parametrize("r", [2, 4, 8])
 def test_equals_the_mxfp4_per_row_gather(r):
-    """``ExpertsMxfp4LoRA._lora_rows``, which copies an expert's matrices once per row (#598)."""
-    from types import SimpleNamespace
-
-    from mxfp4_qlora import ExpertsMxfp4LoRA
+    """What GPT-OSS's fused path did before ``lora_delta_grouped``: a copy of an expert's matrices for every row (#598)."""
+    from test_mxfp4_lora_grouped import _per_row
     sizes, eids = OCCUPANCY["zipf"]
     inputs = _ints(sizes, eids, r, torch.float32, torch.float32, seed=4)
     owner = torch.repeat_interleave(torch.tensor(eids), torch.tensor(sizes))
 
     def per_row(a, A, B, _sizes, _eids, scaling):
-        return ExpertsMxfp4LoRA._lora_rows(SimpleNamespace(scaling=scaling), a, owner, A, B)
+        return _per_row(a, owner, A, B, scaling)
     want = _run(per_row, inputs, sizes, eids, 2.0)
     for n, x, y in zip(NAMES, _run(lora_delta_segmented_ref, inputs, sizes, eids, 2.0), want):
         assert torch.equal(x, y), n
