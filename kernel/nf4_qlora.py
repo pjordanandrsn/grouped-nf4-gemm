@@ -127,6 +127,39 @@ def _pad_buckets_enabled(total=None) -> bool:
     return mode == "auto" and total is not None and total >= _pad_buckets_min_rows()
 
 
+#: ``NF4_QLORA_BUCKET_ADMISSION``'s record. ``byte_refused`` counts every ``auto`` call whose single padded block is over
+#: ``_pad_bytes_limit()``, with the flag on or off. With it on, ``admitted`` of them took the bucketed delta and ``too_big`` kept the
+#: loop because the bucketed block is over the limit too; the rest kept the loop because the call is not one that buckets.
+BUCKET_ADMISSION_STATS = {"byte_refused": 0, "admitted": 0, "too_big": 0}
+
+
+def _bucket_admission_enabled() -> bool:
+    """Off unless ``NF4_QLORA_BUCKET_ADMISSION=1``: where the single padded block is over the byte limit, size the BUCKETED block
+    before giving the call to the per-expert loop.
+
+    The ``auto`` rule sizes ``G * max(rows)`` rows, but a call past the bucket gate never allocates that block: it allocates
+    ``sum(G_b * W_b)`` rows, at most twice the real ones. So a call with one hot expert is refused for a block it would not have
+    built. Opt-in until a within-box A/B reads the step time and the peak."""
+    return os.environ.get("NF4_QLORA_BUCKET_ADMISSION", "0").strip() == "1"
+
+
+def _admit_buckets(rows, total, width, itemsize):
+    """The bucket plan for a call the byte limit refused as a single block, or ``None`` when the call keeps the loop: the flag is
+    off, the call is not one that buckets, or the bucketed block is over the limit as well. ``width`` is ``K + N``. ``itemsize`` is
+    the ALLOCATED one (the adapters' when it is wider), so fp32 adapters are sized at what they take."""
+    BUCKET_ADMISSION_STATS["byte_refused"] += 1
+    if not (_bucket_admission_enabled() and _pad_buckets_enabled(total) and _lean_delta_enabled()):
+        return None
+    plan = _pad_buckets(rows)
+    nbytes = sum(_bucket_groups(b) * b[1] for b in plan[1]) * width * itemsize
+    LORA_PAD_WASTE["last_bytes_bucketed"] = nbytes
+    if nbytes > _pad_bytes_limit():
+        BUCKET_ADMISSION_STATS["too_big"] += 1
+        return None
+    BUCKET_ADMISSION_STATS["admitted"] += 1
+    return plan
+
+
 def _pad_ladder_enabled() -> bool:
     """Off unless ``NF4_QLORA_PAD_BUCKETS_LADDER=1``: round every bucket's width AND group count up to ``_ladder_up``'s rungs, so
     the bucketed delta's batched products repeat their shapes from call to call. Opt-in: its first training A/B (experts4bit-qlora
@@ -493,6 +526,10 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
     buckets only a call carrying at least ``_PAD_BUCKETS_AUTO_MIN_ROWS`` (16,384)
     routed rows (``NF4_QLORA_PAD_BUCKETS_MIN_ROWS`` overrides it) and gives every
     smaller call the single block, op for op.
+
+    ``NF4_QLORA_BUCKET_ADMISSION=1`` (off by default) sizes the bucketed block, in the dtype it is allocated in, for a call
+    the byte limit refused as a single block, and buckets it when that fits (``_bucket_admission_enabled``). It never
+    overrides a forced path or ``NF4_QLORA_PAD_WASTE_LIMIT``. ``BUCKET_ADMISSION_STATS`` counts it.
     """
     # `sizes` is a host sequence by contract (the kernel launch grid comes off
     # it), so which groups are non-empty is a host-side fact and needs no device
@@ -514,10 +551,15 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
     LORA_PAD_WASTE["last_bytes_alloc"] = len(rows) * widest * (a_cat.shape[1] + lora_B.shape[1]) * max(
         a_cat.element_size(), lora_A.element_size())
     LORA_PAD_WASTE["max"] = max(LORA_PAD_WASTE["max"], waste)
+    plan = None
     if path == "auto":
         wl = _pad_waste_limit()
-        if pad_bytes > _pad_bytes_limit() or (wl is not None and waste > wl):
+        if wl is not None and waste > wl:
             path = "loop"
+        elif pad_bytes > _pad_bytes_limit():
+            plan = _admit_buckets(rows, total, a_cat.shape[1] + lora_B.shape[1], max(a_cat.element_size(), lora_A.element_size()))
+            if plan is None:
+                path = "loop"
     if path == "loop":
         LORA_PATH_STATS["loop"] += 1
         return _lora_delta_grouped_loop(a_cat, lora_A, lora_B, sizes,
@@ -527,7 +569,7 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
         return _lora_delta_grouped_mm(a_cat, lora_A, lora_B, rows, nz, expert_ids, scaling)
     if _pad_buckets_enabled(total) and _lean_delta_enabled():   # NF4_QLORA_PAD_BUCKETS=1, or auto past its row gate: padded per bucket
         LORA_PATH_STATS["padded_bucketed"] += 1
-        return _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, widest, scaling)
+        return _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, widest, scaling, plan)
     LORA_PATH_STATS["padded"] += 1
 
     dev = a_cat.device
@@ -659,7 +701,7 @@ def _lora_delta_padded_ladder(a_cat, lora_A, lora_B, eid, flat, G, width, unique
     return _scaled(_GatherRows.apply(d.view(Gp * width, -1), flat), scaling)
 
 
-def _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, widest, scaling):
+def _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, widest, scaling, bucket_plan=None):
     """``NF4_QLORA_PAD_BUCKETS=1``: the bucketed lean padded delta's device plan, then the delta.
 
     The single block's plan, built the same way -- the uploads batched in one ``to_device_i32`` and ``repeat_interleave``
@@ -671,6 +713,8 @@ def _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, wi
     its own key (the single block's key plus a ``"buckets"`` tag, so neither path ever reads the other's plan), so the down
     call reuses the gate_up call's bucketed plan as the single block's does, under the same conditions (host ids, CUDA,
     not capturing) and in the same one-entry memo.
+
+    ``bucket_plan`` is ``_pad_buckets(rows)`` when the caller already has it (``_admit_buckets`` sized it).
     """
     dev = a_cat.device
     from nf4_grouped import to_device_i32, _host_reuse_enabled, _stream_key, HOST_REUSE_STATS
@@ -686,7 +730,7 @@ def _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, wi
             eid, flat, unique, buckets = plan
             _record_buckets(single_rows, buckets)
             return _lora_delta_bucketed(a_cat, lora_A, lora_B, eid, flat, buckets, unique, scaling)
-    order, buckets, pstart = _pad_buckets(rows)
+    order, buckets, pstart = bucket_plan or _pad_buckets(rows)
     _record_buckets(single_rows, buckets)
     if host_ids is None:
         # Device ids: select the surviving groups, in bucket order, ON DEVICE (one index_select, no round trip).
