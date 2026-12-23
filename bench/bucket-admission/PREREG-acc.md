@@ -1,6 +1,7 @@
 # One skewed delta call against float64: does the loop or the bucketed path carry an error? (#609)
 
-**Status: DRAFT, not registered.** Nothing has run at the registered size. CPU only, no cost.
+**Status: REGISTERED before any data.** Nothing had run at the registered size when this was pushed. The kit is this commit's
+`bench/bucket-admission/acc.py`, and the commit that registers it changes this file only. CPU only, no cost.
 
 ## Question
 
