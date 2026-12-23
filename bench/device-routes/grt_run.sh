@@ -4,10 +4,12 @@
 # TP_DONE.<nonce>), as that driver's TC1_RUNNER with this one file staged. Everything else runs from the clone at $GNF4_SHA.
 # Order: #612's tests, #613's tests, each reported by itself; then, only if #613's passed, the A/B at 4,096 tokens, the same at 512
 # (reported), the reducer. Last, two older suites on the same card (reported).
-# A failed test is a result: the run ends 0 and says so. A suite that gave no answer ends it 19, after the rest has run. Any other
-# failure ends it at once, without the success marker. Codes are ones tc1_drive.sh passes on: 9 a lever, git or the install; 12 the card
-# or torch; 13 disk; 18 CUDA; 19 a suite without an answer; 29 the A/B or the reducer; 130 interrupted.
+# A failed test is a result: the run ends 0 and says so. A suite or an A/B that gave no answer ends it 19, after the rest has run. Any
+# other failure ends it at once, without the success marker. Codes are ones tc1_drive.sh passes on: 9 a lever, git, the wrong commit or
+# the install; 12 the card or torch; 13 disk; 18 CUDA; 19 no answer; 29 the A/B or the reducer; 130 interrupted.
+# Every stage has its own time limit, and none runs past the driver's deadline. No token is needed: launch with HF_TOKEN_FILE=/dev/null.
 set -uo pipefail
+SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 ROOT=${GRT_ROOT:-/root}; W=$ROOT/tc1; cd "$W" || exit 9          # GRT_ROOT is for test_grt_run.py
 NONCE=${TC1_RUN_NONCE:?}; printf '%s\n' "$NONCE" > TC1_RUN_NONCE
 SRC=$ROOT/grt-src                                          # outside $W: the driver copies $W back
@@ -15,6 +17,9 @@ finish(){ local rc=$1; rm -rf "$SRC"; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONC
 trap 'finish 130' INT TERM
 : > summary.txt; mkdir -p logs
 log(){ echo "[$(date -u +%T)] $*" | tee -a summary.txt; }
+lim(){ local n=$1 left                                    # a stage's seconds: its limit, or what is left before the deadline
+  case "${TC1_DEADLINE_EPOCH:-}" in ''|*[!0-9]*) echo "$n"; return;; esac
+  left=$((TC1_DEADLINE_EPOCH - $(date +%s) - 180)); [ "$left" -lt "$n" ] && n=$left; [ "$n" -ge 1 ] || n=1; echo "$n"; }
 stop(){ local rc=$1; shift; log "REFUSED: $*"; echo "$*" > REFUSAL; finish "$rc"; }
 : "${GNF4_SHA:?}"
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^TRITON_INTERPRET$' | grep -v -x -E 'E4B_SHA|GNF4_SHA' | tr '\n' ' ')
@@ -27,15 +32,17 @@ case "$card" in "2.8.0+cu128 (12, 0) "*5090*) ;; *) stop 12 "registered: torch 2
 { nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader; lscpu | grep -E "Model name|^CPU\(s\)"; grep MemTotal /proc/meminfo; } > forensics.txt
 
 command -v git > /dev/null || stop 9 "no git: not the registered image"
-{ timeout 600 git clone -q https://github.com/pjordanandrsn/grouped-nf4-gemm.git "$SRC" && git -C "$SRC" checkout -q "$GNF4_SHA"; } > logs/clone.log 2>&1 || { log "CLONE FAILED"; finish 9; }
+{ timeout "$(lim 300)" git clone -q https://github.com/pjordanandrsn/grouped-nf4-gemm.git "$SRC" && git -C "$SRC" checkout -q "$GNF4_SHA"; } > logs/clone.log 2>&1 || { log "CLONE FAILED"; finish 9; }
+AB=$SRC/bench/device-routes/layer_ab.py
+[ -s "$AB" ] && cmp -s "$SELF" "$SRC/bench/device-routes/grt_run.sh" || stop 9 "$GNF4_SHA is not the commit this runner was staged from"
 echo "torch==2.8.0" > constraints.txt
-timeout 1200 python -m pip install -q --no-input --prefer-binary -c constraints.txt "triton==3.4.0" "transformers==5.18.0" "bitsandbytes==0.50.2" \
+timeout "$(lim 900)" python -m pip install -q --no-input --prefer-binary -c constraints.txt "triton==3.4.0" "transformers==5.18.0" "bitsandbytes==0.50.2" \
   safetensors pytest numpy > logs/pip.log 2>&1 || { tail -5 logs/pip.log; log "PIP FAILED"; finish 9; }
 pip freeze | grep -i -E "^(torch|triton|transformers|bitsandbytes|numpy)[= @]" > versions.txt
-AB=$SRC/bench/device-routes/layer_ab.py; export PYTHONPATH=$SRC/kernel
+export PYTHONPATH=$SRC/kernel
 
 suite(){ local name=$1 rc; shift                           # 0 PASSED, 40 FAILED, 41 no answer
-  (cd "$SRC/kernel" && timeout 900 python -m pytest "$@" -q -rs -p no:cacheprovider --junitxml="$W/logs/tests-$name.xml") > "logs/tests-$name.log" 2>&1; rc=$?
+  (cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest "$@" -q -rs -p no:cacheprovider --junitxml="$W/logs/tests-$name.xml") > "logs/tests-$name.log" 2>&1; rc=$?
   timeout 60 python "$AB" tests --out "$W" --name "$name" --xml "logs/tests-$name.xml" --rc "$rc" > "logs/outcome-$name.log" 2>&1; rc=$?
   case $rc in 0) log "TESTS #$name PASSED";; 40) log "TESTS #$name FAILED";; *) log "TESTS #$name UNTESTED"; rc=41;; esac
   grep -a "^GRT_TESTS" "logs/outcome-$name.log" | tee -a summary.txt; tail -1 "logs/tests-$name.log" | tee -a summary.txt
@@ -46,19 +53,21 @@ suite 613 test_device_routes.py; T613=$?; [ $T613 = 41 ] && NO_ANSWER=1
 
 if [ $T613 = 0 ]; then
   log "A/B, 4096 tokens"
-  timeout 1500 python "$AB" run --out "$W" --tokens 4096 > logs/ab-4096.log 2>&1; rc=$?
+  timeout "$(lim 900)" python "$AB" run --out "$W" --tokens 4096 > logs/ab-4096.log 2>&1; rc=$?
   grep -a "^GRT_BLOCK" logs/ab-4096.log | tail -2 | tee -a summary.txt
   [ "$rc" = 0 ] && [ -s layers-4096.json ] || { tail -5 logs/ab-4096.log | cut -c1-300 | tee -a summary.txt; stop 29 "the A/B at 4096 tokens failed, rc=$rc"; }
   log "A/B, 512 tokens (reported)"
-  timeout 900 python "$AB" run --out "$W" --tokens 512 > logs/ab-512.log 2>&1; rc=$?
+  timeout "$(lim 600)" python "$AB" run --out "$W" --tokens 512 > logs/ab-512.log 2>&1; rc=$?
   log "A/B 512 rc=$rc"; [ "$rc" = 0 ] || tail -3 logs/ab-512.log | cut -c1-300 | tee -a summary.txt
 else
   log "STOPPED: #613's tests did not pass on this card; no A/B"
 fi
 timeout 120 python "$AB" reduce --out "$W" > logs/reduce.log 2>&1; rc=$?
 tee -a summary.txt < logs/reduce.log
-[ "$rc" = 0 ] && [ -s verdict.json ] || stop 29 "the reducer failed, rc=$rc"
-(cd "$SRC/kernel" && timeout 600 python -m pytest test_nf4_grouped.py test_eids_forms.py -q -rs -p no:cacheprovider) > logs/tests-older.log 2>&1
+case "$rc" in 0|41) ;; *) stop 29 "the reducer failed, rc=$rc";; esac
+[ -s verdict.json ] || stop 29 "the reducer wrote no verdict"
+[ $T613 = 0 ] && [ "$rc" = 41 ] && { log "THE A/B GAVE NO ANSWER"; NO_ANSWER=1; }
+(cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_nf4_grouped.py test_eids_forms.py -q -rs -p no:cacheprovider) > logs/tests-older.log 2>&1
 log "OLDER TESTS (reported) rc=$? $(tail -1 logs/tests-older.log)"
-[ $NO_ANSWER = 0 ] || stop 19 "a suite gave no answer on this card"
+[ $NO_ANSWER = 0 ] || stop 19 "a suite or the A/B gave no answer"
 finish 0
