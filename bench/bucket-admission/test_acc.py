@@ -9,7 +9,7 @@ import pytest
 
 def _rows(loop=1e-7, buckets=1e-7, planted=1.0):
     e = {"loop": loop, "buckets": buckets, "planted": planted}
-    return [{"smoke": False, "cell": list(c), "path": p, "calls": dict(A.TOOK[p]), "err": {k: {"all": e[p], "worst_expert": e[p]} for k in A.PARTS}}
+    return [{"smoke": False, "cell": list(c), "path": p, "torch": "2.8.0+cpu", "calls": dict(A.TOOK[p]), "err": {k: {"all": e[p], "worst_expert": e[p]} for k in A.PARTS}}
             for c in A.CELLS for p in A.PATHS]
 
 
@@ -47,6 +47,8 @@ DAMAGE = {
     "a smoke call": lambda r: r[5].update(smoke=True),
     "an error that is not a number": lambda r: r[0]["err"]["A"].update(worst_expert=math.nan),
     "an endless error": lambda r: r[1]["err"]["out"].update(all=math.inf),
+    "another torch": lambda r: r[7].update(torch="2.14.1+cpu"),
+    "no torch version": lambda r: r[7].update(torch=None),
     "no error for a part": lambda r: r[0]["err"].pop("B"),
     "the loop call was bucketed": lambda r: r[0].update(calls=dict(A.TOOK["buckets"])),
     "the bucketed call took the loop": lambda r: r[1].update(calls=dict(A.TOOK["loop"])),
@@ -101,7 +103,7 @@ def _smoke(tmp_path, monkeypatch):
     assert A.main(["run", "--smoke", "--out", str(tmp_path)]) == 0
     assert A.main(["reduce", "--out", str(tmp_path)]) == 41                 # never a reading
     rows = [json.loads(x) for x in (tmp_path / "calls.jsonl").read_text().splitlines()]
-    return _reduce(tmp_path, [{**r, "smoke": False} for r in rows])
+    return _reduce(tmp_path, [{**r, "smoke": False, "torch": A.TORCH} for r in rows])     # CI runs the newest torch
 
 
 def test_the_whole_check_at_a_small_size(tmp_path, monkeypatch):

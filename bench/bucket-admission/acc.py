@@ -16,7 +16,7 @@ import pathlib
 import statistics
 import sys
 
-HOTS, DRAWS, SEED = (3072, 3600, 4000), 2, 610
+HOTS, DRAWS, SEED, TORCH = (3072, 3600, 4000), 2, 610, "2.8.0"
 PROJ = {"gate_up": (2048, 1536), "down": (768, 2048)}
 ADAPTERS, PATHS, PARTS = ("bf16", "fp32"), ("loop", "buckets", "planted"), ("out", "x", "A", "B")
 BARS = {"bf16": 1e-2, "fp32": 1e-5}                    # by the dtype a part is stored in; x is bf16 with either adapter dtype
@@ -104,6 +104,8 @@ def defects(rows):
     if [[r["cell"], r["path"]] for r in rows] != want:
         return ["the calls are not the registered ones in the registered order"]
     bad = ["a smoke file"] if any(r["smoke"] is not False for r in rows) else []
+    if any(r["torch"].split("+")[0] != TORCH for r in rows):
+        bad.append(f"not torch {TORCH}")
     for r in rows:
         at = f"{r['cell']} {r['path']}"
         vals = [r["err"][p][k] for p in PARTS for k in ("all", "worst_expert")]
@@ -120,7 +122,7 @@ def reduce(a):
     try:
         rows = [json.loads(x) for x in pathlib.Path(a.out, "calls.jsonl").read_text().splitlines()]
         bad = defects(rows)
-    except (OSError, ValueError, KeyError, TypeError) as e:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         rows, bad = [], [f"unreadable: {type(e).__name__}"]
     v = {"defects": bad, "outcome": "UNREAD", "over": [], "read": {}}
     if not bad:

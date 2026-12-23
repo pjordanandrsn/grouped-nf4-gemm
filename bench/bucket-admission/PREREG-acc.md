@@ -29,6 +29,9 @@ expert of 3,072, 3,600 or 4,000 rows, two draws each. Every call has 32,768 bf16
 The reference is the same call in float64, written out by hand and not taken from autograd. The output and the gradients of the rows, A and B are
 each compared expert by expert: the length of the difference over the length of the reference.
 
+**Where:** torch 2.8.0, as in lane BKA, on one x86-64 Linux CPU with two threads. Any other torch reads nothing. One run. If it stops before the last
+call, it may be started again from the beginning with the same commit, and the write-up says so.
+
 ## Bar
 
 **A path has an error** if any expert's difference in any part is above the bar for the dtype that part is stored in. The gradient of the rows
@@ -57,6 +60,6 @@ BKA's result stands whatever this reads. No outcome moves BKA's bar or reopens i
 ## Known before registration
 
 - The unit tests hold the bucketed path to the loop in fp32, at small sizes, to the existing bound.
-- The kit's own tests ran `acc.py --smoke`: 1,024 rows and an eighth of the widths. The outcome there was the expected one.
+- The kit's own tests ran `acc.py --smoke`: 1,024 rows and an eighth of the widths. Neither path was over a bar there.
 - For lane GRT, one bf16 call of the bucketed path at this size differed from #613's prototype by at most 0.27 %. Neither was compared with
   float64 or with the loop.
