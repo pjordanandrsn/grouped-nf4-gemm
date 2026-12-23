@@ -14,7 +14,7 @@ import torch
 
 from nf4_grouped import dequant_ref
 from nf4_pack_ref import quantize_pack_nf4
-from nf4_qlora import (FusedGroupedNf4, fused_grouped_lora,  # noqa: F401
+from nf4_qlora import (ExpertRowOrder, FusedGroupedNf4, fused_grouped_lora,  # noqa: F401
                        lora_delta_grouped)
 
 E, N, K, R = 4, 64, 128, 8
@@ -499,8 +499,6 @@ def test_p46_grouped_mm_refuses_on_cpu_and_matches_on_cuda(monkeypatch):
 @pytest.mark.parametrize("adapters", [False, True])
 def test_physical_row_order_keeps_logical_gradients(monkeypatch, adapters):
     """Only base weights move. The trainable delta and its gradients stay logical."""
-    from nf4_qlora import ExpertRowOrder
-
     if not torch.cuda.is_bf16_supported():
         pytest.skip("requires BF16")
     monkeypatch.setenv("GNF4_TRAIN_GEMM", "fused")
@@ -524,3 +522,41 @@ def test_physical_row_order_keeps_logical_gradients(monkeypatch, adapters):
         assert torch.equal(original, reordered)
     with pytest.raises(ValueError):
         run(p, a, frozen_expert_ids=[0, E, 1])
+
+
+@pytest.mark.parametrize("missing", [0, 1])
+def test_half_pair_rejected_before_kernel(missing):
+    pair = [torch.zeros(1), torch.zeros(1)]
+    pair[missing] = None
+    with pytest.raises(ValueError, match="both LoRA matrices"):
+        fused_grouped_lora(None, None, None, (), (), *pair)
+
+
+def test_small_plans_minimize_rows_and_cover_all():
+    layout = ExpertRowOrder.from_counts([3, 0, 9, 2, 5, 0, 0], [3, 0, 1, 2, 3, 0, 0])
+    assert layout.order == (4, 0, 3, 2, 1, 5, 6)
+    for limit in (1, 2, 4, 8):
+        supersets = [mask for mask in range(128) if (mask & ~(mask << 1)).bit_count() <= limit]
+        for mask in range(128):
+            ids = [e for e in range(7) if mask & (1 << e)]
+            want = sum(1 << i for i in layout.slots(ids))
+            plan = layout.plan(ids, limit)
+            have = sum((1 << stop) - (1 << start) for start, stop in plan)
+            assert len(plan) <= limit and have & want == want
+            assert have.bit_count() == min(m.bit_count() for m in supersets if m & want == want)
+
+
+def test_bad_slot_order_and_ids():
+    with pytest.raises(ValueError):
+        ExpertRowOrder([1, 1])
+    with pytest.raises(ValueError):
+        ExpertRowOrder([0, 1]).plan([-1], 1)
+    with pytest.raises(ValueError):
+        ExpertRowOrder([0, 1]).plan([1], 0)
+
+
+def test_layout_is_fixed_and_supports_one_pass_id_lists():
+    order = ExpertRowOrder([1, 2, 0])
+    assert order.slots(iter([1, 0, 2])) == [0, 2, 1]
+    with pytest.raises(AttributeError):
+        order.inverse = (0, 1, 2)
