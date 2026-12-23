@@ -1,6 +1,8 @@
 # GRT: is a training step faster when the group sizes never reach the host, and do two pull requests' tests pass on a card? (#596, #598)
 
-**Status: DRAFT, not registered.** No box has run. The maintainer registers it, fixes the commit and launches it.
+**Status: run, see [RESULTS-grt.md](RESULTS-grt.md).** This is the draft. The registration is
+[experts4bit-qlora's copy](https://github.com/pjordanandrsn/experts4bit-qlora/blob/d7922385bf86b9cb42beb026953474ae0168a502/bench/grt/GRT-PREREG.md), which
+differs only in its status, the commit it names and a closing section with the ceiling and the run's ids.
 
 ## Questions
 

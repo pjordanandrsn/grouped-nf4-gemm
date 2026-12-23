@@ -17,7 +17,8 @@ Use, with ``GNF4_DEVICE_ROUTES=1``::
     out = fused_grouped_lora_device(a_cat, packed, absmax, routes, lora_A, lora_B, weights_fn=..., scaling=...)
 
 It always takes the fused kernels, on every card. There is no fallback: a problem they cannot run raises in the forward. The module is
-not in the wheel, and nothing shipped calls it: that waits for a GPU to read it.
+not in the wheel, and nothing shipped calls it. One RTX 5090 reading, on a stack of layers with no model: 0.92 of the step time of
+route-plan reuse at 4,096 tokens, and 1.10 (bf16 adapters) or 1.00 (fp32) at 512. ``bench/device-routes/RESULTS-grt.md`` has the limits.
 """
 import os
 
