@@ -208,8 +208,10 @@ was a test-harness defect, and the claim that they miss their reference,
   **Kernel changes need the GPU tests run on the named hardware, with the receipt
   in the pull request.**
 - Sections 2–9 bind every contributor equally.
-- Receipts and code ship in separate pull requests. A pull request too large to
-  review in one read is a finding, not a pass.
+- Code and its receipts ship together: one pull request per feature or lane, with
+  the change, the registration, the kit, the receipts and the results file. A
+  pull request too large to review in one read is a finding, not a pass; then the
+  receipts go in a commit of their own.
 - Docs favour brevity and readability over exhaustive exactness. Say what a
   reader needs in plain sentences; give a number once, with its claim id, and
   leave conditions and caveats to the register and the bench README. A

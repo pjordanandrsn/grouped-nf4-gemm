@@ -11,5 +11,7 @@ loop because of a block it would not have built.
   them with it on. `LORA_PAD_WASTE["last_bytes_bucketed"]` is the size used.
 - **Tested** (#609). The admitted call is the bucketed delta byte for byte, and equals the loop to the existing tests' bound, on a CPU and on
   an RTX 5090.
-- **The A/B ran** on one RTX 5090 (lane BKA, `bench/bucket-admission/`). Not every registered bar held, so the flag stays opt-in. The numbers
-  ship with the receipts.
+- **The A/B ran** on one RTX 5090, Qwen3-30B-A3B, registered before the run (lane BKA, `bench/bucket-admission/RESULTS-bka.md`). Packed steps
+  took 0.908 (bf16 adapters) and 0.901 (fp32) of their time and no peak rose. The gradients' cosine against the per-expert loop fell to 0.9982,
+  under the registered 0.999, so the flag stays opt-in. Which path is nearer the exact gradient was not measured.
+- **`AGENTS.md`:** code and its receipts now ship in one pull request.
