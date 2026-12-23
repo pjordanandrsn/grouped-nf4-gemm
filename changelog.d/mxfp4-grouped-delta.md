@@ -6,4 +6,5 @@ adapters and 8,192 rows, that is 17 MiB of matrix copies instead of 4.2 GiB, by 
 result is the same to rounding. The group sizes and expert ids now come to the host in one read, where the sizes took one read per
 expert.
 
-CPU tests only: no GPU has run this path, so there is no measured step time or peak.
+On one RTX 5090, `test_mxfp4_lora_grouped.py` and `test_mxfp4_qlora.py` passed (30 tests, none skipped), with the compiled path against the
+per-expert loop at a nonzero adapter B. No step time or peak was measured.
