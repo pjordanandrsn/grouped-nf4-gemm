@@ -4,8 +4,10 @@
 # file and data.json staged. Everything else runs from the two clones, at $GNF4_SHA and $E4B_SHA. After bka_run.sh and lane FTH's runner.
 # Launch: that driver exports its OWN commit and an old kernel unless told, so both must be set:
 #   E4B_SHA=5a33e45f599bf93c31d3d7efb13b821bde44b426 GNF4_SHA=<the registered commit, still on a branch of origin> HF_TOKEN_FILE=/dev/null \
-#   TC1_RUNNER=oln_run.sh TC1_EXTRA_STAGE="<this file> <data.json>" bash bench/tc1/tc1_drive.sh
-# Order: the tests on the card; single calls (the bits, then time and peak); a tiny model's training steps in the deterministic mode; and only then the
+#   TC1_BOX=A TC1_RUNNER=oln_run.sh TC1_EXTRA_STAGE="<this file> <data.json>" bash bench/tc1/tc1_drive.sh
+# First a trial: the card's tests and a tiny model's steps, with nothing compared, timed or kept. Only when it has passed does the box count as started, and
+# the file STARTED says so. A trial that fails ends the run 26, a code that nothing else here gives; tc1_drive.sh makes 26 of any code it does not know.
+# Order after it: the tests on the card; single calls (the bits, then time and peak); a tiny model's training steps in the deterministic mode; and only then the
 # checkpoint, its training steps in that mode (the bits) and as shipped (time and peak); the reducer, always.
 # A changed bit is the result wherever it is found: no later stage starts except the single calls and the reducer, and the run ends 0, whatever else failed.
 # Otherwise a crash ends it 29, a failed fetch 15, and tests that did not all pass or a bar without an answer 19, each after the reducer.
@@ -19,6 +21,7 @@ NONCE=${TC1_RUN_NONCE:?}; printf '%s\n' "$NONCE" > TC1_RUN_NONCE
 SRC=$ROOT/oln-src; E4B=$ROOT/oln-e4b; TINY=$ROOT/oln-tiny       # outside $W: the driver copies $W back
 finish(){ local rc=$1; rm -rf "$SRC" "$E4B" "$TINY"; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONCE"; [ "$rc" = 0 ] && : > "TC1_SUCCESS.$NONCE"; : > "TP_DONE.$NONCE"; exit "$rc"; }
 trap 'finish 130' INT TERM
+rm -f STARTED
 : > summary.txt; mkdir -p logs
 log(){ echo "[$(date -u +%T)] $*" | tee -a summary.txt; }
 retry(){ local end=$(($(date +%s) + $1)) k n; shift             # up to three attempts, all inside the one limit
@@ -61,6 +64,18 @@ retry 900 python -m pip install -q --no-input --prefer-binary -c constraints.txt
 pip freeze | grep -i -E "^(torch|triton|transformers|bitsandbytes|numpy|accelerate|safetensors|huggingface.hub|grouped-nf4-gemm|experts4bit-qlora)[= @]" > versions.txt
 log "AT gnf4=$GNF4_SHA kernel=$(git -C "$SRC" rev-parse HEAD:kernel) e4b=$E4B_SHA package=$got"
 
+BOX=$SRC/bench/loop-node/oln_box.py
+steps(){ timeout "$(lim "$3")" python "$BOX" "$1" --out "$W" --model "$2" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --e4b "$E4B" > "logs/$1.log" 2>&1; }
+running(){ log "RUNNING WHEN IT STOPPED: $(grep -a "^OLN_AT" "$1" | tail -1 | cut -c1-200)"; }
+
+log "TRIAL: does all of it run on this card? Nothing is compared, timed or kept"
+(cd "$SRC/kernel" && PYTHONPATH="$SRC/bench/loop-node" timeout "$(lim 300)" python -m pytest test_lora_delta_loop.py -k cuda -q -rs --show-capture=no -p oln_trial -p no:cacheprovider) \
+  > logs/trial-tests.log 2>&1; rc=$?
+[ "$rc" = 0 ] && ! grep -q -E "^SKIPPED|[0-9]+ skipped" logs/trial-tests.log || {
+  grep -E "^(FAILED|ERROR|SKIPPED)" logs/trial-tests.log | cut -c1-300 | head -20 | tee -a summary.txt; stop 26 "the trial failed: the card's tests, rc=$rc"; }
+steps trial "$TINY" 300 || { rc=$?; tail -5 logs/trial.log | cut -c1-300 | tee -a summary.txt; running logs/trial.log; stop 26 "the trial failed: the tiny model's steps, rc=$rc"; }
+rm -rf "$TINY"; : > STARTED; log "STARTED: the trial passed"
+
 # Only the card's cases, and there must be some: pytest ends 5 if none is selected. The host's own CPU is not in question here.
 (cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_lora_delta_loop.py -k cuda -q -rs -s -p no:cacheprovider) > logs/tests.log 2>&1; rc=$?
 log "TESTS rc=$rc $(tail -1 logs/tests.log)"
@@ -68,11 +83,8 @@ log "TESTS rc=$rc $(tail -1 logs/tests.log)"
 TESTS=0; CHANGED=0; CRASH=
 [ "$rc" = 0 ] && ! grep -q -E "^SKIPPED|[0-9]+ skipped" logs/tests.log || { TESTS=1; grep -E "^(FAILED|SKIPPED)" logs/tests.log | cut -c1-300 | tee -a summary.txt; }
 if grep -q "^BITS CHANGED: " logs/tests.log; then CHANGED=1; log "TESTS: A BIT CHANGED; no checkpoint is fetched"; fi
-running(){ log "RUNNING WHEN IT STOPPED: $(grep -a "^OLN_AT" "$1" | tail -1 | cut -c1-200)"; }
 crash(){ tail -5 "logs/$1.log" | cut -c1-300 | tee -a summary.txt; running "logs/$1.log"; log "CRASHED: $2"; CRASH=${CRASH:-$2}; }
 
-BOX=$SRC/bench/loop-node/oln_box.py
-steps(){ timeout "$(lim "$3")" python "$BOX" "$1" --out "$W" --model "$2" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --e4b "$E4B" > "logs/$1.log" 2>&1; }
 log "single calls"
 timeout "$(lim 900)" python "$BOX" calls --out "$W" > logs/calls.log 2>&1; rc=$?
 grep -a "^OLN_CALL" logs/calls.log | cut -c1-300 >> summary.txt

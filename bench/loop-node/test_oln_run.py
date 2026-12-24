@@ -4,6 +4,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import time
 
 import pytest
@@ -34,8 +35,11 @@ case "$me" in
   python) case "$*" in
       *get_device_name*) bad cuda && exit 1; bad card && echo "2.8.0+cu128 (8, 9) NVIDIA GeForce RTX 4090" || echo "2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090" ;;
       *"-m pip"*) bad install && exit 1; exit 0 ;;
+      *"-m pytest"*oln_trial*) [ "$PYTHONPATH" = "$OLN_ROOT/oln-src/bench/loop-node" ] || exit 1
+        bad trial-tests && { echo "FAILED one - RuntimeError: no kernel"; echo "1 failed, 9 passed in 1s"; exit 1; }; bad trial-none && exit 5; bad trial-skip && echo "9 passed, 1 skipped in 1s" || echo "10 passed in 1s" ;;
       *"-m pytest"*) bad tests && { bad changed && printf ".\nBITS CHANGED: ['d_a']\n"; echo "FAILED one"; echo "1 failed, 9 passed in 1s"; exit 1; }; bad skip && echo "9 passed, 1 skipped in 1s" || echo "10 passed in 1s" ;;
       *snapshot_download*) bad half && { mkdir -p "$OLN_ROOT/snap"; echo "$OLN_ROOT/snap"; exit 1; }; bad fetch && exit 1; mkdir -p "$OLN_ROOT/snap"; echo "$OLN_ROOT/snap"; exit 0 ;;
+      *"oln_box.py trial"*) echo 'OLN_AT trial one'; bad trial && { echo 'RuntimeError: no deterministic loss'; exit 1; }; exit 0 ;;
       *"oln_box.py calls"*) echo 'OLN_AT bits one'; echo 'OLN_CALL {}'; echo 'OLN_AT time two'; bad bits && exit 40; bad calls && exit 1; exit 0 ;;
       *"oln_box.py tiny"*) echo 'OLN_STRICT {}'; echo 'OLN_AT tiny two'; bad tiny-bits && exit 40; bad mode && exit 41; bad tiny && exit 1; exit 0 ;;
       *"oln_box.py strict"*) echo 'OLN_STRICT {}'; echo 'OLN_AT strict two'; bad strict-bits && exit 40; bad strict && exit 1; exit 0 ;;
@@ -53,7 +57,7 @@ TOOLS = "awk basename bash cat cmp cp cut date dirname env grep head mkdir print
 
 def _run(tmp_path, fail="", mem_gib=128, cgroup="max", git=True, **more):
     for d in ("bin", "tc1", "tools"):
-        (tmp_path / d).mkdir()
+        (tmp_path / d).mkdir(exist_ok=True)
     for name in TOOLS:                                              # nothing else of this machine is on the path, so a git of its own does not count
         (tmp_path / "tools" / name).symlink_to(shutil.which(name))
     for name in ("timeout", "sha256sum", "df", "python", "pip", "nvidia-smi", "lscpu", "sleep", "apt-get", *["git"] * git):
@@ -72,12 +76,13 @@ def _run(tmp_path, fail="", mem_gib=128, cgroup="max", git=True, **more):
     assert (w / "TC1_SUCCESS.n1").exists() == (rc == 0)
     assert not any((tmp_path / d).exists() for d in ("oln-src", "oln-e4b", "oln-tiny"))
     calls = tmp_path / "calls"
+    assert (w / "STARTED").exists() == ("oln_box.py calls" in (calls.read_text() if calls.exists() else ""))              # what makes a run the one run
     return rc, calls.read_text() if calls.exists() else "", (w / "summary.txt").read_text()
 
 
 def test_a_good_run_takes_the_stages_in_order(tmp_path):
     rc, calls, summary = _run(tmp_path)
-    at = [calls.index(s) for s in ("get_device_name", "-m pip", "-m pytest", "oln_box.py calls", "oln_box.py tiny", "snapshot_download", "oln_box.py strict", "oln_box.py step", "oln_box.py reduce")]
+    at = [calls.index(s) for s in ("get_device_name", "-m pip", "-p oln_trial", "oln_box.py trial", "-rs -s", "oln_box.py calls", "oln_box.py tiny", "snapshot_download", "oln_box.py strict", "oln_box.py step", "oln_box.py reduce")]
     assert rc == 0 and at == sorted(at) and "attempt" not in summary and all(word in summary for word in ("OLN_VERDICT", "OLN_CALL", "OLN_STRICT", "OLN_STEPS"))
 
 
@@ -91,13 +96,14 @@ def test_the_commands_are_the_registered_ones(tmp_path):
                  f"git clone -q https://github.com/pjordanandrsn/experts4bit-qlora.git {e4b}", f"git -C {e4b} checkout -q {E4B_PIN}",
                  f"python -m pip install -q --no-input --prefer-binary -c constraints.txt {src} {e4b} triton==3.4.0 transformers==5.18.0 bitsandbytes==0.50.2 "
                  "accelerate safetensors sentencepiece huggingface_hub>=0.23,<2 pytest numpy",
+                 "python -m pytest test_lora_delta_loop.py -k cuda -q -rs --show-capture=no -p oln_trial -p no:cacheprovider",
                  "python -m pytest test_lora_delta_loop.py -k cuda -q -rs -s -p no:cacheprovider", f"python {box} calls --out {tmp_path / 'tc1'}",
                  f"print(snapshot_download('Qwen/Qwen3-30B-A3B', revision='{rev}', allow_patterns=['*.json', '*.safetensors', 'tokenizer*', '*.txt'], max_workers=8))",
-                 f"python {box} tiny {steps % (tmp_path / 'oln-tiny')}", f"python {box} strict {steps % snap}", f"python {box} step {steps % snap}",
+                 f"python {box} trial {steps % (tmp_path / 'oln-tiny')}", f"python {box} tiny {steps % (tmp_path / 'oln-tiny')}", f"python {box} strict {steps % snap}", f"python {box} step {steps % snap}",
                  f"python {box} reduce --out {tmp_path / 'tc1'} --tests logs/tests.log --tests-rc 0"):
         assert line in calls.splitlines(), line
     assert (tmp_path / "tc1" / "constraints.txt").read_text() == "torch==2.8.0\n"
-    for limit, command in ((900, "python -m pip"), (600, "python -m pytest"), (900, f"python {box} calls"), (600, f"python {box} tiny"), (2400, "python -c"), (900, f"python {box} strict"), (1800, f"python {box} step"), (120, f"python {box} reduce")):
+    for limit, command in ((900, "python -m pip"), (300, "python -m pytest"), (300, f"python {box} trial"), (600, "python -m pytest"), (900, f"python {box} calls"), (600, f"python {box} tiny"), (2400, "python -c"), (900, f"python {box} strict"), (1800, f"python {box} step"), (120, f"python {box} reduce")):
         assert any(line.startswith(f"timeout {limit} {command}") for line in calls.splitlines()), (limit, command)
     assert calls.count("timeout 300 sh -c rm -rf") == 2                                     # a clone each
     plan = (HERE / "PREREG-oln.md").read_text().replace("\n", " ")
@@ -117,6 +123,18 @@ def test_another_commit_of_experts4bit_is_refused(tmp_path):
 def test_the_first_failure_ends_the_run(fail, code, never, tmp_path):
     rc, calls, _ = _run(tmp_path, fail)
     assert rc == code and never not in calls
+
+
+@pytest.mark.parametrize("fail,never,words", [
+    ("trial-tests", "oln_box.py trial", "RuntimeError: no kernel"), ("trial-none", "oln_box.py trial", "rc=5"), ("trial-skip", "oln_box.py trial", "the card's tests"),
+    ("trial", "-rs -s", "RuntimeError: no deterministic loss")])
+def test_a_failed_trial_ends_the_run_before_it_counts(fail, never, words, tmp_path):
+    """With a code of its own and the error in the summary, and before the first comparison."""
+    (tmp_path / "tc1").mkdir()
+    (tmp_path / "tc1" / "STARTED").touch()                            # one of another run does not count
+    rc, calls, summary = _run(tmp_path, fail)
+    assert rc == 26 and never not in calls and "oln_box.py calls" not in calls and "snapshot_download" not in calls and words in summary
+    assert "REFUSED: the trial failed" in summary and "STARTED" not in summary and not (tmp_path / "tc1" / "STARTED").exists()
 
 
 @pytest.mark.parametrize("fail,code,never", [
@@ -211,17 +229,58 @@ def test_the_peaks_are_read_under_lane_ofps_environment():
 def test_no_stage_runs_past_the_drivers_deadline(tmp_path):
     _, calls, _ = _run(tmp_path, TC1_DEADLINE_EPOCH=str(int(time.time()) + 400))
     limits = {line.split()[-1]: int(line.split()[1]) for line in calls.splitlines() if line.startswith("LIMIT") and "oln_box.py" in line}
-    assert all(1 <= limits[s] <= 220 for s in ("calls", "tiny", "strict", "step"))
+    assert all(1 <= limits[s] <= 220 for s in ("trial", "calls", "tiny", "strict", "step"))
+    tests = [int(line.split()[1]) for line in calls.splitlines() if line.startswith("timeout") and "-m pytest" in line]
+    fetch = next(int(line.split()[1]) for line in calls.splitlines() if line.startswith("timeout") and "python -c" in line and line.split()[1] != "180")
+    assert len(tests) == 2 and all(1 <= n <= 220 for n in (*tests, fetch))
+    assert "timeout 120 python" in calls                                      # the reducer: 180 s are kept back for it and the copy
+
+
+TRIAL = """
+import pytest
+ran = []
+_lora_delta_loop_reference, _lora_delta_grouped_loop = "old", "new"
+def _same(run):
+    assert run(_lora_delta_loop_reference) == run(_lora_delta_grouped_loop), "BITS CHANGED"
+def test_bits_differ():
+    assert _same(lambda body: ran.append(body) or body) == "new" and ran == ["old", "new"]
+@pytest.mark.parametrize("n", [0, 1])
+def test_no_peak_rises_and_nothing_more_is_held(n):
+    assert False, "the new body peaks higher"
+def test_no_peak_rises_but_another_test():
+    assert False, "an error"
+def test_a_body_raises():
+    _same(lambda body: 1 / 0)
+"""
+
+
+def test_the_trials_plugin_runs_both_bodies_and_tells_neither_bits_nor_peaks(tmp_path):
+    """What the bodies answer passes. Whatever else goes wrong fails, a crash in the test of the peaks included."""
+    (tmp_path / "test_trial.py").write_text(TRIAL + "def test_c():\n    pass\n")
+    env = {**os.environ, "PYTHONPATH": str(HERE), "PYTHONDONTWRITEBYTECODE": "1"}
+    args = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--show-capture=no"]
+    out = subprocess.run([*args, "-p", "oln_trial", "test_trial.py"], cwd=tmp_path, env=env, capture_output=True, text=True).stdout
+    assert re.findall(r"^FAILED test_trial.py::(\w+)", out, re.M) == ["test_no_peak_rises_but_another_test", "test_a_body_raises"] and "2 failed, 4 passed" in out, out
+    assert "BITS CHANGED" not in out and "peaks higher" not in out
+    (tmp_path / "test_trial.py").write_text(TRIAL.replace('assert False, "the new body peaks higher"', "raise RuntimeError"))
+    assert "4 failed, 1 passed" in subprocess.run([*args, "-p", "oln_trial", "test_trial.py"], cwd=tmp_path, env=env, capture_output=True, text=True).stdout
+    assert "5 failed" in subprocess.run([*args, "test_trial.py"], cwd=tmp_path, env=env, capture_output=True, text=True).stdout                     # without it
+
+
+def test_the_trials_plugin_names_what_the_cards_tests_have():
+    text = (HERE.parents[1] / "kernel" / "test_lora_delta_loop.py").read_text()
+    assert all(text.count(f"def {name}(") == 1 for name in ("test_no_peak_rises_and_nothing_more_is_held", "_same"))
+    assert 'PEAKS = "test_no_peak_rises_and_nothing_more_is_held"' in (HERE / "oln_trial.py").read_text()
 
 
 def test_the_launch_line_names_what_the_driver_would_otherwise_choose():
     """That driver takes its own commit, which is a later one, and an old kernel, unless both are set."""
     head = (HERE / "oln_run.sh").read_text().split("set -uo pipefail")[0]
-    assert f"E4B_SHA={E4B_PIN} GNF4_SHA=" in head and "TC1_RUNNER=oln_run.sh TC1_EXTRA_STAGE=" in head
-    assert f"E4B_SHA={E4B_PIN} GNF4_SHA=" in (HERE / "PREREG-oln.md").read_text()
+    assert f"E4B_SHA={E4B_PIN} GNF4_SHA=" in head and "TC1_BOX=A TC1_RUNNER=oln_run.sh TC1_EXTRA_STAGE=" in head
+    assert f"TC1_BOX=A E4B_SHA={E4B_PIN} GNF4_SHA=" in (HERE / "PREREG-oln.md").read_text()
 
 
 def test_every_code_the_runner_uses_is_one_the_driver_passes_on():
-    """tc1_drive.sh hands "9 12 15 19 29 78 130" and the launcher's host codes 13, 14, 17 and 18 through; any other becomes 26."""
+    """tc1_drive.sh hands "9 12 15 19 29 78 130" and the launcher's host codes 13, 14, 17 and 18 through; any other becomes 26, which here is a failed trial."""
     used = {int(c) for c in re.findall(r"\b(?:stop|finish) (\d+)", (HERE / "oln_run.sh").read_text())}
-    assert used == {0, 9, 12, 13, 15, 18, 19, 29, 78, 130}
+    assert used == {0, 9, 12, 13, 15, 18, 19, 26, 29, 78, 130}

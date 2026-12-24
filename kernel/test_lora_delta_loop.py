@@ -5,6 +5,8 @@ The bar is the BITS, not ``torch.equal``: a negative zero counts as different. T
 where the old one did so once per expert, and it holds no more between forward and backward and peaks no higher. Times need a GPU and are
 not read here. A changed bit prints a line that starts with ``BITS CHANGED``, which ``bench/loop-node/oln_box.py`` counts in this file's log.
 """
+import re
+
 import pytest
 import torch
 from torch.utils._python_dispatch import TorchDispatchMode
@@ -49,6 +51,28 @@ def _same(run):
         assert not changed, f"BITS CHANGED: {changed}"
         pytest.fail(f"the old body does not repeat its own {[NAMES[i] for i in other]} here")
     return got
+
+
+@pytest.mark.parametrize("new,again,says", [
+    ("same", None, None), ("one bit", "same", "BITS CHANGED: ['d_A']"), ("sign of zero", "same", "BITS CHANGED: ['d_A']"), ("other dtype", "same", "BITS CHANGED: ['d_A']"),
+    ("none", "same", "BITS CHANGED: ['d_A']"), ("one bit", "one bit", "the old body does not repeat its own ['d_A']")])
+def test_the_comparison_itself(new, again, says, capsys):
+    """Half of a registered bar rests on it. ``again`` is what the old body gives when it runs once more, which it must do only after a difference:
+    a tensor that it does not repeat says nothing about the node, and prints nothing that the lane would count."""
+    want = [torch.tensor([1.0, 0.0]) for _ in range(4)]
+    other = {"same": want[2], "one bit": torch.nextafter(want[2], torch.tensor(2.0)), "sign of zero": torch.tensor([1.0, -0.0]), "other dtype": want[2].double(), "none": None}
+    runs = []
+
+    def run(body):
+        runs.append("new" if body is _lora_delta_grouped_loop else "old" if body is _lora_delta_loop_reference else "?")
+        return *want[:2], other[new if runs[-1] == "new" else "same" if len(runs) == 2 else again], want[3]
+    if says is None:
+        assert _same(run)[2] is want[2] and runs == ["new", "old"]
+    else:
+        with pytest.raises((AssertionError, pytest.fail.Exception), match=re.escape(says)):
+            _same(run)
+        assert runs == ["new", "old", "old"]
+    assert capsys.readouterr().out == (f"\n{says}\n" if says and says.startswith("BITS") else "")
 
 
 @pytest.mark.parametrize("dev", DEVICES)

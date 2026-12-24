@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""CPU rehearsal of oln_box.py's three step stages: bka_rehearse.py's tiny random Qwen3-MoE through experts4bit-qlora's own loader, offload, fused
+"""CPU rehearsal of oln_box.py's trial and its three step stages: bka_rehearse.py's tiny random Qwen3-MoE through experts4bit-qlora's own loader, offload, fused
 path and layer-major step, with grouped-nf4-gemm's real LoRA delta. The one stand-in is the frozen projection, which needs a GPU. Twice: as it
 is, and with an error planted in the new body. The deterministic mode and the loss in chunks are experts4bit-qlora's own. Needs experts4bit-qlora's checkout, transformers and bitsandbytes. Never a reading.
 
@@ -43,6 +43,8 @@ def main(d, e4b):
         X.put("new")
         args = ["--out", d, "--model", ck, "--data", data, "--e4b", e4b, "--smoke"]
         tokens = [t // 32 for t in X.TOKENS][:1 if plant else 2]                                   # a changed bit ends the stage at its length
+        assert X.main(["trial", *args, "--model", os.path.join(d, "own")]) == 0                    # it says nothing of the planted error
+        del os.environ["E4B_TRAIN_DETERMINISTIC"], os.environ["E4B_TRAIN_DET_GATHER"]
         for stage in ("tiny", "strict"):
             assert X.main([stage, *args, *(["--model", os.path.join(d, "own")] if stage == "tiny" else [])]) == (40 if plant else 0)
             del os.environ["E4B_TRAIN_DETERMINISTIC"], os.environ["E4B_TRAIN_DET_GATHER"]          # on a card each stage is a process

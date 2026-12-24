@@ -31,32 +31,43 @@ expert keeps its share of the rows, all 128 experts are present, and the padded 
 - **Commits:** one grouped-nf4-gemm commit, named at registration. experts4bit-qlora `5a33e45f599bf93c31d3d7efb13b821bde44b426`, whose package tree `95f35d24363353ac4e74d829f3c0d3f00df58cfd` is the
   one lane OFP ran. The runner stops before the install if experts4bit-qlora's commit, that tree or the clone's runner is another.
 - **Unlike lane OFP:** OFP ran grouped-nf4-gemm 0.52.0 (`5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d`). This lane runs #623 with that repository's `main` merged in, in both arms.
-- **Launch:** experts4bit-qlora's `bench/tc1/tc1_drive.sh` with `E4B_SHA=5a33e45f599bf93c31d3d7efb13b821bde44b426 GNF4_SHA=<the registered commit>`. Without both it takes its own checkout's commit and an old
-  kernel. The registered commit must still be on a branch, or a plain clone does not have it.
+- **Launch:** experts4bit-qlora's `bench/tc1/tc1_drive.sh` with `TC1_BOX=A E4B_SHA=5a33e45f599bf93c31d3d7efb13b821bde44b426 GNF4_SHA=<the registered commit>`. Without the two commits it takes its own checkout's and an
+  old kernel. The registered commit must still be on a branch, or a plain clone does not have it.
 - **Environment:** lane OFP's, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` and `CUBLAS_WORKSPACE_CONFIG=:4096:8` (the second sizes a workspace that counts in the peak). A run that inherits any other lever
   is refused.
-- **Limits:** one box, one run. It is expected to take about 36 minutes, and its deadline is 60. Every stage has a limit of its own, for one that hangs; they add up to 9,300 s, so the deadline comes first, and
-  a stage gets what is left before it. Downloads get up to three attempts inside their limit.
+- **Refused before the trial:** less than 120 GB of free disk or 60 GiB of host memory. git is installed if the image lacks it.
+- **Limits:** one started box, one run. It is expected to take about 41 minutes, and its deadline is 60. Every stage has a limit of its own, for one that hangs; they add up to 9,900 s, so the deadline comes first, and
+  a stage gets what is left before it, less 180 s for the reducer and the copy back. Downloads get up to three attempts inside their limit.
 
-`oln_run.sh`, in this order:
+**The trial comes first,** right after the install, before the checkpoint is fetched and before anything is timed: does this kit run on this card? It is new, and nothing in it has run on one. The file `STARTED` is
+written when it has passed.
+
+- The card's tests (stage 1), with their comparison taken out (`oln_trial.py`). Both bodies run. The test of the peaks may fail there without a word.
+- Every kind of step below, on the tiny model of stage 3, as shipped and in the deterministic mode. Each must take the loop and the loss in chunks. The one comparison is `old` with itself in the deterministic mode,
+  because without that GRADS can have no answer.
+- It says that it passed, or the error. It tells nothing about `new`'s bits, times or peaks, so it cannot answer the question.
+- **A box counts as started only when the trial has passed.** One that ends before it has used up nothing, and the next box is a new try of the same run. If the code must change for it, that is an amendment which quotes
+  the error. If `old` does not repeat itself there, GRADS is read in another way only by an amendment, and never on that box.
+
+`oln_run.sh`, after the trial, in this order:
 
 1. **The tests on the card.** The card's cases of `kernel/test_lora_delta_loop.py` (`-k cuda`, 326 of them), with nothing skipped. They compare the bits as well: where the two bodies differ, the test
    runs `old` again, and says `BITS CHANGED` only for a tensor that `old` repeats. Tests that fail for another reason do not end the run, but nothing merges on it.
 2. **Single calls, no model** (`oln_box.py calls`): 128 experts, rank 16, both of Qwen3-30B-A3B's projections (2,048 to 1,536 and 768 to 2,048), bf16 activations, bf16 and fp32 adapters, 65,536 and
    131,072 routed rows, and made-up group sizes in which the busiest expert takes 70 % or 90 % of the tokens. Sixteen cells, all past the shipped limit.
-   - **The bits first.** `old`, `old` again, `new`: the output and three gradients. If a tensor changed, `old` runs once more. They are on the disk before anything is timed.
-   - **Then time and peak.** A unit is what one projection does in a checkpointed step: the forward, its recompute and the backward. Twelve blocks of four units, `old new new old` and `new old old new`
+   - **The bits first.** `old`, `old` again, `new`: the output and three gradients. If a tensor changed, `old` runs once more. All sixteen cells are compared, and on the disk, before anything is timed.
+   - **Then time and peak,** on the same inputs. A unit is what one projection does in a checkpointed step: the forward, its recompute and the backward. Twelve blocks of four units, `old new new old` and `new old old new`
      in turn, after one block that is not counted.
 3. **A tiny random model**, two layers and 16 experts, takes the deterministic steps of stage 4 (`oln_box.py tiny`), with the loss in chunks and the loop switched on by setting, because it is too small for
-   either. No lane has run this combination on a card in that mode. If it raises, or `old` does not repeat itself, the run ends before the checkpoint's 57 GB. If a bit changed, that counts for GRADS.
+   either. If it raises, `old` does not repeat itself, or a loss was not taken in chunks, the run ends before the checkpoint's 61 GB. If a bit changed, that counts for GRADS.
 4. **Whole training steps**, if no bit has changed so far and nothing crashed. Both kinds go through lane OFP's own loader and step: Qwen3-30B-A3B at `ad44e777bcd18fa416d9da3bd8f70d33ebb85d39`, experts
    offloaded and pinned, `enable_fast_train(dgrad=True)`, rank-16 bf16 adapters on the experts, two rows a micro-batch, four micro-batches a step, all pooled. The text is the alpaca slice of lanes P140 and
    OFP (`data.json`, sha256 `68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5`).
    - **First the bits** (`oln_box.py strict`), in experts4bit-qlora's deterministic mode (`E4B_TRAIN_DETERMINISTIC=1`), in a process of its own. One step that updates the adapters, whose second half starts at zero.
-     Then `old`, `old` again and `new` at 2,048 and at 4,096 tokens a micro-batch, all from the same weights; `old` once more if `new` differs, and then no longer rows. The loss and every adapter's gradient
+     Then `old`, `old` again and `new` at 2,048 and at 4,096 tokens a micro-batch, all from the same weights; `old` once more if `new` differs, and no longer rows if a bit has then changed. The loss and every adapter's gradient
      are compared, each on its own. As shipped, these steps do not repeat their own bits on a card, so nothing could be said about the node. In this mode the same model with the same pooling repeated them in
      [lane BIX](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/bix/RESULTS-bix.md) (P1x), but on short padded rows: no call took the loop there, and the loss was not taken in chunks. Here both
-     happen at both lengths, which is why stage 3 comes first. If a bit changed, the steps are not timed.
+     happen at both lengths, which is why the tiny model comes first. If a bit changed, the steps are not timed.
    - **Then time and peak** (`oln_box.py step`), as shipped, in another process. One step with an update makes the optimizer's state, and is not kept. Then each length runs one step with each arm and one without
      pooling. These update the adapters. Their peak is reported, because it includes the optimizer's update as lane OFP's peaks did. OFP read 9.968 GB at 2,048 tokens and 13.567 GB at 4,096, with kernel 0.52.0.
      The verdict file gives `old`'s peak over OFP's at each length.
@@ -87,9 +98,10 @@ expert keeps its share of the rows, all 128 experts are present, and the padded 
   need all sixteen cells.
 - **A cell or length that is not whole reads nothing:** something missing, repeated or out of order, a time or peak that is not a finite number above zero, a loss that is not finite, a gradient without its hash, a
   timed single call that did not take the loop twice because of the byte limit, or a step of the deterministic mode in which no call took the loop. What was read before a crash stands, a finished length
-  included. **A changed bit counts from any cell or length that has its comparisons, whatever the rest of the file lacks.**
-- **The gradients of the timed steps** are hashed too, and reported as "the same bits", "other bits", or "the old body does not repeat itself". The last is what we expect, because those steps run as shipped. "Other bits" means
-  that every adapter's gradient repeated through all six `old` steps and `new` did not match them, which falsifies GRADS.
+  included. In the deterministic mode a loss of `new` that is not finite is a changed value, since `old`'s must be finite.
+- **A changed bit counts from any cell or length that is whole in this sense, whatever the rest of the file lacks.** Of a cell, only its four comparisons must be there: its times may be missing.
+- **The gradients of the timed steps** are hashed too, and reported as "the same bits", "other bits", or that the old or the new body does not repeat itself. We expect that of both, because those steps run as shipped. "Other
+  bits", at either length, falsifies GRADS. It means that all six `old` steps gave the same gradients, all six `new` steps did, and the two differ.
 
 ## What follows
 
@@ -103,22 +115,23 @@ expert keeps its share of the rows, all 128 experts are present, and the padded 
 | BITS or GRADS FALSIFIED | No merge. It goes back to the maintainer, who decides whether it needs a setting. |
 | PEAK, CALLS, STEP_PEAK or STEP_TIME FALSIFIED | No merge as it is. |
 | the card's tests did not all pass, and no bit is known to have changed | No merge. The other bars may be stated. The log names the tests. |
-| `old`'s peak within 1 % of OFP's at a length | `new`'s peak at that length replaces OFP's figure. |
+| `old`'s peak with an update within 1 % of OFP's at a length (`old_peak_over_ofp`; read by hand) | `new`'s peak with an update at that length replaces OFP's figure. |
 | ... or not within 1 % | Both are stated, each with its box, and OFP's figure stays. |
 | any bar UNTESTED | Nothing from that bar, and no merge on this run if it is one of the six in the first row. |
 
-**How the run ends.** The reducer decides, after every stage that could still run.
+**How the run ends.** After the trial the reducer decides, once every stage that could still run has.
 
 | exit | when |
 |---|---|
-| 0 | every bar has an answer, or **a bit changed**. That is the result even if something crashed as well. After a changed bit only the single calls and the reducer still run. |
+| 0 | every bar has an answer, or **a bit changed**. That is the result even if a stage crashed as well. After a changed bit only the single calls and the reducer still run. |
 | 19 | a bar has no answer, the tiny model said nothing about bits, or the card's tests did not all pass. |
-| 29 | a stage or the reducer crashed or ran out of time. A crash in the deterministic steps does not stop the timed ones. |
+| 29 | a stage crashed or ran out of time, except the card's tests, which then end 19. A crash in the deterministic steps does not stop the timed ones. Or the reducer failed: a changed bit then stands in the log and the files. |
+| 26 | the trial failed. The box had not started. |
 | 15 | the checkpoint could not be fetched. The verdict on the single calls is there. |
-| 9, 12, 13, 18, 78 | refused before any measurement, without a verdict: a setting, commit, package or install; the card or torch; disk or memory; CUDA; the text. |
+| 9, 12, 13, 18, 78 | refused before the trial, without a verdict; the box had not started: a setting, commit, package or install; the card or torch; disk or memory; CUDA; the text. |
 | 130 | interrupted, without a verdict. |
 
-The log's last `OLN_AT` line names the cell or step and the arm that was running. There is no second run without an amendment pushed before it.
+The log's last `OLN_AT` line names the cell or step and the arm that was running. After a box that started there is no second run without an amendment pushed before it.
 
 ## What it cannot show
 
@@ -136,6 +149,6 @@ The log's last `OLN_AT` line names the cell or step and the arm that was running
 - `test_oln.py`: each bar at and past its edge, each way a file can be damaged, and the single-call stage over all sixteen cells at a small size, with and without an error planted in either body. All three step
   stages, with a stand-in for lane OFP's helpers that records what they ask for.
 - `test_oln_run.py`: `oln_run.sh` with stand-ins for every command it calls.
-- `oln_rehearse.py`: the three step stages on a tiny random Qwen3-MoE through experts4bit-qlora's loader, offload, layer-major step, chunked loss and deterministic mode, with the real adapter delta and a
+- `oln_rehearse.py`: the trial and the three step stages on a tiny random Qwen3-MoE through experts4bit-qlora's loader, offload, layer-major step, chunked loss and deterministic mode, with the real adapter delta and a
   stand-in for the frozen projection. All adapter gradients of a step are the same bits with both bodies, and an error planted in `new` shows as other bits. Not in CI: it needs experts4bit-qlora.
 - **Not rehearsed:** anything that needs CUDA, the registered sizes, the real install, clone and fetch.

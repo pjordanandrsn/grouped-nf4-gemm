@@ -1,10 +1,13 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane OLN: the per-expert loop of the LoRA delta, as plain autograd (``old``) and as one autograd node (``new``), on one GPU. The bars are in
-PREREG-oln.md. Five stages, each writing one JSON file:
+PREREG-oln.md. One trial and five stages, each of which writes one JSON file:
 
+    oln_box.py trial  --out DIR --model T --data F --e4b CLONE     the steps below on a tiny random model it writes into T, to see that they run on this
+                                                                   card and that `old` repeats itself in the deterministic mode. It says that it passed,
+                                                                   or raises. Nothing about `new`, no time and no peak is told
     oln_box.py calls  --out DIR                                    single calls, no model: the bits, then time and peak; exit 40 on a changed bit
-    oln_box.py tiny   --out DIR --model T --data F --e4b CLONE     the next stage on a tiny random model it writes into T, to see that the deterministic
-                                                                   mode runs here before the checkpoint is fetched; exit 41 if it says nothing about bits
+    oln_box.py tiny   --out DIR --model T --data F --e4b CLONE     the next stage on that tiny model, before the checkpoint is fetched; exit 41 if the
+                                                                   deterministic mode says nothing about bits here
     oln_box.py strict --out DIR --model M --data F --e4b CLONE     whole training steps in the deterministic mode: the bits; exit 40 on a changed one
     oln_box.py step   --out DIR --model M --data F --e4b CLONE     whole training steps as shipped: time and peak
     oln_box.py reduce --out DIR --tests LOG --tests-rc N           verdict.json; exit 40 when a bit changed, else 41 when a bar has no answer
@@ -23,7 +26,8 @@ import sys
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bucket-admission"))
-from bka_box import CUDA, counters, delta_unit, dump, finite, skewed, timed  # noqa: E402
+import bka_box  # noqa: E402
+from bka_box import CUDA, counters, delta_unit, finite, skewed, timed  # noqa: E402
 
 ORDERS = (("old", "new", "new", "old"), ("new", "old", "old", "new"))
 E, R, SEED, MIB = 128, 16, 3407, 2 ** 20
@@ -44,6 +48,12 @@ def put(arm):
     if not hasattr(put, "new"):
         put.new = q._lora_delta_grouped_loop
     q._lora_delta_grouped_loop = {"old": q._lora_delta_loop_reference, "new": put.new}[arm]
+
+
+def dump(out, name, doc):
+    """In one step, so that a stage stopped while it writes leaves the file as it was."""
+    bka_box.dump(out, name + ".part", doc)
+    os.replace(os.path.join(out, name + ".part"), os.path.join(out, name))
 
 
 def at(*what):
@@ -80,45 +90,49 @@ def calls_stage(a):
     blocks = 2 if a.smoke else BLOCKS
     if a.smoke:
         os.environ["NF4_QLORA_PAD_BYTES_LIMIT"] = "1"
-    g = torch.Generator(device=dev).manual_seed(SEED)
     out = {"smoke": a.smoke, "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if CUDA else "cpu", "cells": []}
-    for ad, dtype in (("bf16", torch.bfloat16), ("fp32", torch.float32)):
-        for rows in ROWS:
-            for hot in HOT:
-                for proj, K, N in PROJ:
-                    n, k, w = rows // div, K // wide, N // wide
-                    sizes = skewed(int(hot * n // 8), n, E, n // 8)
-                    x, A, B, go = ((torch.randn(*s, generator=g, device=dev) * 0.05).to(t) for s, t in (
-                        ((n, k), torch.bfloat16), ((E, R, k), dtype), ((E, w, R), dtype), ((n, w), dtype)))
+    cells = [(ad, rows, hot, *p) for ad in ("bf16", "fp32") for rows in ROWS for hot in HOT for p in PROJ]
 
-                    def delta(*t, sizes=sizes):
-                        return lora_delta_grouped(*t, sizes, list(range(E)), 1.0)
+    def made(i):
+        """Cell ``i``: its call, the largest group, and its inputs, the same ones for the bits and for the time."""
+        ad, rows, hot, _, K, N = cells[i]
+        n, k, w, dtype = rows // div, K // wide, N // wide, {"bf16": torch.bfloat16, "fp32": torch.float32}[ad]
+        sizes = skewed(int(hot * n // 8), n, E, n // 8)
+        g = torch.Generator(device=dev).manual_seed(SEED + i)
+        return (lambda *t: lora_delta_grouped(*t, sizes, list(range(E)), 1.0)), max(sizes), [(torch.randn(*s, generator=g, device=dev) * 0.05).to(t) for s, t in (
+            ((n, k), torch.bfloat16), ((E, R, k), dtype), ((E, w, R), dtype), ((n, w), dtype))]
 
-                    def whole(arm):
-                        at("bits", ad, rows, hot, proj, arm)
-                        put(arm)
-                        t = [v.detach().requires_grad_(True) for v in (x, A, B)]
-                        o = delta(*t)
-                        o.backward(go)
-                        return [o.detach(), *(v.grad for v in t)]
-                    cell = {"adapters": ad, "rows": n * div, "hot": hot, "proj": proj, "widest": max(sizes), "timed": []}
-                    ref = whole("old")
-                    cell["old_repeats"] = [same_bits(u, v) for u, v in zip(ref, whole("old"))]
-                    cell["same"] = [same_bits(u, v) for u, v in zip(ref, whole("new"))]
-                    cell["old_repeats"] = confirmed(cell["old_repeats"], cell["same"], lambda ref=ref: [same_bits(u, v) for u, v in zip(ref, whole("old"))])
-                    del ref
-                    out["cells"].append(cell)
-                    dump(a.out, "calls.json", out)                           # before any timing, so that a crash there loses no bit
-                    for i in range(-1, blocks):                              # the first block is not counted: it fills the allocator
-                        for arm in ORDERS[i % 2]:
-                            at("time", ad, rows, hot, proj, "block", i, arm)
-                            put(arm)
-                            rec, _ = timed(lambda: delta_unit(delta, x, A, B, go))
-                            if i >= 0:
-                                cell["timed"].append({"block": i, "arm": arm, **rec})
-                    dump(a.out, "calls.json", out)
-                    print("OLN_CALL " + json.dumps({k: v for k, v in cell.items() if k != "timed"} | {
-                        arm: round(statistics.median(r["ms"] for r in cell["timed"] if r["arm"] == arm), 2) for arm in ("old", "new")}), flush=True)
+    def whole(i, arm, delta, *inputs, go):
+        at("bits", *cells[i][:4], arm)
+        put(arm)
+        t = [v.detach().requires_grad_(True) for v in inputs]
+        o = delta(*t)
+        o.backward(go)
+        return [o.detach(), *(v.grad for v in t)]
+
+    for i, (ad, rows, hot, proj, *_) in enumerate(cells):                        # every cell's bits before any time, so that a crash there loses none
+        delta, widest, (*inputs, go) = made(i)
+        ref = whole(i, "old", delta, *inputs, go=go)
+
+        def like(arm, i=i, delta=delta, inputs=inputs, go=go, ref=ref):
+            return [same_bits(u, v) for u, v in zip(ref, whole(i, arm, delta, *inputs, go=go))]
+        cell = {"adapters": ad, "rows": rows // div * div, "hot": hot, "proj": proj, "widest": widest, "timed": [], "old_repeats": like("old"), "same": like("new")}
+        cell["old_repeats"] = confirmed(cell["old_repeats"], cell["same"], lambda like=like: like("old"))
+        out["cells"].append(cell)
+        dump(a.out, "calls.json", out)
+    del ref, like, inputs, go
+    for i, cell in enumerate(out["cells"]):
+        delta, _, inputs = made(i)
+        for b in range(-1, blocks):                                              # the first block is not counted: it fills the allocator
+            for arm in ORDERS[b % 2]:
+                at("time", *cells[i][:4], "block", b, arm)
+                put(arm)
+                rec, _ = timed(lambda delta=delta, inputs=inputs: delta_unit(delta, *inputs))
+                if b >= 0:
+                    cell["timed"].append({"block": b, "arm": arm, **rec})
+        dump(a.out, "calls.json", out)
+        print("OLN_CALL " + json.dumps({k: v for k, v in cell.items() if k != "timed"} | {
+            arm: round(statistics.median(r["ms"] for r in cell["timed"] if r["arm"] == arm), 2) for arm in ("old", "new")}), flush=True)
     put("new")
     return 40 if worst([bits(c["old_repeats"], c["same"]) for c in out["cells"]]) == "FALSIFIED" else 0
 
@@ -135,7 +149,7 @@ def training(a, out):
     import ofp_common as C
     if C.refuse_levers() and not a.smoke:
         raise SystemExit(f"OLN REFUSED: levers set: {C.refuse_levers()}")
-    if a.stage == "tiny":
+    if a.stage in ("trial", "tiny"):
         from bka_rehearse import tiny_checkpoint
         os.makedirs(a.model, exist_ok=True)
         tiny_checkpoint(a.model)
@@ -163,14 +177,37 @@ def training(a, out):
     return tokens, step
 
 
+def deterministic():
+    from experts4bit_qlora.engines.train_determinism import enable_training_determinism
+    enable_training_determinism()                                # refuses unless CUBLAS_WORKSPACE_CONFIG was set before the process started
+    os.environ["E4B_TRAIN_DETERMINISTIC"] = "1"
+
+
+def trial_stage(a):
+    """Every kind of step the later stages take, on the tiny model: as shipped, then in the deterministic mode. The one comparison is ``old`` with
+    itself in that mode. It says nothing about ``new``, and without it GRADS can have no answer."""
+    tokens, step = training(a, {})
+    seen = [step(tokens[0], "new", update=True)] + [step(t, arm, loop) for t in tokens for arm, loop in (("old", "lm4"), ("new", "lm4"), ("new", "lm1"))]
+    deterministic()
+    for t in tokens:
+        runs = [step(t, arm) for arm in STRICT]
+        seen += runs
+        one, two = ((r["loss"], r["grads"]) for r in runs[:2])
+        if one != two:
+            raise SystemExit(f"OLN TRIAL FAILED: the old body does not repeat itself in the deterministic mode, {t} tokens")
+    put("new")
+    if not all(r["chunked_losses"] and r["calls"].get("loop") for r in seen):
+        raise SystemExit("OLN TRIAL FAILED: a step in which no call took the loop, or whose loss was not taken in chunks")
+    print("OLN_TRIAL the tiny model's steps passed", flush=True)
+    return 0
+
+
 def strict_stage(a):
     """Old, old again, new at each length, from the same weights, in experts4bit-qlora's deterministic mode. A process of its own: the mode picks
     other kernels, so nothing here is timed, and nothing timed runs after it. It ends at the first length with a changed bit."""
     out, name = {}, "tiny.json" if a.stage == "tiny" else "strict.json"
     tokens, step = training(a, out)
-    from experts4bit_qlora.engines.train_determinism import enable_training_determinism
-    enable_training_determinism()                                # refuses unless CUBLAS_WORKSPACE_CONFIG was set before the process started
-    os.environ["E4B_TRAIN_DETERMINISTIC"] = "1"
+    deterministic()
     step(tokens[0], "new", update=True)                          # lora_B starts at zero, and lora_A has no gradient until it moves
     for t in tokens:
         out["steps"] += [step(t, arm) for arm in STRICT]
@@ -275,7 +312,7 @@ def strict_length(doc, t):
     """One length of the deterministic mode: its verdict and what to report. A ValueError says what is wrong with its steps."""
     recs = [r for r in doc["steps"] if r["tokens"] == t]
     seen, names = [[float(r["loss"]).hex(), *r["grads"]] for r in recs], ["loss", *doc["names"]]
-    if [r["arm"] for r in recs] not in (list(STRICT), [*STRICT, "old"]) or not all(finite(r["loss"]) for r in recs) or not all(
+    if [r["arm"] for r in recs] not in (list(STRICT), [*STRICT, "old"]) or not all(finite(r["loss"]) for r in recs if r["arm"] == "old") or not all(
             len(x) == len(names) > 1 and all(isinstance(d, str) for d in x) for x in seen):
         raise ValueError("steps missing, out of order, or without their gradients")
     if not all(r["calls"].get("loop", 0) > 0 for r in recs):
@@ -324,13 +361,13 @@ def read_steps(doc):
             v["LOOP"] = "HELD" if min(share) >= BAR_LOOP else "FALSIFIED"
         top = {arm: max(r["peak_requested"] for r in pooled if r["arm"] == arm) for arm in ("old", "new")}
         peaks.append(top["new"] <= top["old"] + BAR_PEAK)
-        old = {tuple(r["grads"]) for r in pooled if r["arm"] == "old"}
+        old, new = ({tuple(r["grads"]) for r in pooled if r["arm"] == arm} for arm in ("old", "new"))
         one = [r for r in recs if r["loop"] == "lm1"]
         warm = {f"{r['loop']}-{r['arm']}": r["peak_requested"] for r in doc["warm"] if r["tokens"] == t}
         v["steps"][t] = {"ratios": ratios, "peak_with_update": warm, "old_peak_over_ofp": warm["lm4-old"] / OFP_PEAK[t], "loop_share": [min(share), max(share)], "calls": pooled[0]["calls"], "peak": top,
                          "wall_s": {arm: statistics.median(r["wall_s"] for r in pooled if r["arm"] == arm) for arm in ("old", "new")},
-                         "gradients": "the old body does not repeat itself" if len(old) != 1 else
-                         "the same bits" if {tuple(r["grads"]) for r in pooled} == old else "other bits",
+                         "gradients": "the old body does not repeat itself" if len(old) != 1 else "the new body does not repeat itself" if len(new) != 1 else
+                         "the same bits" if new == old else "other bits",
                          "one_micro_batch": {"wall_s": [r["wall_s"] for r in one], "peak": [r["peak_requested"] for r in one],
                                              "calls": one[0]["calls"] if one else None}}
     whole = len(peaks) == len(TOKENS)
@@ -375,7 +412,7 @@ def reduce(a):
         v["BITS"] = worst([v["BITS"], "UNTESTED"])                           # the card's tests are half of what the bar reads
     v["tiny"] = read_strict(docs["tiny"])
     if v["tiny"]["GRADS"] == "FALSIFIED" or any(x["gradients"] == "other bits" for x in v["steps"].values()):
-        v["GRADS"] = "FALSIFIED"                                             # as shipped: old repeated itself in every block, and new did not match it
+        v["GRADS"] = "FALSIFIED"                                             # as shipped: each body repeated itself in every block, and they differ
     bars = {k: x for k, x in v.items() if k.isupper()}
     v["may_merge"] = all(bars[k] == "HELD" for k in MERGE)
     dump(a.out, "verdict.json", v)
@@ -385,14 +422,14 @@ def reduce(a):
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("stage", choices=("calls", "tiny", "strict", "step", "reduce"))
+    p.add_argument("stage", choices=("trial", "calls", "tiny", "strict", "step", "reduce"))
     p.add_argument("--out", required=True)
     for name in ("--model", "--data", "--data-sha", "--revision", "--e4b", "--tests"):
         p.add_argument(name)
     p.add_argument("--tests-rc", type=int, default=1, help="0 when every test of the card's passed and none was skipped")
     p.add_argument("--smoke", action="store_true")
     a = p.parse_args(argv)
-    return {"calls": calls_stage, "tiny": strict_stage, "strict": strict_stage, "step": step_stage, "reduce": reduce}[a.stage](a)
+    return {"trial": trial_stage, "calls": calls_stage, "tiny": strict_stage, "strict": strict_stage, "step": step_stage, "reduce": reduce}[a.stage](a)
 
 
 if __name__ == "__main__":
