@@ -42,7 +42,7 @@ In training every row is new, and with fp32 adapters a new row costs more: an fp
 2. **The gate,** lane FTH's: one changed bit in the forward's output at another height ends the run as `BITS_CHANGED`.
 3. **The stop rule:** if 64 rows take more than **0.92** of the time of 128 in the forward kernel alone at 4,096 tokens (FTH read 0.85), the run ends as `STOPPED_EARLY`.
 4. **What makes a row new?** FTH's eight layers step on a new routing, again, once more after the allocator's cache was emptied, and a last time. One minute, reported only: no rule depends on it, and its failure ends nothing.
-5. **The model stage with bf16 adapters,** lane BKA's: its loader, `enable_fast_train`, checkpointing, rank 16 on the experts. Then its clock and its bars. **If one does not hold, fp32 could not license the cap any more, and the run ends as
+5. **The model stage with bf16 adapters,** lane BKA's: its loader, `enable_fast_train`, checkpointing, rank 16 on the experts. Then its clock and its bars. **If one failed or has no answer, fp32 could not mend it, and the run ends as
    `STOPPED_AFTER_BF16`.**
 6. **The same with fp32,** then the reducer.
 
@@ -59,57 +59,68 @@ In training every row is new, and with fp32 adapters a new row costs more: an fp
 
 ## Bars
 
-**A bar on time is read twice, on the repeats and on new rows,** in this way and no other:
+**A bar on time is read on the repeats and on new rows,** in this way and no other:
 
 1. **The price of a new row, one for each dtype and length:** a row's very first run less the mean of the same arm's repeats of it, as a trimmed mean over all rows, the extra ones included.
 2. **One ratio for each of the 12 rows:** `cap`'s mean repeat over `ship`'s. For the reading on new rows, the price is added to both.
 3. **The trimmed mean of the ratios,** over all 12 and over each half. A trimmed mean cuts a fifth of the values from each side, rounded down: of 32 rows 6, of 24 rows 4, of 12 rows 2, of 6 rows 1.
+4. **The strict reading, on new rows once more, with each arm's own price:** the price from the rows that `cap` led is added to `cap`, the one from `ship`'s to `ship`.
 
-| | reads | HELD | otherwise |
-|---|---|---|---|
-| **C4** (primary) | `cap` over `ship`, 4,096 tokens | at most **0.985** | FALSIFIED |
-| **C2** | `cap` over `ship`, 2,048 tokens | at most **1.00** | FALSIFIED |
-| **X** | the loss is `ship`'s number on every row, and the gradient's cosine with `ship`'s is at least **0.999** on both check rows | all of it | FALSIFIED |
-| **M** | the highest peak of each row over `ship`'s | at most **32 MiB** | FALSIFIED |
+| | reads | the bar |
+|---|---|---|
+| **C4** (primary) | `cap` over `ship`, 4,096 tokens | at most **0.985** |
+| **C2** | `cap` over `ship`, 2,048 tokens | at most **1.00** |
+| **X** | the loss is `ship`'s number on every row, and the gradient's cosine with `ship`'s is at least **0.999** on both check rows | all of it |
+| **M** | the highest peak of each row over `ship`'s | at most **32 MiB** |
 
-**In one dtype, C4 or C2 is UNTESTED if**
+X and M are HELD or FALSIFIED. **In one dtype, C4 or C2 is**
+
+- **HELD** if both readings and the strict one are at or under the bar;
+- **HELD_ON_REPEATS** if both readings are and the strict one is not;
+- **FALSIFIED** if both readings are over it.
+
+**It is UNTESTED if**
 
 - the two readings, all rows and both halves, do not all fall on one side;
 - `ship` does not repeat itself within 0.995 to 1.005, its first repeat of a row over its last, by the same trimmed mean;
 - **the arms pay different prices:** the price from the rows that `cap` led and the one from `ship`'s lie more than **0.01** (C4) or **0.04** (C2) of `ship`'s step on a new row apart;
 - either arm's clock was below the floor or could not be read.
 
-A length reads nothing, and X and M neither, if a run is missing, out of order, not a finite number, or did not take its arm's tiles in every call. X is also UNTESTED if `ship` does not repeat its own loss and gradient, or if a check run is not
-sound.
+A length reads nothing, and X and M neither, if a run is missing, out of order, not a finite number, or did not take its arm's tiles in every call, or made a call of an unknown
+kind. X is also UNTESTED if `ship` does not repeat its own loss and gradient, or if the six check runs are not all there, in order and sound.
 
-**Which verdict wins:** each bar needs both dtypes. FALSIFIED in one is FALSIFIED, whatever the other says or fails to say. Otherwise UNTESTED in one is UNTESTED.
+**Which verdict wins:** each bar needs both dtypes. It reads the first of FALSIFIED, UNTESTED, HELD_ON_REPEATS and HELD that either of them says.
 
 ### How sure the bars are
 
-`power.py` draws 20,000 runs of this design, resampling the rows, with BKA's noise (a step repeats to 0.03 %). Chance that C4 reads HELD, in %:
+`power.py` draws 20,000 runs of this design, resampling the rows, with BKA's noise (a step repeats to 0.03 %). What C4 reads, in % of the runs, if `cap` saves the same on a new row:
 
-| true ratio on the repeats | a new row costs as on | true ratio on new rows | HELD | a HELD is |
-|---|---|---|---|---|
-| 0.979, fp32's forecast | FTH's box | 0.981 | 99.7 | right |
-| | DTH's box | 0.984 | 98.4 | right |
-| 0.982 | FTH's box | 0.984 | 99.2 | right |
-| | DTH's box | 0.986 | 0.0 | **wrong** |
-| 0.984 | FTH's box | 0.986 | 0.5 | **wrong** |
-| | DTH's box | 0.988 | 0.0 | **wrong** |
+| true ratio on the repeats | a new row costs as on | true ratio on new rows | HELD or HELD_ON_REPEATS | HELD | a HELD is |
+|---|---|---|---|---|---|
+| 0.979, fp32's forecast | FTH's box | 0.981 | 99.7 | 88.6 | right |
+| | DTH's box | 0.984 | 98.4 | 61.2 | right |
+| 0.982 | FTH's box | 0.984 | 99.2 | 64.6 | right |
+| | DTH's box | 0.986 | 0.0 | 0.0 | **wrong** |
+| 0.984 | FTH's box | 0.986 | 0.5 | 0.3 | **wrong** |
+| | DTH's box | 0.988 | 0.0 | 0.0 | **wrong** |
 
-- **With the true ratio on new rows on the bar, a run reads HELD in 28 %;** at 0.0005 over it in 1 %, at 0.001 over in 0.0 %.
-- **Why a new row costs more does not matter:** a row's first run is the one that pays, whether an emptied cache or only a first meeting makes a row new. If a row were new to each arm, `ship` would not repeat itself, and nothing would be read.
-- A true ratio of 0.986 or more on the repeats reads FALSIFIED in at least 98 %, and never HELD. C2 reads HELD in at least 97 % up to a true ratio of 0.998.
+- **HELD is strict: at the forecast it comes in 89 % or 61 % of the runs,** and C2's in 100 % or 80 %. Nearly every other run says HELD_ON_REPEATS.
+- With the true ratio on new rows on the bar, a run reads HELD in 15 %; at 0.0005 over it in 1 %, at 0.001 over in 0.0 %.
+- What makes a row new does not matter, an emptied cache or only a first meeting: its first run is the one that pays. If a row were new to each arm, `ship` would not repeat itself, and nothing would be read.
+- A true ratio of 0.986 or more on the repeats reads FALSIFIED in at least 98 %, and never HELD.
 
-**The weak point is one price for both arms, because the check of it is coarse:**
+**The weak point: part of what `cap` saves may be lost on a new row.** The saving is the card's time. What a new row costs more is probably the host's, and while the card waits for the host, time saved on it is worth nothing. In lane TC1
+such times did not add up: a change that saves host time took a step to 0.797 where the card waited, and to 1.031 where it did not. With fp32 adapters and a true 0.979 on the repeats:
 
-| `cap` pays more for a new row, by this share of a step | 0 | 0.25 % | 0.5 % | 1 % | 1.5 % | 2 % |
-|---|---|---|---|---|---|---|
-| C4 is refused for it, in % (FTH's box, DTH's) | 0, 1 | 1, 2 | 6, 9 | 49, 48 | 93, 91 | 100, 100 |
+| lost on a new row, of what `cap` saves | none | 10 % | 25 % | 50 % | all |
+|---|---|---|---|---|---|
+| true ratio on new rows (FTH's box, DTH's) | 0.9811, 0.9839 | 0.9830, 0.9855 | 0.9858, 0.9879 | 0.9905, 0.9919 | 1.0000, 1.0000 |
+| HELD or HELD_ON_REPEATS, in % | 100, 98 | 99, 98 | 95, 94 | 57, 69 | 0, 5 |
+| HELD, in % | 88, 61 | 74, 45 | 42, 22 | 5, 3 | 0, 0 |
 
-- **A difference of 0.5 % would mostly pass unseen, and is more than C4's forecast has to spare.** At 2,048 tokens the check sees only a difference larger than what the cap saves there.
-- **So a HELD also rests on the source, not only on a measurement:** the switch is read in one function, which picks the height of the forward's tiles. The adapters' products, whose new shapes most likely are what costs more, never see it.
-- Both readings together cover any price from nothing up to this box's. **A dearer new row is not covered.**
+- **So a HELD can still be wrong while the truth is close to the bar,** and rarely once half of the saving is lost. HELD_ON_REPEATS says nothing about new rows.
+- The switch is read in one function, which picks the height of the forward's tiles, and the adapters' products never see it. That rules out one way for the arms to pay different prices, not this one.
+- **Only this box's price of a new row is read.** A host on which new rows are dearer is not covered.
 
 ## What follows
 
@@ -117,16 +128,17 @@ sound.
 |---|---|
 | `BITS_CHANGED` | Nothing is proposed. The kernel's promise that the height does not change the output is corrected. |
 | `STOPPED_EARLY` | Nothing, and no bar is FALSIFIED. The cap stays opt-in. A second box needs an amendment. |
-| **C4, C2, X and M HELD** | **A pull request that proposes 64 rows as the default on the RTX 5090 only.** It quotes the reading on new rows for each dtype, and how coarse the price check was. **It rests on real-step evidence at 2,048 and 4,096 tokens only.** 1,536 and 8,192 tokens rest on FTH's stand-in, and it may not present them as read in a real step. |
+| **C4, C2, X and M HELD** | **A pull request that proposes 64 rows as the default on the RTX 5090 only.** It quotes the strict reading for each dtype, and how often a HELD would be wrong. **It rests on real-step evidence at 2,048 and 4,096 tokens only.** 1,536 and 8,192 tokens rest on FTH's stand-in, and it may not present them as read in a real step. |
+| **C4 or C2 HELD_ON_REPEATS,** all the rest HELD | One sentence: the cap makes a step faster on routings that the process has met before. No default. The next step is a small check of its own, a second load with the lead swapped, and needs an amendment. |
 | C4 FALSIFIED | The cap stays an opt-in experiment. No further lane on it. |
-| C4 HELD, and C2 or M FALSIFIED | The same: no default. The results say where it costs. |
+| C4 HELD or HELD_ON_REPEATS, and C2 or M FALSIFIED | The same: no default. The results say where it costs. |
 | X FALSIFIED | No proposal, whatever C4 reads, until the difference is explained. |
 | Any of these UNTESTED | No proposal. |
 | `STOPPED_AFTER_BF16` | What bf16 failed is FALSIFIED, as above. Everything else is UNTESTED. |
 | No verdict (a refusal, a crash, the deadline) | Nothing. |
 
 - **No outcome changes a default by itself, on this card or another.** By July 2026's sweep a B200, an H200 or an A100 would lose with the cap.
-- **The results page puts both readings of every bar, the price and each arm's own, in the same table as the verdict.** There is no second run without an amendment pushed before it.
+- **The results page puts all three readings of every bar, the price and each arm's own, in the same table as the verdict.** There is no second run without an amendment pushed before it.
 - The run ends 0 with a verdict, the named ends included; 19 when a bar was left without an answer or the tests failed; and with a failure's own code otherwise.
 
 ## What it cannot show

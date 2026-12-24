@@ -63,7 +63,7 @@ def _reduce(tmp_path, files, clock=CLOCK):
 
 def _short(v):
     """C4, C2, X and M, one letter each."""
-    return "".join({"HELD": "H", "FALSIFIED": "f", "UNTESTED": "-"}[v["bars"][k]] for k in ("C4", "C2", "X", "M"))
+    return "".join({"HELD": "H", "HELD_ON_REPEATS": "r", "FALSIFIED": "f", "UNTESTED": "-"}[v["bars"][k]] for k in ("C4", "C2", "X", "M"))
 
 
 def _set(key, value, **where):
@@ -137,13 +137,16 @@ def test_each_bar_at_its_edge_and_past_it(change, want, dtype, tmp_path):
 
 def _read(**more):
     at = lambda v: {"middle": v, "halves": [v, v]}                                                   # noqa: E731
-    return {"again": at(0.5), "new": at(0.5), "self_pair": {"ship": 1.0}, "gap": 0.0} | {k: at(v) if k in T.READINGS else v for k, v in more.items()}
+    return {"again": at(0.5), "new": at(0.5), "new_at_own_prices": 0.5, "self_pair": {"ship": 1.0}, "gap": 0.0} | {k: at(v) if k in T.READINGS else v for k, v in more.items()}
 
 
 def test_exactly_on_a_limit_is_inside_it():
     for _, limit, apart in T.BARS.values():
         assert T.bar(_read(again=limit, new=limit), limit, apart) == "HELD"
-        assert T.bar(_read(again=limit + 1e-9, new=limit + 1e-9), limit, apart) == "FALSIFIED"
+        assert T.bar(_read(again=limit + 1e-9, new=limit + 1e-9), limit, apart) == "FALSIFIED"          # the strict reading, far under the bar here, saves nothing
+        assert T.bar(_read(new_at_own_prices=limit), limit, apart) == "HELD"
+        assert T.bar(_read(new_at_own_prices=limit + 1e-9), limit, apart) == T.bar(_read(new_at_own_prices=NAN), limit, apart) == "HELD_ON_REPEATS"
+        assert T.bar(_read(new=limit + 1e-9, new_at_own_prices=limit + 1e-9), limit, apart) == "UNTESTED"
         assert T.bar(_read(again=limit, new=limit + 1e-9), limit, apart) == T.bar(_read(again=limit + 1e-9, new=limit), limit, apart) == "UNTESTED"
         for sign in (1, -1):
             assert T.bar(_read(gap=sign * apart), limit, apart) == "HELD" and T.bar(_read(gap=sign * (apart + 1e-9)), limit, apart) == "UNTESTED"
@@ -154,7 +157,10 @@ def test_exactly_on_a_limit_is_inside_it():
 
 
 def test_which_verdict_wins():
-    assert [T.worst(x) for x in (("HELD", "HELD"), ("HELD", "UNTESTED"), ("UNTESTED", "FALSIFIED"), ("FALSIFIED", "HELD"))] == ["HELD", "UNTESTED", "FALSIFIED", "FALSIFIED"]
+    assert T.WORDS == ("FALSIFIED", "UNTESTED", "HELD_ON_REPEATS", "HELD")
+    for i, a in enumerate(T.WORDS):
+        for b in T.WORDS[i:]:
+            assert T.worst((a, b)) == T.worst((b, a)) == T.worst(w for w in (b, a)) == a
 
 
 @pytest.mark.parametrize("change,want", [(_times(4096, 0.99), "f---"), (_times(2048, 1.01), "-f--"), (_set("loss", 9.0, arm="cap", row=3), "--f-"),
@@ -183,9 +189,13 @@ def test_the_price_is_a_rows_very_first_run_less_the_same_arms_repeats(tmp_path)
     assert [own[i] for i in (0, 1, 12, 13)] == [95.5, 100, 91, 100]
 
 
-def test_prices_too_far_apart_leave_the_bar_without_an_answer(tmp_path):
-    for n, dear, want in ((4096, 31.0, "HHHH"), (4096, 32.0, "-HHH"), (4096, -31.5, "-HHH"), (2048, 64.0, "HHHH"), (2048, 68.0, "H-HH")):
-        assert _short(_reduce(tmp_path, _changed(_set("ms", lambda x, dear=dear: x + dear, tokens=n, time="first", arm="cap")))) == want, (n, dear)
+@pytest.mark.parametrize("dtype", T.DTYPES)
+def test_an_arm_that_pays_more_for_a_new_row_loses_the_bar_and_then_the_answer(dtype, tmp_path):
+    """At 4,096 tokens (2925 + 100 + 28.5) / 3100 is the bar, at 2,048 (1480 + 120) / 1600. Past it the bar holds on repeats only, and nothing is licensed. Farther
+    apart than the price check allows there is no answer."""
+    for n, dear, want in ((4096, 28.0, "HHHH"), (4096, 29.0, "rHHH"), (4096, 31.0, "rHHH"), (4096, 32.0, "-HHH"), (4096, -31.5, "-HHH"),
+                          (2048, 20.0, "HHHH"), (2048, 20.1, "HrHH"), (2048, 64.0, "HrHH"), (2048, 68.0, "H-HH")):
+        assert _short(_reduce(tmp_path, _changed(_set("ms", lambda x, dear=dear: x + dear, tokens=n, time="first", arm="cap"), dtypes=(dtype,)))) == want, (n, dear)
 
 
 @pytest.mark.parametrize("change", [
@@ -211,7 +221,9 @@ def test_a_stalled_row_moves_nothing_that_counts(tmp_path):
     (_check("forward", {"128": 192}, arm="cap", row=1), "-"), (_check("forward", {"64": 192}, arm="ship", row=0), "-"), (_check("loss", NAN), "-"),
     (_check("loss", 0.0), "-"), (_check("backward", {}, arm="cap", row=0), "-"),                               # the check ran without the switch, or no backward
     (_check("cos", 0.9989, arm="ship", row=0, cos=0.99995), "-"), (_check("cos", NAN, arm="cap"), "-"), (lambda d: d["checks"].pop(), "-"),
-    (lambda d: d["checks"].pop(1), "-"), (lambda d: d.pop("checks"), "-")])
+    (lambda d: d["checks"].pop(1), "-"), (lambda d: d.pop("checks"), "-"), (lambda d: d["checks"].pop(0), "-"), (lambda d: d["checks"].pop(3), "-"),     # ship's first
+    (lambda d: d["checks"].insert(0, d["checks"][0]), "-"), (lambda d: d["checks"].append(d["checks"][5]), "-"), (_check("row", 0), "-"),              # one too many; one row
+    (lambda d: d["checks"].insert(1, d["checks"].pop(2)), "-"), (_check("cos", 0.99995), "-"), (lambda d: d["checks"][4].pop("row"), "-")])            # out of order
 def test_the_same_answer(change, want, tmp_path):
     assert _short(_reduce(tmp_path, _changed(change)))[:3] == "HH" + want
 
@@ -239,7 +251,9 @@ def _drop(k):
     ("ship never at 128", _set("forward", {"64": 192}, arm="ship", tokens=4096, row=2)), ("cap at 128 once", _set("forward", {"64": 191, "128": 1}, arm="cap", tokens=4096, row=2)),
     ("cap with the backward rule", _set("backward", {"64": 90, "32": 6}, arm="cap", tokens=4096, row=2)), ("ship with it", _set("backward", {"64": 96}, arm="ship", tokens=4096, row=2)),
     ("a forward call missing", _set("forward", {"128": 191}, arm="ship", tokens=4096, row=2)), ("a backward call missing", _set("backward", {"32": 95}, arm="cap", tokens=4096, row=2)),
-    ("a delta call missing", _set("delta", {"padded_bucketed": 191}, arm="cap", tokens=4096, row=2)), ("no peaks", _drop("peak")), ("no arms", _drop("arm")),
+    ("a delta call missing", _set("delta", {"padded_bucketed": 191}, arm="cap", tokens=4096, row=2)), ("an unknown path", _set("delta", {"padded_bucketed": 184, "x": 8}, tokens=4096, row=2)),
+    ("a path nobody set", _set("delta", {"grouped_mm": 192}, tokens=4096, row=2)), ("an unknown height", _set("forward", {"64": 190, "256": 2}, arm="cap", tokens=4096, row=2)),
+    ("a height that is no number", _set("forward", {"128": 190, "None": 2}, arm="ship", tokens=4096, row=2)), ("no peaks", _drop("peak")), ("no arms", _drop("arm")),
     ("runs is no list", lambda d: d.update(runs=3))])
 def test_a_damaged_run_reads_nothing_of_its_length(name, change, tmp_path):
     v = _reduce(tmp_path, _changed(change))
@@ -281,10 +295,10 @@ def test_a_damaged_gate_file_is_named_and_nothing_is_licensed(tmp_path):
 
 
 @pytest.mark.parametrize("change,rc,want", [
-    (None, 0, None), (_times(4096, 0.99), 40, "f---"), (_times(2048, 1.01), 40, "-f--"), (_set("loss", 9.0, arm="cap", row=3), 40, "--f-"),
+    (None, 0, None), (_set("ms", lambda x: x + 29, tokens=4096, time="first", arm="cap"), 0, None), (_times(4096, 0.99), 40, "f---"), (_times(2048, 1.01), 40, "-f--"), (_set("loss", 9.0, arm="cap", row=3), 40, "--f-"),
     (_times(4096, 0.98501), 41, "----"), (_set("ms", NAN, row=3), 41, "----")])
 def test_the_run_ends_after_bf16_when_fp32_could_not_license_it(change, rc, want, tmp_path):
-    """A bar that bf16 fails has failed, one that bf16 alone holds has no answer, and nothing is licensed."""
+    """A bar that bf16 fails has failed, one that bf16 alone holds has no answer, and nothing is licensed. One that holds on repeats goes on."""
     d = _model("bf16")
     if change:
         change(d)
@@ -294,6 +308,21 @@ def test_the_run_ends_after_bf16_when_fp32_could_not_license_it(change, rc, want
     if rc:
         v = json.loads((tmp_path / "verdict.json").read_text())
         assert (_short(v), v["outcome"], v["licensed"]) == (want, "STOPPED_AFTER_BF16", False)
+
+
+def test_a_bar_that_held_on_repeats_with_bf16_alone_has_no_answer(tmp_path):
+    d = _changed(_set("ms", lambda x: x + 29, tokens=4096, time="first", arm="cap"), _times(2048, 1.01), dtypes=("bf16",))["bf16"]
+    (tmp_path / "model-bf16.json").write_text(json.dumps(d))
+    (tmp_path / "clock.json").write_text(json.dumps(CLOCK))
+    assert T.main(["early", "--out", str(tmp_path)]) == 40 and _short(json.loads((tmp_path / "verdict.json").read_text())) == "-f--"
+
+
+def test_the_kernel_counts_under_the_names_that_a_run_may_have():
+    """``grouped_mm`` runs only when it is asked for by name. The names come from the kernel's own tables, so a renamed path fails here and not on the box."""
+    import nf4_grouped
+    import nf4_qlora
+    assert set(nf4_qlora.LORA_PATH_STATS) == T.PATHS | {"grouped_mm"} and {str(h) for h in nf4_grouped.PREFILL_BM_STATS} == T.HEIGHTS
+    assert {str(h) for h in nf4_grouped.DGRAD_BM_STATS} <= T.HEIGHTS
 
 
 def test_the_run_ends_after_bf16_when_its_clock_is_refused(tmp_path):

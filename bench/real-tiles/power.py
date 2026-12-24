@@ -10,7 +10,9 @@
               layers on lane FTH's box or on lane DTH's, six draws added up for 48 layers. ``who`` says which runs pay it (see ``WHO``).
               ``true`` is the ratio on the repeats, ``new`` what it comes to on new rows with fp32 adapters. A HELD with ``new`` over the bar is wrong.
 ``edge``      the same with ``new`` just over the bar: how often a pass is wrong
-``apart``     ``cap`` pays more for a new row than ``ship``, by a share of ``ship``'s step on one: how often the price check sees it, and what passes if not
+``lost``      a share of what ``cap`` saves does not show on a new row with fp32 adapters: the card waits for the host there. ``cap`` then pays that much more for
+              one than ``ship``. How often the price check refuses the run, and what is said if not
+In a run's words, ``passes`` is HELD and HELD_ON_REPEATS together: the bar holds with one price of a new row in both arms.
 The readings, the halves, the self-pairs, the price and the bars are ``trs_box.py``'s; ``test_trs_power.py`` holds the two to each other.
 """
 import argparse
@@ -109,29 +111,31 @@ def draw(ad, box, who, true, tokens, times, rng, n, more=0.0):
 
 
 def readings(t, both):
-    """``trs_box.reading`` for many runs at once: the two ratios of each row, the gap between the arms' prices, and ``ship``'s self-pair."""
+    """``trs_box.reading`` for many runs at once: each row's ratio on repeats, on new rows, and on those with each arm's own price; the gap between the arms' prices, and ``ship``'s self-pair."""
     again = {arm: np.where(np.isnan(x[..., 1]), x[..., 0], x.mean(-1)) for arm, x in ((arm, t[arm, "again"]) for arm in T.ARMS)}
     cost = {arm: t[arm, "first"][..., 0] - again[arm] for arm in T.ARMS}
     led = {arm: cost[arm][:, ~np.isnan(cost[arm][0])] for arm in T.ARMS}
-    p, own = middle(np.concatenate(list(led.values()), 1)), {arm: middle(x) for arm, x in led.items()}
+    p, own = middle(np.concatenate(list(led.values()), 1))[:, None], {arm: middle(x)[:, None] for arm, x in led.items()}
     ship, cap = again["ship"][:, :both], again["cap"][:, :both]
     pair = t["ship", "again"][:, :both]
-    return {"again": cap / ship, "new": (cap + p[:, None]) / (ship + p[:, None])}, (own["cap"] - own["ship"]) / (np.median(ship, 1) + p), middle(pair[..., 0] / pair[..., 1])
+    return ({"again": cap / ship, "new": (cap + p) / (ship + p), "own": (cap + own["cap"]) / (ship + own["ship"])},
+            (own["cap"] - own["ship"])[:, 0] / (np.median(ship, 1) + p[:, 0]), middle(pair[..., 0] / pair[..., 1]))
 
 
 def one_bar(r, gap, own, limit, apart):
-    """``trs_box.bar`` for many runs at once: +1 HELD, -1 FALSIFIED, 0 UNTESTED."""
+    """``trs_box.bar`` for many runs at once, as places in ``trs_box.WORDS``."""
     half = r["again"].shape[1] // 2
     under = np.stack([middle(x) <= limit for w in T.READINGS for x in (r[w], r[w][:, :half], r[w][:, half:])])
     ok = (T.SELF_LO <= own) & (own <= T.SELF_HI) & (np.abs(gap) <= apart)
-    return np.where(ok & under.all(0), 1, np.where(ok & ~under.any(0), -1, 0))
+    fails, unread, repeats, held = range(4)
+    return np.where(ok & under.all(0), np.where(middle(r["own"]) <= limit, held, repeats), np.where(ok & ~under.any(0), fails, unread))
 
 
 def share(sides):
     """``trs_box.worst`` for many runs at once. ``sides``: one row a dtype."""
-    sides = np.stack(sides)
-    held, fails = (sides == 1).all(0), (sides == -1).any(0)
-    return {"HELD": float(held.mean()), "FALSIFIED": float(fails.mean()), "UNTESTED": float((~held & ~fails).mean())}
+    word = np.stack(sides).min(0)
+    out = {w: float((word == i).mean()) for i, w in enumerate(T.WORDS)}
+    return out | {"passes": out["HELD"] + out["HELD_ON_REPEATS"]}
 
 
 def outcome(box, who, name, true, times, rng, n=N, more=0.0):
@@ -147,25 +151,26 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
     a = ap.parse_args()
-    rng, out, boxes = np.random.default_rng(0), {"runs": N, "forecast": forecast(), "outcomes": [], "edge": [], "apart": []}, (("fth", FTH), ("dth", DTH))
+    rng, out, boxes = np.random.default_rng(0), {"runs": N, "forecast": forecast(), "outcomes": [], "edge": [], "lost": []}, (("fth", FTH), ("dth", DTH))
     for bar, (tokens, limit, _) in T.BARS.items():
         for name, box, who in (("none", None, "first"), *((name, box, who) for name, box in boxes for who in WHO)):
             for true in TRUES[tokens]:
                 for times in (1, 5) if who == "first" else (1,):
                     out["outcomes"].append({"bar": bar, "box": name, "who": who, "times": times, "true": true, **outcome(box, who, bar, true, times, rng)})
         for name, box in boxes:
-            for more in (0, 0.0025, 0.005, 0.01, 0.015, 0.02, 0.04, 0.06):
-                out["apart"].append({"bar": bar, "box": name, "true": 0.979, "more": more, **outcome(box, "first", bar, 0.979, 1, rng, more=more)})
+            for lost in (0, 0.1, 0.25, 0.5, 1):
+                more = lost * (1 - on_new_rows(0.979, box, "fp32", tokens))
+                out["lost"].append({"bar": bar, "box": name, "true": 0.979, "lost": lost, "more": more, **outcome(box, "first", bar, 0.979, 1, rng, more=more)})
     for name, box in boxes:
         for over in (0, 0.0005, 0.001, 0.002):
             true = 1 - (1 - T.BARS["C4"][1] - over) * (1 - 0.5) / (1 - on_new_rows(0.5, box))
             out["edge"].append({"bar": "C4", "box": name, "over": over, "true": true, **outcome(box, "first", "C4", true, 1, rng)})
     print(json.dumps(out["forecast"], indent=1))
-    for part in ("outcomes", "edge", "apart"):
+    for part in ("outcomes", "edge", "lost"):
         print(part)
         for r in out[part]:
-            print("{bar} {box:4} {w:5} x{t}  true {true:.4f} new {new:.4f} more {m:.4f}:  HELD {HELD:.4f}  FALSIFIED {FALSIFIED:.4f}  UNTESTED {UNTESTED:.4f}  price check refuses "
-                  "{refused_by_price:.4f}, its sd {gap_sd:.4f}".format(**r, w=r.get("who", "first"), t=r.get("times", 1), m=r.get("more", 0)))
+            print("{bar} {box:4} {w:5} x{t}  true {true:.4f} new {new:.4f} lost {m:.2f}:  passes {passes:.4f}  HELD {HELD:.4f}  FALSIFIED {FALSIFIED:.4f}  UNTESTED {UNTESTED:.4f}  price check refuses "
+                  "{refused_by_price:.4f}, its sd {gap_sd:.4f}".format(**r, w=r.get("who", "first"), t=r.get("times", 1), m=r.get("lost", 0)))
     if a.out:
         lists = {k: "[\n" + ",\n".join(map(json.dumps, v)) + "\n]" if isinstance(v, list) else json.dumps(v, indent=1) for k, v in out.items()}      # a line a row
         pathlib.Path(a.out).write_text("{" + ",\n".join(f'"{k}": {v}' for k, v in lists.items()) + "}\n")

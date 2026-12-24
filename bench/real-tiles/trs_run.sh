@@ -11,7 +11,7 @@
 # Every stage has its own time limit, and none runs past the driver's deadline. No token is needed: launch with HF_TOKEN_FILE=/dev/null.
 # KIT is git's own names for the registered commit's kernel/ and the five scripts of PINNED, which import one another: another commit is refused. STAGED is sha256.
 PINNED="kernel bench/real-tiles/trs_box.py bench/bucket-admission/bka_box.py bench/fwd-tiles/fwd_ab.py bench/dgrad-tiles/tiles_ab.py bench/device-routes/layer_ab.py"
-KIT="d59556eee0e319039ec11fa7b01d38acbab256b1 bc4d835887e9d67de3975eb277c6eef3cb2618fd 6f25172972e6788217a0d6dc7164dee4119f9a45 a0ce67e7c93aa3c642acdc323332bb2271f6040b a6d2d012e883060e2fea2ea903330d1e9ceeb1cc fa8b7d9029c3566c16203add4e246f915a02f8a2"
+KIT="d59556eee0e319039ec11fa7b01d38acbab256b1 0226f5cc8fc73daa36d44732511f278878da07d2 6f25172972e6788217a0d6dc7164dee4119f9a45 a0ce67e7c93aa3c642acdc323332bb2271f6040b a6d2d012e883060e2fea2ea903330d1e9ceeb1cc fa8b7d9029c3566c16203add4e246f915a02f8a2"
 STAGED="5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb  ds_alpaca.json
 14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8  card_clock.py
 b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4  card_clock_timed.py"

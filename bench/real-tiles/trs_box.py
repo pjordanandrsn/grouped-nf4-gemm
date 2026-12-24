@@ -5,7 +5,7 @@
     trs_box.py cause  --out DIR       cause.json: on eight stand-in layers, does an emptied allocator cache make a row new again? Reported only
     trs_box.py model  --out DIR --model M --data F --adapters bf16|fp32       model-<dtype>.json, one load, both arms in one process
     trs_box.py clock  --out DIR --rule card_clock_timed.py                    clock.json: each arm's own steps against the card-clock floor
-    trs_box.py early  --out DIR       after bf16: 0 when every bar holds so far. If not, the run ends here with its verdict: 40 a bar failed, 41 no answer
+    trs_box.py early  --out DIR       after bf16: 0 when no bar failed and none is without an answer. If not, the run ends here with its verdict: 40 failed, 41 no answer
     trs_box.py reduce --out DIR       verdict.json: 0 when every bar was read, 41 when something was left without an answer
 
 ``--smoke`` shrinks every size so that a stage runs on a CPU. A smoke file is never a reading: ``reduce`` refuses it.
@@ -36,6 +36,10 @@ CHECKS, CHECK_ARMS, OPT_STEPS = 2, ("ship", "ship", "cap"), 6
 #: ``cap`` over ``ship``: (tokens, at most, how far the arms' prices of a new row may lie apart, as a share of ``ship``'s step on one)
 BARS = {"C4": (4096, 0.985, 0.01), "C2": (2048, 1.00, 0.04)}
 READINGS = ("again", "new")                                                         # a row's repeats, and the same with one price of a new row in both arms
+#: What a bar can read, the word that wins over the others first. ``HELD_ON_REPEATS``: it holds on routings that the process has met, and on new ones only if both
+#: arms pay one price for them. With each arm's own price it does not, so it says nothing about training, where nearly every row is new.
+WORDS = ("FALSIFIED", "UNTESTED", "HELD_ON_REPEATS", "HELD")
+PATHS, HEIGHTS = {"padded", "padded_bucketed", "loop"}, {"16", "32", "64", "128"}      # what a run's calls may be counted under
 TRIM = 0.2                                                                          # of the rows, cut on each side before the mean
 SELF_LO, SELF_HI, COS_BAR, PEAK_BAR = 0.995, 1.005, 0.999, 32 * 2 ** 20
 STOP, FLOOR_MHZ = 0.92, 2700
@@ -275,7 +279,10 @@ def took(calls, layers, arm):
     """Whether one run did what its arm means: every call of the step, and the tile heights the switch allows."""
     fwd, bwd = calls["forward"], calls["backward"]
     n = {k: sum(v.values()) for k, v in (("forward", fwd), ("backward", bwd))}
-    n["delta"] = sum(v for k, v in calls["delta"].items() if not k.startswith("adm_"))
+    delta = {k: v for k, v in calls["delta"].items() if not k.startswith("adm_")}
+    n["delta"] = sum(delta.values())
+    if not (set(delta) <= PATHS and set(fwd) | set(bwd) <= HEIGHTS):
+        return False
     if n != {"forward": 4 * layers, "backward": 2 * layers, "delta": 4 * layers}:     # two projections, each forward again in the backward
         return False
     return bool(fwd.get("128")) == (arm == "ship") and set(bwd) == {"32"}
@@ -339,16 +346,18 @@ def one_side(r, limit):
 
 
 def bar(r, limit, apart):
-    """One dtype's word on a bar. Both readings have to agree, ``ship`` has to repeat itself, and the arms' prices of a new row may not lie too far apart."""
+    """One dtype's word on a bar. Both readings have to agree, ``ship`` has to repeat itself, and the arms' prices of a new row may not lie too far apart. A HELD also
+    needs the ratio on new rows with each arm's own price under the bar: what ``cap`` saves may be lost while the card waits for the host on a new row."""
     if not (SELF_LO <= r["self_pair"]["ship"] <= SELF_HI and abs(r["gap"]) <= apart):
         return "UNTESTED"
-    return {(True, True): "HELD", (False, False): "FALSIFIED"}.get(tuple(one_side(r[k], limit) for k in READINGS), "UNTESTED")
+    word = {(True, True): "HELD", (False, False): "FALSIFIED"}.get(tuple(one_side(r[k], limit) for k in READINGS), "UNTESTED")
+    return "HELD_ON_REPEATS" if word == "HELD" and not r["new_at_own_prices"] <= limit else word
 
 
 def worst(outcomes):
-    """Both dtypes together: one that clearly fails is enough, whatever the other one says or fails to say. Then one without an answer is."""
-    outcomes = list(outcomes)
-    return next((o for o in ("FALSIFIED", "UNTESTED") if o in outcomes), "HELD")
+    """Both dtypes together: one that clearly fails is enough, whatever the other one says or fails to say. Then one without an answer is, then one that only
+    holds on repeats."""
+    return min(outcomes, key=WORDS.index)
 
 
 def same_answer(d):
@@ -357,9 +366,10 @@ def same_answer(d):
     for p in d["runs"] + [c | {"tokens": "check"} for c in d["checks"]]:
         losses.setdefault((p["tokens"], p["row"]), {}).setdefault(p["arm"], set()).add(p["loss"])
     cos = {arm: [c.get("cos") for c in d["checks"] if c["arm"] == arm and "cos" in c] for arm in ARMS}
-    if not all(sound(c, d["layers"]) for c in d["checks"]) or any(len(v["ship"]) != 1 for v in losses.values() if "ship" in v) \
-            or [len(v) for v in cos.values()] != [CHECKS, CHECKS] or not all(K.finite(c) for v in cos.values() for c in v) or min(cos["ship"]) < COS_BAR:
-        return "UNTESTED"                                                   # ship does not repeat itself, or the check is not whole
+    whole = [(c["row"], c["arm"], "cos" in c) for c in d["checks"]] == [(i, arm, k > 0) for i in range(CHECKS) for k, arm in enumerate(CHECK_ARMS)]
+    if not whole or not all(sound(c, d["layers"]) for c in d["checks"]) or any(len(v["ship"]) != 1 for v in losses.values() if "ship" in v) \
+            or not all(K.finite(c) for v in cos.values() for c in v) or min(cos["ship"]) < COS_BAR:
+        return "UNTESTED"                                                   # ship does not repeat itself, or the check is not the six registered runs
     same = all(len(v["cap"]) == 1 and v["cap"] == v.get("ship", v["cap"]) for v in losses.values() if "cap" in v)
     return "HELD" if same and min(cos["cap"]) >= COS_BAR else "FALSIFIED"
 
@@ -462,10 +472,11 @@ def judge(out, dtypes):
 
 
 def early(a):
-    """After the first dtype. Every bar needs both, so one that does not hold with bf16 cannot be licensed by anything fp32 says: the run ends here."""
+    """After the first dtype. Every bar needs both, so nothing that fp32 says can mend one that failed or has no answer with bf16: the run ends here. One that holds on
+    repeats goes on: that much can still be read."""
     v = judge(a.out, DTYPES[:1])
     print("TRS_EARLY " + json.dumps(v["bars"]), flush=True)
-    if set(v["bars"].values()) == {"HELD"}:
+    if not {"FALSIFIED", "UNTESTED"} & set(v["bars"].values()):
         return 0
     v["bars"] = {k: "FALSIFIED" if o == "FALSIFIED" else "UNTESTED" for k, o in v["bars"].items()}  # a bar that held with one dtype has not held
     K.dump(a.out, "verdict.json", v | {"outcome": "STOPPED_AFTER_BF16", "licensed": False})
