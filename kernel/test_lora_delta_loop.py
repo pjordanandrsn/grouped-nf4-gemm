@@ -2,7 +2,8 @@
 
 The bar is the BITS, not ``torch.equal``: a negative zero counts as different. The old body stays in the module as
 ``_lora_delta_loop_reference``. What the node is for is tested too: its backward writes a whole block a fixed number of times,
-where the old one did so once per expert, and it holds less between forward and backward. Times need a GPU and are not read here.
+where the old one did so once per expert, and it holds no more between forward and backward and peaks no higher. Times need a GPU and are
+not read here. A changed bit fails with the words ``BITS CHANGED``, which ``bench/loop-node/oln_box.py`` counts in this file's log.
 """
 import pytest
 import torch
@@ -24,16 +25,28 @@ ALL = CASES + [
     ([57], [0]),                                         # one group: autograd keeps a negative zero that a sum would lose
 ]
 
+WANTS = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 0)]                  # which of the rows and the two adapters train
+
 
 def _bits(t):
     return t.contiguous().view({2: torch.int16, 4: torch.int32, 8: torch.int64}[t.element_size()])
 
 
-def _same(got, want):
-    for name, x, y in zip(NAMES, got, want):
-        assert (x is None) == (y is None), name
-        if x is not None:
-            assert x.dtype == y.dtype and x.shape == y.shape and torch.equal(_bits(x), _bits(y)), name
+def _equal(x, y):
+    return x is y is None or None not in (x, y) and x.dtype == y.dtype and x.shape == y.shape and torch.equal(_bits(x), _bits(y))
+
+
+def _same(run):
+    """``run(body)`` gives the output and the gradients. The node's are the old body's, bit for bit. When they are not, the old body runs again:
+    only a tensor that it repeats says something about the node."""
+    got, want = run(_lora_delta_grouped_loop), run(_lora_delta_loop_reference)
+    other = [i for i, (x, y) in enumerate(zip(got, want, strict=True)) if not _equal(x, y)]
+    if other:
+        again = run(_lora_delta_loop_reference)
+        changed = [NAMES[i] for i in other if _equal(again[i], want[i])]
+        assert not changed, f"BITS CHANGED: {changed}"
+        pytest.fail(f"the old body does not repeat its own {[NAMES[i] for i in other]} here")
+    return got
 
 
 @pytest.mark.parametrize("dev", DEVICES)
@@ -47,27 +60,46 @@ def test_output_and_gradients_are_the_old_loops_bits(dev, sizes, eids, act_dtype
     a, A, B, gout = _inputs(dev, sizes, eids, act_dtype, ad_dtype)
     a, gout = torch.cat([a, a[:1].expand(tail, -1)]), torch.cat([gout, gout[:1].expand(tail, -1)])
     gout[::5] = 0
-    got = _run(_lora_delta_grouped_loop, (a, A, B, gout), sizes, eids, scaling)
-    _same(got, _run(_lora_delta_loop_reference, (a, A, B, gout), sizes, eids, scaling))
+    got = _same(lambda body: _run(body, (a, A, B, gout), sizes, eids, scaling))
     assert got[0].dtype == ad_dtype and not got[0][sum(sizes):].any()
 
 
 @pytest.mark.parametrize("dev", DEVICES)
 @pytest.mark.parametrize("act_dtype,ad_dtype", DTYPES)
-@pytest.mark.parametrize("rank", [1, 2, 3, 16])
+@pytest.mark.parametrize("rank", [1, 2, 3, 4, 16, 32])
 def test_the_same_bits_at_every_rank(dev, act_dtype, ad_dtype, rank):
     """Rank 1 with a group of one row is the corner: autograd takes one product with its operands swapped there."""
     for seed, (sizes, eids) in enumerate([([1, 5, 1], [1, 0, 2]), ([1, 1, 1], [0, 0, 0]), ([1], [0]), ([4, 1], [0, 1])] * 3):
         inputs = _inputs(dev, sizes, eids, act_dtype, ad_dtype, R=rank, seed=seed)
-        _same(_run(_lora_delta_grouped_loop, inputs, sizes, eids, 1.0), _run(_lora_delta_loop_reference, inputs, sizes, eids, 1.0))
+        _same(lambda body: _run(body, inputs, sizes, eids, 1.0))
+
+
+@pytest.mark.parametrize("dev", DEVICES)
+@pytest.mark.parametrize("act_dtype,ad_dtype", DTYPES)
+@pytest.mark.parametrize("sizes", [[1, 2], [5, 33, 1], [2, 2], [3], [1]])
+@pytest.mark.parametrize("tail", [0, 2])
+@pytest.mark.parametrize("rank", [1, 2, 16])
+def test_the_same_bits_when_the_incoming_gradient_is_not_row_major(dev, act_dtype, ad_dtype, sizes, tail, rank):
+    """Autograd's slice assignment copied the gradient row by row, and a product of it can round differently. One group that covers the whole
+    block is the exception: there autograd passes the gradient on as it arrives."""
+    for seed in range(8):
+        a, A, B, gout = _inputs(dev, sizes, list(range(len(sizes))), act_dtype, ad_dtype, R=rank, seed=seed, K=100)
+        a, gout = torch.cat([a, a[:1].expand(tail, -1)]), torch.cat([gout, gout[:1].expand(tail, -1)])
+        turned = gout.t().contiguous().t()
+        assert torch.equal(turned, gout) and (len(gout) == 1 or turned.stride() != gout.stride())
+
+        def run(body):
+            leaves = [t.detach().clone().requires_grad_(True) for t in (a, A, B)]
+            out = body(*leaves, sizes, list(range(len(sizes))), 1.0)
+            return out.detach(), *torch.autograd.grad(out, leaves, turned)
+        _same(run)
 
 
 @pytest.mark.parametrize("dev", DEVICES)
 def test_the_ids_may_be_a_tensor(dev):
     sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
     inputs = _inputs(dev, sizes, eids, torch.bfloat16, torch.float32)
-    _same(_run(_lora_delta_grouped_loop, inputs, sizes, torch.tensor(eids, device=dev), 1.0),
-          _run(_lora_delta_loop_reference, inputs, sizes, eids, 1.0))
+    _same(lambda body: _run(body, inputs, sizes, torch.tensor(eids, device=dev), 1.0))
 
 
 @pytest.mark.parametrize("sizes", [[], [0, 0, 0]])
@@ -77,17 +109,30 @@ def test_no_rows_is_no_tensor(sizes):
 
 
 @pytest.mark.parametrize("dev", DEVICES)
-@pytest.mark.parametrize("wants", [(1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1), (1, 0, 1)])
+@pytest.mark.parametrize("wants", WANTS)
 def test_only_the_gradients_asked_for(dev, wants):
     sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
     *leaves, gout = _inputs(dev, sizes, eids, torch.bfloat16, torch.float32)
-    res = []
-    for fn in (_lora_delta_grouped_loop, _lora_delta_loop_reference):
+
+    def run(body):
         xs = [t.clone().requires_grad_(bool(w)) for t, w in zip(leaves, wants)]
-        out = fn(*xs, sizes, eids, 1.5)
+        out = body(*xs, sizes, eids, 1.5)
         out.backward(gout)
-        res.append((out.detach(), *(x.grad for x in xs)))
-    _same(*res)
+        return out.detach(), *(x.grad for x in xs)
+    assert [t is not None for t in _same(run)[1:]] == [bool(w) for w in wants]
+
+
+@pytest.mark.parametrize("asked", [(0,), (1,), (2,), (0, 2)])
+def test_a_backward_may_ask_for_fewer_gradients_than_can_be_had(asked):
+    sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
+    *leaves, gout = _inputs("cpu", sizes, eids, torch.bfloat16, torch.float32)
+
+    def run(body):
+        xs = [t.clone().requires_grad_(True) for t in leaves]
+        out = body(*xs, sizes, eids, 1.0)
+        got = dict(zip(asked, torch.autograd.grad(out, [xs[i] for i in asked], gout)))
+        return out.detach(), *(got.get(i) for i in range(3))
+    _same(run)
 
 
 @pytest.mark.parametrize("dev", DEVICES)
@@ -96,15 +141,15 @@ def test_under_autocast(dev, ad_dtype):
     """Autocast runs the products in bf16 whatever the adapters are, so the delta comes out in bf16."""
     sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
     inputs = _inputs(dev, sizes, eids, torch.bfloat16, ad_dtype)
-    res = []
-    for fn in (_lora_delta_grouped_loop, _lora_delta_loop_reference):
+
+    def run(body):
         a, A, B = (t.clone().requires_grad_(True) for t in inputs[:3])
         with torch.autocast(dev, dtype=torch.bfloat16):
-            out = fn(a, A, B, sizes, eids, 2.0)
+            out = body(a, A, B, sizes, eids, 2.0)
         assert out.dtype == torch.bfloat16
         out.backward(inputs[3].bfloat16())
-        res.append((out.detach(), a.grad, A.grad, B.grad))
-    _same(*res)
+        return out.detach(), a.grad, A.grad, B.grad
+    _same(run)
 
 
 @pytest.mark.parametrize("dev", DEVICES)
@@ -112,20 +157,23 @@ def test_under_autocast(dev, ad_dtype):
 def test_under_checkpointing(dev, reentrant):
     sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
     inputs = _inputs(dev, sizes, eids, torch.bfloat16, torch.float32)
-    _same(_run(lambda *x: checkpoint(_lora_delta_grouped_loop, *x, use_reentrant=reentrant), inputs, sizes, eids, 1.0),
-          _run(_lora_delta_loop_reference, inputs, sizes, eids, 1.0))
+    _same(lambda body: _run(lambda *x: checkpoint(body, *x, use_reentrant=reentrant), inputs, sizes, eids, 1.0))
 
 
-def test_a_tensor_scaling_keeps_its_own_gradient():
+@pytest.mark.parametrize("value", [1.7, -1.0, float("inf")])
+def test_a_tensor_scaling_runs_the_old_body(value):
+    """It may want a gradient of its own, and nothing on the training path passes one. The rows past the last group stay a positive zero."""
     sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
-    inputs = _inputs("cpu", sizes, eids, torch.float32, torch.float32)
-    res, own = [], []
-    for fn in (_lora_delta_grouped_loop, _lora_delta_loop_reference):
-        s = torch.tensor(1.7, requires_grad=True)
-        res.append(_run(fn, inputs, sizes, eids, s))
+    a, A, B, gout = _inputs("cpu", sizes, eids, torch.float32, torch.float32)
+    a, gout, own = torch.cat([a, a[:2]]), torch.cat([gout, gout[:2]]), []
+
+    def run(body):
+        s = torch.tensor(value, requires_grad=True)
+        res = _run(body, (a, A, B, gout), sizes, eids, s)
         own.append(s.grad)
-    _same(*res)
-    assert torch.allclose(*own, rtol=1e-5)                 # one sum over the block, not one per expert: close, not the same bits
+        return res
+    out = _same(run)[0]
+    assert _equal(*own[:2]) and _equal(out[-2:], torch.zeros(2, out.shape[1]))
 
 
 def test_the_dispatcher_takes_the_node_past_the_byte_limit(monkeypatch):
@@ -182,6 +230,36 @@ def test_the_ways_out_that_the_message_names(monkeypatch, dev, act_dtype, ad_dty
     assert nf4_qlora.LORA_PATH_STATS["padded_bucketed"] == n["padded_bucketed"] + 1
     for x, y in zip(got, second(_lora_delta_loop_reference)):
         assert (x.double() - y.double()).norm() < 0.03 * y.double().norm()
+
+
+def test_a_batch_of_incoming_gradients():
+    sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
+    *leaves, gout = _inputs("cpu", sizes, eids, torch.float32, torch.float32)
+    leaves, many = [t.requires_grad_(True) for t in leaves], torch.stack([gout, gout.flip(0), -2 * gout])
+    got = torch.autograd.grad(_lora_delta_grouped_loop(*leaves, sizes, eids, 1.5), leaves, many, is_grads_batched=True)
+    for i, g in enumerate(many):
+        for x, y in zip(got, torch.autograd.grad(_lora_delta_loop_reference(*leaves, sizes, eids, 1.5), leaves, g)):
+            assert (x[i] - y).abs().max() <= 1e-5 * y.abs().max()
+
+
+@pytest.mark.parametrize("how", ["func.grad", "func.vjp", "forward mode"])
+def test_what_else_the_node_refuses(how):
+    """The old body allowed these. The node's documentation and the changelog name them."""
+    sizes, eids = [5, 1, 7], [2, 0, 1]
+    *leaves, gout = _inputs("cpu", sizes, eids, torch.float32, torch.float32)
+
+    def use(body):
+        def f(a):
+            return body(a, *leaves[1:], sizes, eids, 1.0)
+        if how == "func.grad":
+            return torch.func.grad(lambda a: f(a).sum())(leaves[0])
+        if how == "func.vjp":
+            return torch.func.vjp(f, leaves[0])[1](gout)
+        with torch.autograd.forward_ad.dual_level():
+            return torch.autograd.forward_ad.unpack_dual(f(torch.autograd.forward_ad.make_dual(leaves[0], leaves[0]))).tangent + 0
+    assert use(_lora_delta_loop_reference) is not None
+    with pytest.raises(RuntimeError):
+        use(_lora_delta_grouped_loop)
 
 
 @pytest.mark.parametrize("dev", DEVICES)
@@ -258,47 +336,73 @@ def test_the_backward_does_not_touch_whole_blocks_once_per_expert():
     assert new[0] == new[1] <= 2, new
 
 
-def _held(fn, ad_dtype):
-    """Bytes the graph saves, by storage, without the caller's own tensors."""
-    sizes, eids = [16] * 8, list(range(8))
-    a, A, B, _ = _inputs("cpu", sizes, eids, torch.bfloat16, ad_dtype)
-    saved = {}
+def _trace(work):
+    """``work()``, and the CPU allocator's running total over it: the highest and the last, in bytes from where it began. A dispatch mode would
+    not do: under one, autograd adds gradients into a new tensor instead of in place."""
+    with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU], profile_memory=True) as prof:
+        res = work()
+    events = [e for e in prof.profiler.kineto_results.events() if e.name() == "[memory]"]
+    total, top = 0, 0
+    for e in sorted(events, key=lambda e: e.start_ns()):
+        total += e.nbytes()
+        top = max(top, total)
+    assert events
+    return res, top, total
 
-    def pack(t):
-        saved[t.untyped_storage().data_ptr()] = t.untyped_storage().nbytes()
-        return t
-    with torch.autograd.graph.saved_tensors_hooks(pack, lambda t: t):
-        out = fn(*(t.requires_grad_(True) for t in (a, A, B)), sizes, eids, 1.0)
-    mine = {t.untyped_storage().data_ptr() for t in (a, A, B)}
-    return sum(n for p, n in saved.items() if p not in mine), out
+
+def _memory(fn, dev, sizes, ad_dtype, wants=(1, 1, 1), K=2048, N=1536, R=16):
+    """Bytes above the inputs: the forward's peak, what is held after it (the output included), and the backward's peak."""
+    inputs = _inputs(dev, sizes, list(range(len(sizes))), torch.bfloat16, ad_dtype, K=K, N=N, R=R)
+    leaves = [t.requires_grad_(bool(w)) for t, w in zip(inputs, wants)]
+    if dev == "cpu":
+        out, peak, held = _trace(lambda: fn(*leaves, sizes, list(range(len(sizes))), 1.0))
+        return peak, held, held + _trace(lambda: out.backward(inputs[3]))[1]
+    for _ in range(2):                                       # the first pass fills the lazy workspaces
+        for t in leaves:
+            t.grad = None
+        torch.cuda.synchronize()
+        base = torch.cuda.memory_allocated()
+        torch.cuda.reset_peak_memory_stats()
+        out = fn(*leaves, sizes, list(range(len(sizes))), 1.0)
+        peak, held = torch.cuda.max_memory_allocated() - base, torch.cuda.memory_allocated() - base
+        torch.cuda.reset_peak_memory_stats()
+        out.backward(inputs[3])
+        last = torch.cuda.max_memory_allocated() - base
+        out = None
+    return peak, held, last
+
+
+@pytest.mark.parametrize("dev", DEVICES)
+@pytest.mark.parametrize("ad_dtype", [torch.float32, torch.bfloat16])
+@pytest.mark.parametrize("wants", [(1, 1, 1), *WANTS])
+@pytest.mark.parametrize("sizes", [[256] * 32, [6000] + [70] * 31], ids=["even", "hot"])
+def test_no_peak_rises_and_nothing_more_is_held(dev, ad_dtype, wants, sizes):
+    """The rank-wide block is whole from the first group on, where the old body's pieces added up. So the forward may peak that block higher when
+    the widest group is not the last, or when nothing would have kept the pieces, and no higher when the groups are even and all trains."""
+    old, new = (_memory(fn, dev, sizes, ad_dtype, wants) for fn in (_lora_delta_loop_reference, _lora_delta_grouped_loop))
+    print(f"\n{dev} {ad_dtype} {wants} {max(sizes)}: forward peak, held, backward peak: old {old}, new {new}")
+    block = sum(sizes) * 16 * ad_dtype.itemsize
+    room = 0 if wants == (1, 1, 1) and len(set(sizes)) == 1 else block
+    assert new[0] <= old[0] + room and new[1] <= old[1] and new[2] <= old[2], (old, new)
+
+
+@pytest.mark.parametrize("wants", [(1, 1, 1), *WANTS])
+def test_the_node_saves_only_what_the_gradients_asked_for_need(wants):
+    """The rows for A, A for the rows, B for both, the hidden rows for B. What it does not need, a caller may free."""
+    a = torch.randn(6, 8, requires_grad=bool(wants[0]))
+    A, B = (torch.randn(2, *shape, requires_grad=bool(w)) for shape, w in (((4, 8), wants[1]), ((4, 5), wants[2])))
+    B = B.detach().transpose(1, 2).contiguous().requires_grad_(bool(wants[2]))
+    saved = _lora_delta_grouped_loop(a, A, B, [2, 4], [0, 1]).grad_fn.saved_tensors
+    assert [t is not None for t in saved] == [bool(wants[1]), bool(wants[0]), bool(wants[0] or wants[1]), bool(wants[2])]
 
 
 @pytest.mark.parametrize("ad_dtype", [torch.float32, torch.bfloat16])
-def test_only_the_rank_wide_products_are_held(ad_dtype):
-    new, _ = _held(_lora_delta_grouped_loop, ad_dtype)
-    old, _ = _held(_lora_delta_loop_reference, ad_dtype)
-    assert new == 16 * 8 * 8 * ad_dtype.itemsize <= old      # rows x r
-
-
-@pytest.mark.skipif(not CUDA, reason="device memory is a CUDA statistic")
-@pytest.mark.parametrize("ad_dtype", [torch.float32, torch.bfloat16])
-def test_no_device_peak_rises(ad_dtype):
-    """Forward peak, bytes held after the forward and backward peak, each at most the old loop's."""
-    sizes, eids = [256] * 32, list(range(32))
-    inputs = _inputs("cuda", sizes, eids, torch.bfloat16, ad_dtype, K=2048, N=1536, R=16)
-    read = {}
-    for name, fn in (("old", _lora_delta_loop_reference), ("new", _lora_delta_grouped_loop)):
-        for _ in range(2):                                   # the first pass fills the lazy workspaces
-            a, A, B = (t.clone().requires_grad_(True) for t in inputs[:3])
-            torch.cuda.synchronize()
-            base = torch.cuda.memory_allocated()
-            torch.cuda.reset_peak_memory_stats()
-            out = fn(a, A, B, sizes, eids, 1.0)
-            forward, held = torch.cuda.max_memory_allocated() - base, torch.cuda.memory_allocated() - base
-            torch.cuda.reset_peak_memory_stats()
-            out.backward(inputs[3])
-            read[name] = (forward, held, torch.cuda.max_memory_allocated() - base)
-            del out, a, A, B
-    print(f"\n{ad_dtype}: forward peak, held, backward peak in MiB: " + ", ".join(
-        f"{k} {[round(x / 2**20, 1) for x in v]}" for k, v in read.items()))
-    assert all(n <= o for n, o in zip(read["new"], read["old"])), read
+def test_every_byte_of_the_node_is_accounted_for(ad_dtype):
+    """The output, the rank-wide block, and one group's temporaries. A stray copy of anything shows here."""
+    (T, n, E), (K, N, R), size = (8192, 256, 32), (2048, 1536, 16), ad_dtype.itemsize
+    cast = n * K * size if ad_dtype != torch.bfloat16 else 0
+    peak, held, last = _memory(_lora_delta_grouped_loop, "cpu", [n] * E, ad_dtype)
+    assert held == T * (N + R) * size
+    assert peak == held + max(n * N * size, cast + n * R * size)
+    grads = T * K * 2 + E * R * (K + N) * size
+    assert last == held + grads + n * R * size + max(cast + R * K * size, n * K * size + bool(cast) * n * K * 2), (last - held - grads)

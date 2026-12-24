@@ -1,9 +1,15 @@
-"""oln_box.py on a CPU: the single-call stage at a small size, and the reducer at and past every bar and with every kind of damage. The step
-stage needs experts4bit-qlora and is rehearsed by oln_rehearse.py. No reading comes from here."""
+"""oln_box.py on a CPU: the single-call stage at a small size, both step stages with a recording stand-in for experts4bit-qlora, and the reducer at
+and past every bar and with every kind of damage. oln_rehearse.py runs the step stages on the real thing. No reading comes from here."""
 import copy
+import hashlib
 import json
+import pathlib
+import re
+import sys
+import types
 
 import pytest
+import torch
 
 import oln_box as X
 import nf4_qlora as Q
@@ -31,43 +37,57 @@ def _calls(ms=0.5, peak=0, old=(True,) * 4, same=(True,) * 4):
         for ad in ("bf16", "fp32") for rows in X.ROWS for hot in X.HOT for p in X.PROJ]}
 
 
+NAMES = ["layer.0.A", "layer.0.B"]
+
+
+def _strict(new=("g", "h"), again=("g", "h"), loss=1.5, loop=50):
+    """The deterministic mode's file: every adapter's gradient, by name."""
+    return {"smoke": False, "names": NAMES, "steps": [
+        {"tokens": t, "arm": arm, "loss": loss if arm == "new" and i == 2 else 1.5, "grads": list(g), "calls": {"loop": loop, "padded_bucketed": 46}}
+        for t in X.TOKENS for i, (arm, g) in enumerate(zip(X.STRICT, (("g", "h"), again, new)))]}
+
+
 def _steps(ratio=None, loop=48, padded=0, refused=None, peak=0, grads=("g", "g")):
     ratio = {2048: 0.6, 4096: 0.4} | (ratio or {})
     one = {"loss": 1.0, "calls": {"loop": loop, "padded_bucketed": padded, "adm_byte_refused": loop if refused is None else refused}}
 
     def rec(t, i, arm):
         x = ratio[t][i] if isinstance(ratio[t], (list, tuple)) else ratio[t]
-        return one | {"tokens": t, "block": i, "arm": arm, "loop": "lm4", "wall_s": 30.0 * (x if arm == "new" else 1), "grads": grads[arm == "new"],
+        return one | {"tokens": t, "block": i, "arm": arm, "loop": "lm4", "wall_s": 30.0 * (x if arm == "new" else 1), "grads": [grads[arm == "new"]],
                       "peak_requested": 9000 * MIB + (int(peak * MIB) if arm == "new" else 0)}
     steps = []
     for t in X.TOKENS:
         steps += [rec(t, i, arm) for i in range(X.STEP_BLOCKS) for arm in X.ORDERS[i % 2]]
-        steps += [one | {"tokens": t, "block": None, "arm": "new", "loop": "lm1", "wall_s": 13.0, "grads": "h", "peak_requested": 8000 * MIB}] * 2
+        steps += [one | {"tokens": t, "block": None, "arm": "new", "loop": "lm1", "wall_s": 13.0, "grads": ["h"], "peak_requested": 8000 * MIB}] * 2
     warm = [{"tokens": t, "loop": loop_, "arm": arm, "peak_requested": 1} for t in X.TOKENS for arm, loop_ in (("old", "lm4"), ("new", "lm4"), ("new", "lm1"))]
     return {"smoke": False, "warm": warm, "steps": steps}
 
 
-def _reduce(tmp_path, calls, steps):
-    for name, doc in (("calls", calls), ("steps", steps)):
+def _reduce(tmp_path, calls, steps, strict="whole", tests="450 passed in 60.00s\n"):
+    for name, doc in (("calls", calls), ("steps", steps), ("strict", _strict() if strict == "whole" else strict)):
+        (tmp_path / f"{name}.json").unlink(missing_ok=True)
         if doc is not None:
             (tmp_path / f"{name}.json").write_text(doc if isinstance(doc, str) else json.dumps(doc))
-    rc = X.main(["reduce", "--out", str(tmp_path)])
+    (tmp_path / "tests.log").write_text(tests)
+    rc = X.main(["reduce", "--out", str(tmp_path), "--tests", str(tmp_path / "tests.log")])
     return rc, json.loads((tmp_path / "verdict.json").read_text())
 
 
-BARS = ("BITS", "PEAK", "CALLS", "LOOP", "STEP_4096", "STEP_2048", "STEP_PEAK")
+BARS = ("BITS", "GRADS", "PEAK", "CALLS", "LOOP", "STEP_4096", "STEP_2048", "STEP_TIME", "STEP_PEAK")
 
 
 def test_a_whole_run_in_which_every_bar_holds(tmp_path):
     rc, v = _reduce(tmp_path, _calls(), _steps())
     assert rc == 0 and v["may_merge"] and {b: v[b] for b in BARS} == dict.fromkeys(BARS, "HELD")
     assert v["steps"]["4096"]["gradients"] == "the same bits" and v["changed"] == []
+    assert v["not_repeated"] == [] and v["changed_in_tests"] == 0 and v["strict"]["4096"] == {
+        "tensors": 3, "changed": [], "not_repeated": [], "loop_calls": [50, 50, 50]}
     assert v["steps"]["2048"]["peak_with_update"] == {"lm4-old": 1, "lm4-new": 1, "lm1-new": 1}
 
 
 @pytest.mark.parametrize("calls,steps,bar,want", [
     ({"ms": 1.0}, {}, "CALLS", "HELD"), ({"ms": 1.001}, {}, "CALLS", "FALSIFIED"),
-    ({"ms": lambda i: 0.99 if i < 6 else 1.2}, {}, "CALLS", "UNTESTED"),
+    ({"ms": lambda i: 0.99 if i < 6 else 1.2}, {}, "CALLS", "UNTESTED"), ({"ms": lambda i: 1.0 if i < 6 else 0.9}, {}, "CALLS", "HELD"),
     ({"peak": 32}, {}, "PEAK", "HELD"), ({"peak": 32.01}, {}, "PEAK", "FALSIFIED"),
     ({}, {"peak": 32}, "STEP_PEAK", "HELD"), ({}, {"peak": 32.01}, "STEP_PEAK", "FALSIFIED"),
     ({}, {"ratio": {4096: 0.60}}, "STEP_4096", "HELD"), ({}, {"ratio": {4096: 0.601}}, "STEP_4096", "FALSIFIED"),
@@ -82,11 +102,19 @@ def test_each_bar_at_its_edge_and_past_it(tmp_path, calls, steps, bar, want):
     assert v["may_merge"] == (want == "HELD" or bar in ("LOOP", "STEP_4096", "STEP_2048"))
 
 
+@pytest.mark.parametrize("t", X.TOKENS)
+@pytest.mark.parametrize("ratio,want", [(1.0, "HELD"), (1.001, "FALSIFIED"), ([0.99, 1.01, 0.99], "UNTESTED"), ([1.01, 0.99, 1.01], "UNTESTED")])
+def test_a_slower_whole_step_does_not_merge(tmp_path, t, ratio, want):
+    """At either length, and an undecided one does not either. The bar for a gain at that length reads on its own."""
+    rc, v = _reduce(tmp_path, _calls(), _steps(ratio={t: ratio}))
+    assert v["STEP_TIME"] == want and v[f"STEP_{t}"] == "FALSIFIED" and v["may_merge"] == (want == "HELD") and rc == (41 if want == "UNTESTED" else 0)
+
+
 @pytest.mark.parametrize("which", range(4))
 def test_one_changed_bit_falsifies_and_needs_no_steps(tmp_path, which):
     doc = _calls()
     doc["cells"][5]["same"][which] = False
-    rc, v = _reduce(tmp_path, doc, None)
+    rc, v = _reduce(tmp_path, doc, None, strict=None)
     assert rc == 0 and v["BITS"] == "FALSIFIED" and not v["may_merge"] and v["changed"] == [f"bf16 131072 0.7 down: {X.TENSORS[which]}"]
 
 
@@ -94,7 +122,106 @@ def test_an_old_body_that_does_not_repeat_itself_says_nothing_about_bits(tmp_pat
     doc = _calls()
     doc["cells"][0].update(old_repeats=[True, False, True, True], same=[True, False, True, True])
     rc, v = _reduce(tmp_path, doc, _steps())
-    assert rc == 41 and v["BITS"] == "UNTESTED" and not v["may_merge"]
+    assert rc == 41 and v["BITS"] == "UNTESTED" and not v["may_merge"] and v["changed"] == [] and v["not_repeated"] == ["bf16 65536 0.7 gate_up: a"]
+
+
+@pytest.mark.parametrize("cell,which", [(0, 2), (9, 0)])
+def test_a_changed_tensor_counts_whatever_else_does_not_repeat(tmp_path, cell, which):
+    """In the same cell as the tensor that does not repeat, or in another."""
+    doc = _calls()
+    doc["cells"][0].update(old_repeats=[True, False, True, True], same=[True, False, True, True])
+    doc["cells"][cell]["same"][which] = False
+    rc, v = _reduce(tmp_path, doc, None, strict=None)
+    assert rc == 0 and v["BITS"] == "FALSIFIED" and len(v["changed"]) == 1
+
+
+@pytest.mark.parametrize("repeats,same,want", [
+    ([1, 1], [1, 1], "HELD"), ([1, 1], [1, 0], "FALSIFIED"), ([0, 1], [0, 0], "FALSIFIED"), ([0, 1], [0, 1], "UNTESTED"), ([0, 0], [1, 1], "UNTESTED"), ([], [], "UNTESTED")])
+def test_the_rule_for_bits(repeats, same, want):
+    assert X.bits(repeats, same) == want
+
+
+def test_a_negative_zero_is_another_bit():
+    zero = torch.zeros(3)
+    assert X.same_bits(zero, zero.clone()) and torch.equal(zero, -zero) and not X.same_bits(zero, -zero)
+    assert not X.same_bits(zero, zero.bfloat16()) and not X.same_bits(zero, zero[None])
+
+
+LOG = """
+    def _same(run):
+>       assert not changed, f"BITS CHANGED: {changed}"
+E       AssertionError: BITS CHANGED: ['d_a']
+E       assert not ['d_a']
+FAILED test_lora_delta_loop.py::test_x - AssertionError: BITS CHANGED: ['d_a']
+1 failed, 449 passed in 60.00s
+"""
+
+
+@pytest.mark.parametrize("log,count", [(LOG, 1), (LOG * 2, 2), ("E       Failed: the old body does not repeat its own ['d_a'] here\n1 failed\n", 0)])
+def test_a_bit_that_the_cards_tests_found_changed_falsifies(tmp_path, log, count):
+    """With the single calls whole, damaged or gone: wherever it was found. A test that fails for another reason leaves BITS as the calls read it."""
+    for calls, bits in ((_calls(), "HELD"), (_damage(_calls(), "comparison"), "UNTESTED"), (None, "UNTESTED")):
+        rc, v = _reduce(tmp_path, calls, None, strict=None, tests=log)
+        assert v["changed_in_tests"] == count and v["BITS"] == ("FALSIFIED" if count else bits) and rc == (0 if count else 41) and not v["may_merge"]
+
+
+def test_the_words_the_reducer_counts_are_the_tests_own():
+    text = (pathlib.Path(Q.__file__).parent / "test_lora_delta_loop.py").read_text()
+    assert text.count('assert not changed, f"BITS CHANGED: {changed}"') == 1
+
+
+@pytest.mark.parametrize("strict,want,rc", [
+    ({"new": ("g", "x")}, "FALSIFIED", 0), ({"loss": 1.5000001}, "FALSIFIED", 0), ({"again": ("g", "x"), "new": ("g", "x")}, "UNTESTED", 41),
+    ({"again": ("g", "x"), "new": ("x", "h")}, "FALSIFIED", 0), ({"loop": 0}, "UNTESTED", 41), ({"new": ("g", None)}, "UNTESTED", 41),
+    ({"new": ("g",)}, "UNTESTED", 41), ({"loss": float("nan")}, "UNTESTED", 41)])
+def test_the_gradients_of_the_deterministic_mode(tmp_path, strict, want, rc):
+    got, v = _reduce(tmp_path, _calls(), _steps(), strict=_strict(**strict))
+    assert v["GRADS"] == want and got == rc and not v["may_merge"] and all(v[b] == "HELD" for b in BARS if b != "GRADS")
+
+
+@pytest.mark.parametrize("how", ["file", "smoke", "one length", "order", "names"])
+def test_a_damaged_strict_file_reads_nothing(tmp_path, how):
+    doc = _strict()
+    if how == "smoke":
+        doc["smoke"] = True
+    elif how == "one length":
+        doc["steps"] = doc["steps"][:3]
+    elif how == "order":
+        doc["steps"][0]["arm"], doc["steps"][2]["arm"] = "new", "old"
+    elif how == "names":
+        del doc["names"]
+    rc, v = _reduce(tmp_path, _calls(), _steps(), strict=None if how == "file" else doc)
+    assert rc == 41 and v["GRADS"] == "UNTESTED" and not v["may_merge"] and v["STEP_TIME"] == "HELD"
+
+
+def test_a_changed_gradient_at_the_first_length_stands_when_the_second_is_missing(tmp_path):
+    doc = _strict(new=("x", "h"))
+    doc["steps"] = doc["steps"][:3]
+    rc, v = _reduce(tmp_path, _calls(), None, strict=doc)
+    assert rc == 0 and v["GRADS"] == "FALSIFIED" and v["strict"]["2048"]["changed"] == ["layer.0.A"]
+
+
+def test_a_failed_group_counts_beside_an_undecided_one(tmp_path):
+    doc = _calls()
+    for c in doc["cells"]:
+        for r in c["timed"]:
+            if r["arm"] == "new" and c["rows"] == X.ROWS[1]:
+                r["ms"] = 120.0 if c["adapters"] == "fp32" else 90.0 if r["block"] < 6 else 120.0
+    rc, v = _reduce(tmp_path, doc, _steps())
+    assert v["CALLS"] == "FALSIFIED" and rc == 0 and not v["may_merge"]
+
+
+def test_one_high_peak_or_one_step_off_the_loop_is_enough(tmp_path):
+    doc = _calls()
+    next(r for r in doc["cells"][7]["timed"] if r["arm"] == "new")["peak_over_start"] += 33 * MIB
+    assert _reduce(tmp_path, doc, _steps())[1]["PEAK"] == "FALSIFIED"
+    for t in X.TOKENS:
+        steps = _steps()
+        next(r for r in steps["steps"] if r["arm"] == "new" and r["tokens"] == t and r["loop"] == "lm4")["peak_requested"] += 33 * MIB
+        assert _reduce(tmp_path, _calls(), steps)[1]["STEP_PEAK"] == "FALSIFIED"
+    steps = _steps()
+    next(r for r in steps["steps"] if r["tokens"] == 4096)["calls"] = {"loop": 85, "padded_bucketed": 15, "adm_byte_refused": 85}
+    assert _reduce(tmp_path, _calls(), steps)[1]["LOOP"] == "FALSIFIED"
 
 
 def test_one_slow_length_or_dtype_is_enough(tmp_path):
@@ -108,10 +235,12 @@ def test_one_slow_length_or_dtype_is_enough(tmp_path):
 
 def test_other_gradient_bits_in_a_whole_step_block_the_merge(tmp_path):
     _, v = _reduce(tmp_path, _calls(), _steps(grads=("g", "h")))
-    assert not v["may_merge"] and v["steps"]["2048"]["gradients"] == "other bits"
+    assert not v["may_merge"] and v["steps"]["2048"]["gradients"] == "other bits" and v["GRADS"] == "FALSIFIED"
     doc = _steps(grads=("g", "h"))
-    next(r for r in doc["steps"] if r["arm"] == "old")["grads"] = "k"
-    assert _reduce(tmp_path, _calls(), doc)[1]["steps"]["2048"]["gradients"] == "the old body does not repeat itself"
+    for t in X.TOKENS:
+        next(r for r in doc["steps"] if r["arm"] == "old" and r["tokens"] == t)["grads"] = ["k"]
+    _, v = _reduce(tmp_path, _calls(), doc)
+    assert {s["gradients"] for s in v["steps"].values()} == {"the old body does not repeat itself"} and v["GRADS"] == "HELD" and v["may_merge"]
 
 
 def _damage(doc, how):
@@ -139,33 +268,50 @@ def _damage(doc, how):
         doc["cells"].pop()
     elif how == "comparison":
         doc["cells"][0]["same"].pop()
+    elif how == "extra":
+        recs.append(dict(recs[0], block=99))
+    elif how == "no grads":
+        recs[0]["grads"] = None
+    elif how == "a null grad":
+        recs[0]["grads"] = [None]
+    elif how == "no field":
+        del recs[0]["calls"]
+    elif how == "no flags":
+        del doc["cells"][0]["old_repeats"]
+    elif how == "no warm":
+        del doc["warm"]
     elif how == "smoke":
         doc["smoke"] = True
+    elif how == "no smoke":
+        del doc["smoke"]
     return doc
 
 
-@pytest.mark.parametrize("how", ["missing", "twice", "order", "nan", "zero", "peak", "path", "reason", "cell", "comparison", "smoke", "file", "text"])
+@pytest.mark.parametrize("how", ["missing", "twice", "order", "nan", "zero", "peak", "path", "reason", "cell", "comparison", "extra", "no field", "no flags",
+                                 "smoke", "no smoke", "file", "text", "list"])
 def test_damaged_calls_read_nothing(tmp_path, how):
-    doc = {"file": None, "text": "{"}.get(how, _damage(_calls(), how))
+    doc = {"file": None, "text": "{", "list": "[]"}.get(how, _damage(_calls(), how))
     rc, v = _reduce(tmp_path, doc, _steps())
     assert rc == 41 and v["CALLS"] == v["PEAK"] == "UNTESTED" and not v["may_merge"] and v["STEP_4096"] == "HELD"
-    assert v["BITS"] == ("UNTESTED" if how in ("cell", "comparison", "smoke", "file", "text") else "HELD")
+    assert v["BITS"] == ("HELD" if how in ("missing", "twice", "order", "nan", "zero", "peak", "path", "reason", "extra") else "UNTESTED")
 
 
-@pytest.mark.parametrize("how", ["missing", "twice", "order", "nan", "zero", "peak", "loss", "smoke", "file", "text"])
+@pytest.mark.parametrize("how", ["missing", "twice", "order", "nan", "zero", "peak", "loss", "extra", "no grads", "a null grad", "no field", "no warm", "smoke",
+                                 "no smoke", "file", "text", "list"])
 def test_damaged_steps_leave_the_calls_standing(tmp_path, how):
-    doc = {"file": None, "text": "{"}.get(how, _damage(_steps(), how))
+    doc = {"file": None, "text": "{", "list": "[]"}.get(how, _damage(_steps(), how))
     rc, v = _reduce(tmp_path, _calls(), doc)
-    assert rc == 41 and v["STEP_2048"] == v["STEP_PEAK"] == "UNTESTED" and not v["may_merge"]
-    assert v["BITS"] == v["PEAK"] == v["CALLS"] == "HELD"
-    assert v["STEP_4096"] == v["LOOP"] == ("UNTESTED" if how in ("smoke", "file", "text") else "HELD")
+    assert rc == 41 and v["STEP_2048"] == v["STEP_PEAK"] == v["STEP_TIME"] == "UNTESTED" and not v["may_merge"]
+    assert v["BITS"] == v["GRADS"] == v["PEAK"] == v["CALLS"] == "HELD"
+    one = ("missing", "twice", "order", "nan", "zero", "peak", "loss", "extra", "no grads", "a null grad")           # these spoil one length only
+    assert v["STEP_4096"] == v["LOOP"] == ("HELD" if how in one else "UNTESTED")
 
 
 def test_a_crash_at_the_second_length_keeps_the_first(tmp_path):
     doc = _steps()
     doc["steps"] = [r for r in doc["steps"] if r["tokens"] == 2048]
     _, v = _reduce(tmp_path, _calls(), doc)
-    assert v["STEP_2048"] == "HELD" and v["STEP_4096"] == v["LOOP"] == v["STEP_PEAK"] == "UNTESTED"
+    assert v["STEP_2048"] == "HELD" and v["STEP_4096"] == v["LOOP"] == v["STEP_PEAK"] == v["STEP_TIME"] == "UNTESTED"
 
 
 @pytest.mark.parametrize("fault", [None, "new", "old"])
@@ -185,6 +331,163 @@ def test_the_calls_stage_runs_both_bodies_and_sees_a_fault_in_either(tmp_path, m
     assert len(doc["cells"]) == 4 and all(c["same"][0] == (fault is None) and all(c["old_repeats"]) for c in doc["cells"])
     assert all(r["calls"] == X.LOOPED for c in doc["cells"] for r in c["timed"])
     assert Q._lora_delta_grouped_loop is X.put.new
+
+
+def test_an_old_body_that_changes_from_call_to_call_is_seen_not_to_repeat(tmp_path, monkeypatch):
+    """And is no changed bit: the stage goes on."""
+    monkeypatch.setattr(X, "ROWS", (65536,))
+    monkeypatch.setattr(X, "HOT", (0.9,))
+    real, n = Q._lora_delta_loop_reference, [0]
+
+    def other(*a):
+        n[0] += 1
+        return real(*a) * (1 + n[0] / 64)
+    monkeypatch.setattr(Q, "_lora_delta_loop_reference", other)
+    monkeypatch.setenv("NF4_QLORA_PAD_BYTES_LIMIT", "1")
+    assert X.main(["calls", "--out", str(tmp_path), "--smoke"]) == 0
+    assert not any(c["old_repeats"][0] for c in json.loads((tmp_path / "calls.json").read_text())["cells"])
+
+
+def test_the_calls_stage_writes_what_the_reducer_reads(tmp_path, monkeypatch):
+    """All sixteen cells by the real stage, at a 64th of the rows. Dressed only where a CPU cannot do it: two blocks, no peak, no smoke mark. And
+    every call has the registered shape, dtype and scaling."""
+    monkeypatch.setenv("NF4_QLORA_PAD_BYTES_LIMIT", "1")
+    real, seen = Q.lora_delta_grouped, []
+
+    def spy(x, A, B, sizes, ids, scaling):
+        seen.append((x.dtype, A.dtype, B.dtype, sum(sizes) * 64, len(sizes), len(ids), A.shape[0], A.shape[1], A.shape[2] * 8, B.shape[1] * 8, scaling))
+        return real(x, A, B, sizes, ids, scaling)
+    monkeypatch.setattr(Q, "lora_delta_grouped", spy)
+    assert X.main(["calls", "--out", str(tmp_path), "--smoke"]) == 0
+    monkeypatch.setattr(X, "BLOCKS", 2)
+    doc = json.loads((tmp_path / "calls.json").read_text())
+    for r in (r for c in doc["cells"] for r in c["timed"]):
+        r["peak_over_start"] = 1
+    v = X.read_calls(doc)
+    assert v["BITS"] == v["PEAK"] == "HELD" and "calls_defect" not in v and len(v["call_ratio"]) == 4
+    half, whole = torch.bfloat16, torch.float32
+    assert list(dict.fromkeys(seen)) == [(half, ad, ad, rows, 128, 128, 128, 16, K, N, 1.0)
+                                         for ad in (half, whole) for rows in (65536, 131072) for K, N in ((2048, 1536), (768, 2048))]
+
+
+class _Lane(types.ModuleType):
+    """A stand-in for lane OFP's ofp_common.py that records what the step stages ask of it. A step's gradient is the arm's number and the update
+    count, so the arm, the order and the weights all show."""
+
+    def __init__(self, levers=()):
+        super().__init__("ofp_common")
+        self.log, self.levers, self.updates = [], list(levers), 0
+        self.model = torch.nn.ParameterDict({"a": torch.nn.Parameter(torch.zeros(2)), "b": torch.nn.Parameter(torch.zeros(3)),
+                                             "frozen": torch.nn.Parameter(torch.zeros(4), requires_grad=False)})
+        self.P = types.SimpleNamespace(ACCUM=4, encode=lambda tok, ex: ("enc", ex), pad=lambda mb, pad_id, dev: ("pad", mb, pad_id, dev))
+        self.nudge = {}
+
+    def refuse_levers(self):
+        return self.levers
+
+    def read_rows(self, path, want):
+        self.log.append(("rows", path, want))
+        return ["row"], "digest"
+
+    def load_offloaded(self, model, smoke):
+        self.log.append(("load", model, smoke))
+        return "tok", 7, self.model, ["h0", "h1"]
+
+    def optimizer(self, params, smoke):
+        assert [p.shape[0] for p in params] == [2, 3]
+        return "opt"
+
+    def packed(self, enc, row_tokens, n):
+        return [(row_tokens, i) for i in range(n)]
+
+    def versions(self, revision):
+        return {"revision": revision}
+
+    def clean(self, handles):
+        self.log.append(("clean", handles))
+
+    def step(self, model, batches, loop, handles, opt, update):
+        import os
+        arm = "new" if Q._lora_delta_grouped_loop is X.put.new else "old"
+        self.updates += update
+        self.log.append(("step", [b[1] for b in batches], {b[2:] for b in batches}, loop, arm, update, os.environ.get("E4B_TRAIN_DETERMINISTIC")))
+        Q.LORA_PATH_STATS["loop"] += 5
+        Q.BUCKET_ADMISSION_STATS["byte_refused"] += 5
+        for i, p in enumerate(p for p in model.values() if p.requires_grad):
+            p.grad = torch.full_like(p, self.updates + self.nudge.get((arm, i), 0))
+        return {"wall_s": 1.0, "loss": 1.5, "peak_requested": 1, "arm": loop}
+
+
+def _lane(monkeypatch, tmp_path, stage, lane, *more):
+    monkeypatch.setitem(sys.modules, "ofp_common", lane)
+    det = types.ModuleType("experts4bit_qlora.engines.train_determinism")
+    det.enable_training_determinism = lambda: lane.log.append(("strict",))
+    for name in ("experts4bit_qlora", "experts4bit_qlora.engines"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    monkeypatch.setitem(sys.modules, det.__name__, det)
+    monkeypatch.setenv("E4B_TRAIN_DETERMINISTIC", "")                      # so that monkeypatch takes away what the stage sets
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    X.put("new")
+    return X.main([stage, "--out", str(tmp_path), "--model", "M", "--data", "D", "--data-sha", "S", "--revision", "V", "--e4b", "/e4b", *more])
+
+
+def _mbs(t):
+    return [(t // 2, i) for i in range(4)]
+
+
+def test_the_timed_steps_are_the_registered_ones(monkeypatch, tmp_path):
+    lane = _Lane()
+    assert _lane(monkeypatch, tmp_path, "step", lane) == 0
+    assert lane.log[:2] == [("rows", "D", "S"), ("load", "M", False)]
+    want = [(t, loop, arm, True) for t in (2048, 4096) for arm, loop in (("old", "lm4"), ("new", "lm4"), ("new", "lm1"))]
+    for t in (2048, 4096):
+        want += [(t, "lm4", arm, False) for i in range(3) for arm in X.ORDERS[i % 2]] + [(t, "lm1", "new", False)] * 2
+    got = lane.log[2:]
+    assert got[::2] == [("clean", ["h0", "h1"])] * len(want)                 # before every step
+    assert got[1::2] == [("step", _mbs(t), {(7, "cuda")}, loop, arm, update, "") for t, loop, arm, update in want]
+    doc = json.loads((tmp_path / "steps.json").read_text())
+    assert len(doc["warm"]) == 6 and all("grads" not in r for r in doc["warm"]) and doc["names"] == ["a", "b"] and doc["versions"] == {"revision": "V"}
+    assert all(r["calls"] == {"loop": 5, "adm_byte_refused": 5} for r in doc["warm"] + doc["steps"])         # a step's own, not the running total
+    each = [hashlib.sha256(torch.full((n,), 6.0).numpy().tobytes()).hexdigest()[:32] for n in (2, 3)]
+    assert all(r["grads"] == each for r in doc["steps"])                      # every adapter's gradient, and no update after the warm-up
+    v = X.read_steps(doc)
+    assert "steps_defect" not in v and v["STEP_PEAK"] == v["LOOP"] == v["STEP_TIME"] == "HELD"
+
+
+@pytest.mark.parametrize("nudge,code,verdict", [({}, 0, "HELD"), ({("new", 1): 1}, 40, "FALSIFIED")])
+def test_the_strict_steps_compare_from_the_same_weights(monkeypatch, tmp_path, nudge, code, verdict):
+    lane = _Lane()
+    lane.nudge = nudge
+    assert _lane(monkeypatch, tmp_path, "strict", lane) == code
+    kinds = [x[0] for x in lane.log if x[0] != "clean"]
+    assert kinds == ["rows", "load", "strict"] + ["step"] * 7                # the mode comes on before any step
+    steps = [x for x in lane.log if x[0] == "step"]
+    assert [(x[1], x[3], x[4], x[5]) for x in steps] == [(_mbs(2048), "lm4", "new", True)] + [
+        (_mbs(t), "lm4", arm, False) for t in (2048, 4096) for arm in ("old", "old", "new")]
+    assert all(x[6] == "1" for x in steps)
+    v = X.read_strict(json.loads((tmp_path / "strict.json").read_text()))
+    assert v["GRADS"] == verdict and all(s["changed"] == (["b"] if nudge else []) for s in v["strict"].values())
+
+
+@pytest.mark.parametrize("stage", ["step", "strict"])
+def test_the_step_stages_refuse_a_lever(monkeypatch, tmp_path, stage):
+    lane = _Lane(levers=["E4B_FUSED_ROPE"])
+    with pytest.raises(SystemExit, match="E4B_FUSED_ROPE"):
+        _lane(monkeypatch, tmp_path, stage, lane)
+    assert lane.log == []
+
+
+def test_the_plan_names_the_constants():
+    plan = re.sub(r"\s+", " ", (pathlib.Path(__file__).parent / "PREREG-oln.md").read_text())
+    for text in ("128 experts, rank 16", "(2,048 to 1,536 and 768 to 2,048)", "65,536 and 131,072 routed rows", "takes 70 % or 90 % of the tokens", "Twelve blocks of four units",
+                 "`old`, `old` again, `new`", "at most **1.00** in all four groups", "at least **90 %**", "at most **0.60**", "at most **0.80**", "at most 32 MiB above `old`",
+                 "at most **1.00** at both lengths", "**Three blocks** of four steps at 2,048 and at 4,096 tokens"):
+        assert text in plan, text
+    assert (X.E, X.R, X.ROWS, X.HOT, X.BLOCKS, X.PROJ) == (128, 16, (65536, 131072), (0.7, 0.9), 12, (("gate_up", 2048, 1536), ("down", 768, 2048)))
+    assert (X.TOKENS, X.STEP_BLOCKS, X.STRICT) == ((2048, 4096), 3, ("old", "old", "new"))
+    assert (X.BAR_CALLS, X.BAR_STEP, X.BAR_TIME, X.BAR_LOOP, X.BAR_PEAK) == (1.0, {4096: 0.6, 2048: 0.8}, 1.0, 0.9, 32 * 2 ** 20)
+    row = next(line for line in (pathlib.Path(__file__).parent / "PREREG-oln.md").read_text().splitlines() if "may merge as it is" in line)
+    assert set(re.findall(r"[A-Z]+(?:_[A-Z]+)?", row.split("|")[1])) - {"HELD"} == set(X.MERGE)
 
 
 def test_every_registered_call_is_past_the_shipped_limit():
@@ -217,5 +520,5 @@ def test_a_crash_keeps_the_finished_cells_and_names_what_was_running(tmp_path, m
 
 def test_without_the_steps_nothing_merges(tmp_path):
     """What the runner leaves when the tests fail on the card: the single calls alone."""
-    rc, v = _reduce(tmp_path, _calls(), None)
-    assert rc == 41 and v["BITS"] == "HELD" and v["STEP_PEAK"] == "UNTESTED" and not v["may_merge"]
+    rc, v = _reduce(tmp_path, _calls(), None, strict=None)
+    assert rc == 41 and v["BITS"] == "HELD" and v["GRADS"] == v["STEP_PEAK"] == "UNTESTED" and not v["may_merge"]

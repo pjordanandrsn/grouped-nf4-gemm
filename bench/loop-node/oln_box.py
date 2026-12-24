@@ -1,10 +1,11 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane OLN: the per-expert loop of the LoRA delta, as plain autograd (``old``) and as one autograd node (``new``), on one GPU. The bars are in
-PREREG-oln.md. Three stages, each writing one JSON file:
+PREREG-oln.md. Four stages, each writing one JSON file:
 
     oln_box.py calls  --out DIR                                    single calls, no model: the bits, then time and peak; exit 40 on a changed bit
-    oln_box.py step   --out DIR --model M --data F --e4b CLONE     whole training steps, layer-major with four micro-batches pooled
-    oln_box.py reduce --out DIR                                    verdict.json; exit 41 when a bar has no answer
+    oln_box.py strict --out DIR --model M --data F --e4b CLONE     whole training steps in the deterministic mode: the bits; exit 40 on a changed one
+    oln_box.py step   --out DIR --model M --data F --e4b CLONE     whole training steps as shipped: time and peak
+    oln_box.py reduce --out DIR --tests LOG                        verdict.json; exit 41 when a bar has no answer, unless a bit changed
 
 Both bodies are in the installed kernel. An arm is which of them the dispatcher finds under the loop's name, so nothing else differs.
 ``--smoke`` shrinks the sizes so that the path runs on a CPU. A smoke file is never a reading: ``reduce`` refuses it.
@@ -13,6 +14,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import statistics
 import sys
 
@@ -26,7 +28,9 @@ E, R, SEED, MIB = 128, 16, 3407, 2 ** 20
 ROWS, HOT, BLOCKS = (65536, 131072), (0.7, 0.9), 12               # routed rows a call, the hottest expert's share of the tokens, timed blocks
 PROJ = (("gate_up", 2048, 1536), ("down", 768, 2048))            # Qwen3-30B-A3B's two expert projections
 TOKENS, STEP_BLOCKS = (2048, 4096), 3                             # tokens a micro-batch; four micro-batches a step
-BAR_CALLS, BAR_STEP, BAR_LOOP, BAR_PEAK = 1.00, {4096: 0.60, 2048: 0.80}, 0.90, 32 * MIB
+STRICT = ("old", "old", "new")                                    # the steps of the deterministic mode, at each length
+BAR_CALLS, BAR_STEP, BAR_TIME, BAR_LOOP, BAR_PEAK = 1.00, {4096: 0.60, 2048: 0.80}, 1.00, 0.90, 32 * MIB
+MERGE = ("BITS", "GRADS", "PEAK", "CALLS", "STEP_PEAK", "STEP_TIME")
 TENSORS = ("out", "a", "A", "B")
 LOOPED = {"loop": 2, "adm_byte_refused": 2}                       # a timed call's counters: forward and recompute, on the loop because of the byte limit
 
@@ -45,6 +49,18 @@ def at(*what):
 def same_bits(x, y):
     whole = {2: torch.int16, 4: torch.int32}[x.element_size()]
     return x.dtype == y.dtype and x.shape == y.shape and torch.equal(x.contiguous().view(whole), y.contiguous().view(whole))
+
+
+def bits(repeats, same):
+    """The one rule for bits, for the stages' exit codes and for the bars. A tensor says something only where ``old`` repeats its own bits:
+    FALSIFIED if any such tensor changed, else UNTESTED if some tensor did not repeat, else HELD."""
+    pairs = list(zip(repeats, same, strict=True))
+    return "FALSIFIED" if any(r and not s for r, s in pairs) else "HELD" if pairs and all(r for r, _ in pairs) else "UNTESTED"
+
+
+def worst(verdicts):
+    """Of the parts of one bar: one FALSIFIED part is enough, whatever the others read."""
+    return next((x for x in ("FALSIFIED", "UNTESTED") if x in verdicts), "HELD" if verdicts else "UNTESTED")
 
 
 # ----------------------------------------------------------------------------------------------------------------- calls --
@@ -93,19 +109,17 @@ def calls_stage(a):
                     print("OLN_CALL " + json.dumps({k: v for k, v in cell.items() if k != "timed"} | {
                         arm: round(statistics.median(r["ms"] for r in cell["timed"] if r["arm"] == arm), 2) for arm in ("old", "new")}), flush=True)
     put("new")
-    return 40 if any(all(c["old_repeats"]) and not all(c["same"]) for c in out["cells"]) else 0
+    return 40 if worst([bits(c["old_repeats"], c["same"]) for c in out["cells"]]) == "FALSIFIED" else 0
 
 
 # ------------------------------------------------------------------------------------------------------------------ step --
 
-def digest(params):
-    h = hashlib.sha256()
-    for p in params:
-        h.update(p.grad.detach().contiguous().view(torch.uint8).cpu().numpy())
-    return h.hexdigest()
+def digests(params):
+    return [hashlib.sha256(p.grad.detach().contiguous().view(torch.uint8).cpu().numpy()).hexdigest()[:32] for p in params]
 
 
-def step_stage(a):
+def training(a, out):
+    """Lane OFP's model, text and step, for both step stages. Fills ``out`` with what was loaded; returns the token counts and the step."""
     sys.path.insert(0, os.path.join(a.e4b, "bench", "ofp"))
     import ofp_common as C
     if C.refuse_levers() and not a.smoke:
@@ -113,11 +127,11 @@ def step_stage(a):
     data, sha = C.read_rows(a.data, a.data_sha)
     tok, pad_id, model, handles = C.load_offloaded(a.model, a.smoke)
     enc = [C.P.encode(tok, ex) for ex in data]
-    params = [p for p in model.parameters() if p.requires_grad]
-    opt = C.optimizer(params, a.smoke)
+    names, params = zip(*((n, p) for n, p in model.named_parameters() if p.requires_grad))
+    opt = C.optimizer(list(params), a.smoke)
     tokens = [t // 32 for t in TOKENS] if a.smoke else TOKENS
     batches = {t: [C.P.pad(mb, pad_id, "cpu" if a.smoke else "cuda") for mb in C.packed(enc, t // 2, C.P.ACCUM)] for t in tokens}
-    out = {"smoke": a.smoke, "versions": C.versions(a.revision), "data_sha256": sha, "layers": len(handles), "warm": [], "steps": []}
+    out.update(smoke=a.smoke, versions=C.versions(a.revision), data_sha256=sha, layers=len(handles), names=names, steps=[])
 
     def step(t, arm, loop="lm4", update=False, **more):
         at("step", t, loop, arm, "update" if update else more)
@@ -127,8 +141,31 @@ def step_stage(a):
         rec = C.step(model, batches[t], loop, handles, opt, update=update)
         rec.update(tokens=t, loop=loop, arm=arm, calls={k: v - c0[k] for k, v in counters().items() if v != c0[k]}, **more)
         if not update:
-            rec["grads"] = digest(params)
+            rec["grads"] = digests(params)
         return rec
+    return tokens, step
+
+
+def strict_stage(a):
+    """Old, old again, new at each length, from the same weights, in experts4bit-qlora's deterministic mode. A process of its own: the mode picks
+    other kernels, so nothing here is timed, and nothing timed runs after it."""
+    out = {}
+    tokens, step = training(a, out)
+    from experts4bit_qlora.engines.train_determinism import enable_training_determinism
+    enable_training_determinism()                                # refuses unless CUBLAS_WORKSPACE_CONFIG was set before the process started
+    os.environ["E4B_TRAIN_DETERMINISTIC"] = "1"
+    step(tokens[0], "new", update=True)                          # lora_B starts at zero, and lora_A has no gradient until it moves
+    for t in tokens:
+        out["steps"] += [step(t, arm) for arm in STRICT]
+        dump(a.out, "strict.json", out)
+        print("OLN_STRICT " + json.dumps(read_strict(out, tokens)), flush=True)
+    put("new")
+    return 40 if read_strict(out, tokens)["GRADS"] == "FALSIFIED" else 0
+
+
+def step_stage(a):
+    out = {"warm": []}
+    tokens, step = training(a, out)
     for t in tokens:                                   # no times are read here: every arm and length once. They update the adapters, which start with
         for arm, loop in (("old", "lm4"), ("new", "lm4"), ("new", "lm1")):        # lora_B at zero, so that every gradient is a real one afterwards
             out["warm"].append(step(t, arm, loop, update=True))
@@ -172,9 +209,9 @@ def read_calls(doc):
         return v | {"calls_defect": "not the sixteen registered cells"}
     if any(len(c["old_repeats"]) != 4 or len(c["same"]) != 4 for c in cells):
         return v | {"calls_defect": "a cell without its four comparisons"}
-    if all(all(c["old_repeats"]) for c in cells):
-        v["BITS"] = "HELD" if all(all(c["same"]) for c in cells) else "FALSIFIED"
-    v["changed"] = [f"{c['adapters']} {c['rows']} {c['hot']} {c['proj']}: {t}" for c in cells for t, ok in zip(TENSORS, c["same"]) if not ok]
+    v["BITS"] = worst([bits(c["old_repeats"], c["same"]) for c in cells])
+    where = [(f"{c['adapters']} {c['rows']} {c['hot']} {c['proj']}: {t}", r, s) for c in cells for t, r, s in zip(TENSORS, c["old_repeats"], c["same"])]
+    v["changed"], v["not_repeated"] = [w for w, r, s in where if r and not s], [w for w, r, _ in where if not r]
     if any(r["calls"] != LOOPED for c in cells for r in c["timed"]):
         return v | {"calls_defect": "a call that did not take the loop twice, or not because of the byte limit"}
     if any(block_ratios(c["timed"], "ms", BLOCKS) is None or not all(finite(r["peak_over_start"]) and r["peak_over_start"] > 0 for r in c["timed"]) for c in cells):
@@ -190,14 +227,37 @@ def read_calls(doc):
                       for i in range(BLOCKS)]
             v["call_ratio"][f"{ad} {rows}"] = statistics.median(ratios)
             sides.append(held(ratios, BAR_CALLS, lambda x: (x[:len(x) // 2], x[len(x) // 2:])))
-    v["CALLS"] = next((s for s in ("FALSIFIED", "UNTESTED") if s in sides), "HELD")
+    v["CALLS"] = worst(sides)
+    return v
+
+
+def read_strict(doc, tokens=TOKENS):
+    """Bar GRADS from the steps in the deterministic mode: the loss and every adapter's gradient, each a tensor of its own."""
+    v, parts = {"GRADS": "UNTESTED", "strict": {}}, []
+    for t in tokens:
+        recs = [r for r in (doc or {}).get("steps", []) if r["tokens"] == t]
+        seen = [[float(r["loss"]).hex(), *r["grads"]] for r in recs]
+        if [r["arm"] for r in recs] != list(STRICT) or not all(finite(r["loss"]) for r in recs) or not all(
+                len(x) == len(doc["names"]) + 1 > 1 and all(isinstance(d, str) for d in x) for x in seen):
+            v["strict_defect"] = f"{t} tokens: steps missing, out of order, or without their gradients"
+            parts.append("UNTESTED")
+        elif not all(r["calls"].get("loop", 0) > 0 for r in recs):
+            v["strict_defect"] = f"{t} tokens: a step in which no call took the loop"
+            parts.append("UNTESTED")
+        else:
+            repeats, same = ([x == y for x, y in zip(seen[0], other)] for other in seen[1:])
+            parts.append(bits(repeats, same))
+            names = ["loss", *doc["names"]]
+            v["strict"][t] = {"tensors": len(names), "changed": [n for n, r, s in zip(names, repeats, same) if r and not s],
+                              "not_repeated": [n for n, r in zip(names, repeats) if not r], "loop_calls": [r["calls"]["loop"] for r in recs]}
+    v["GRADS"] = worst(parts)
     return v
 
 
 def read_steps(doc):
-    """Bars LOOP, STEP_4096, STEP_2048 and STEP_PEAK. The one-micro-batch loop is reported and read by no bar."""
-    v = {"LOOP": "UNTESTED", "STEP_4096": "UNTESTED", "STEP_2048": "UNTESTED", "STEP_PEAK": "UNTESTED", "steps": {}}
-    peaks = []
+    """Bars LOOP, STEP_4096, STEP_2048, STEP_TIME and STEP_PEAK. The one-micro-batch loop is reported and read by no bar."""
+    v = {"LOOP": "UNTESTED", "STEP_4096": "UNTESTED", "STEP_2048": "UNTESTED", "STEP_TIME": "UNTESTED", "STEP_PEAK": "UNTESTED", "steps": {}}
+    peaks, sides = [], []
     for t in TOKENS:
         recs = [r for r in (doc or {}).get("steps", []) if r["tokens"] == t]
         pooled = [r for r in recs if r["loop"] == "lm4"]
@@ -205,54 +265,77 @@ def read_steps(doc):
         if ratios is None or not all(finite(r["loss"]) and finite(r["peak_requested"]) and r["peak_requested"] > 0 for r in pooled):
             v["steps_defect"] = f"{t} tokens: steps missing, out of order, or a number that is not finite"
             continue
+        if not all(r["grads"] and all(isinstance(d, str) for d in r["grads"]) for r in pooled):
+            v["steps_defect"] = f"{t} tokens: a step without its gradients"
+            continue
         v[f"STEP_{t}"] = held(ratios, BAR_STEP[t], lambda x: [[r] for r in x])
+        sides.append(held(ratios, BAR_TIME, lambda x: [[r] for r in x]))
         share = [min(r["calls"].get("loop", 0), r["calls"].get("adm_byte_refused", 0)) / max(1, sum(n for k, n in r["calls"].items() if k[:4] != "adm_"))
                  for r in pooled]
         if t == max(TOKENS):
             v["LOOP"] = "HELD" if min(share) >= BAR_LOOP else "FALSIFIED"
         top = {arm: max(r["peak_requested"] for r in pooled if r["arm"] == arm) for arm in ("old", "new")}
         peaks.append(top["new"] <= top["old"] + BAR_PEAK)
-        old = {r["grads"] for r in pooled if r["arm"] == "old"}
+        old = {tuple(r["grads"]) for r in pooled if r["arm"] == "old"}
         one = [r for r in recs if r["loop"] == "lm1"]
         v["steps"][t] = {"ratios": ratios, "peak_with_update": {f"{r['loop']}-{r['arm']}": r["peak_requested"] for r in doc["warm"] if r["tokens"] == t}, "loop_share": [min(share), max(share)], "calls": pooled[0]["calls"], "peak": top,
                          "wall_s": {arm: statistics.median(r["wall_s"] for r in pooled if r["arm"] == arm) for arm in ("old", "new")},
                          "gradients": "the old body does not repeat itself" if len(old) != 1 else
-                         "the same bits" if {r["grads"] for r in pooled} == old else "other bits",
+                         "the same bits" if {tuple(r["grads"]) for r in pooled} == old else "other bits",
                          "one_micro_batch": {"wall_s": [r["wall_s"] for r in one], "peak": [r["peak_requested"] for r in one],
                                              "calls": one[0]["calls"] if one else None}}
-    if len(peaks) == len(TOKENS):
-        v["STEP_PEAK"] = "HELD" if all(peaks) else "FALSIFIED"
+    whole = len(peaks) == len(TOKENS)
+    v["STEP_PEAK"] = "FALSIFIED" if not all(peaks) else "HELD" if whole else "UNTESTED"
+    v["STEP_TIME"] = worst(sides + ["UNTESTED"] * (not whole))
     return v
+
+
+def careful(read, doc):
+    """A file that lacks a field, or holds the wrong kind of thing in one, reads nothing."""
+    try:
+        return read(doc)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, ZeroDivisionError) as e:
+        return read(None) | {read.__name__[5:] + "_defect": f"unreadable: {type(e).__name__} {e}"}
+
+
+def tests_that_changed_a_bit(path):
+    """How many of the card's tests failed with the words kernel/test_lora_delta_loop.py uses for a tensor that ``old`` repeats and ``new`` changes."""
+    with open(path, errors="replace") as f:
+        return len(re.findall(r"^E\s+AssertionError: BITS CHANGED", f.read(), re.M))
 
 
 def reduce(a):
     docs = {}
-    for name in ("calls", "steps"):
+    for name in ("calls", "strict", "steps"):
         try:
             with open(os.path.join(a.out, name + ".json")) as f:
                 docs[name] = json.load(f)
         except (OSError, ValueError):
             docs[name] = None
-        if docs[name] and docs[name]["smoke"]:
+        if not isinstance(docs[name], dict) or docs[name].get("smoke") is not False:
             docs[name] = None
-    v = read_calls(docs["calls"]) | read_steps(docs["steps"])
+    v = careful(read_calls, docs["calls"]) | careful(read_strict, docs["strict"]) | careful(read_steps, docs["steps"])
+    v["changed_in_tests"] = tests_that_changed_a_bit(a.tests)
+    if v["changed_in_tests"]:
+        v["BITS"] = "FALSIFIED"                                              # wherever the change was found
+    if any(s["gradients"] == "other bits" for s in v["steps"].values()):
+        v["GRADS"] = "FALSIFIED"                                             # as shipped: old repeated itself in every block, and new did not match it
     bars = {k: x for k, x in v.items() if k.isupper()}
-    v["may_merge"] = all(bars[k] == "HELD" for k in ("BITS", "PEAK", "CALLS", "STEP_PEAK")) and all(
-        s["gradients"] != "other bits" for s in v["steps"].values())
+    v["may_merge"] = all(bars[k] == "HELD" for k in MERGE)
     dump(a.out, "verdict.json", v)
     print("OLN_VERDICT " + json.dumps(bars | {"may_merge": v["may_merge"]}), flush=True)
-    return 0 if bars["BITS"] == "FALSIFIED" or "UNTESTED" not in bars.values() else 41
+    return 0 if "FALSIFIED" in (bars["BITS"], bars["GRADS"]) or "UNTESTED" not in bars.values() else 41
 
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("stage", choices=("calls", "step", "reduce"))
+    p.add_argument("stage", choices=("calls", "strict", "step", "reduce"))
     p.add_argument("--out", required=True)
-    for name in ("--model", "--data", "--data-sha", "--revision", "--e4b"):
+    for name in ("--model", "--data", "--data-sha", "--revision", "--e4b", "--tests"):
         p.add_argument(name)
     p.add_argument("--smoke", action="store_true")
     a = p.parse_args(argv)
-    return {"calls": calls_stage, "step": step_stage, "reduce": reduce}[a.stage](a)
+    return {"calls": calls_stage, "strict": strict_stage, "step": step_stage, "reduce": reduce}[a.stage](a)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 import copy
 import json
 import math
+import types
 
 import pytest
 import torch
@@ -22,7 +23,7 @@ def _call(dtype, dev="cpu", seed=0):
 
 def _run(arm, dtype, seen=None, dev="cpu"):
     x, A, B = _call(dtype, dev)
-    fn = X.refused_call(arm, Q._lora_delta_grouped_loop, [] if seen is None else seen)
+    fn = X.refused_call(arm, X.loop_body(Q), [] if seen is None else seen)
     out = fn(x, A, B, SIZES, [0, 1, 2, 3], 1.0)
     out.backward(torch.ones_like(out))
     return out.detach(), x.grad, A.grad, B.grad
@@ -50,11 +51,18 @@ def test_jitter_moves_every_value_one_place_and_leaves_the_gradient_rule(dtype, 
     step = jit[0].view(whole).long() - loop[0].view(whole).long()
     assert set(step.unique().tolist()) == {-1, 1}
     assert all(torch.equal(a, b) for a, b in zip(loop[1:], jit[1:]))        # the output's gradient is given, so only later layers can differ
-    fn = X.refused_call("jitter", Q._lora_delta_grouped_loop, [])
+    fn = X.refused_call("jitter", X.loop_body(Q), [])
     x, A, B = _call(dtype, dev)
     assert torch.equal(fn(x, A, B, SIZES, [0, 1, 2, 3]), fn(x, A, B, SIZES, [0, 1, 2, 3]))   # the recompute moves them the same way
     zero = X._Nudge.apply(torch.zeros(2, dtype=dtype), torch.tensor([-1, 1], dtype=torch.int8))
     assert zero.tolist() == [0.0, 0.0]
+
+
+def test_the_loop_arm_is_the_plain_autograd_body():
+    """Not the node that #623 put under the shipped name, or a later run would compare the buckets with another loop."""
+    assert X.loop_body(Q) is Q._lora_delta_loop_reference is not Q._lora_delta_grouped_loop
+    before = types.SimpleNamespace(_lora_delta_grouped_loop=print)
+    assert X.loop_body(before) is print
 
 
 def test_the_calls_are_kept_with_their_sizes():
@@ -67,7 +75,7 @@ def test_the_calls_are_kept_with_their_sizes():
 def test_a_refused_call_reaches_the_arm_and_the_buckets_do_not(arm, flag, calls, monkeypatch):
     x, A, B = (t.detach() for t in _call(torch.bfloat16))
     seen = []
-    monkeypatch.setattr(Q, "_lora_delta_grouped_loop", X.refused_call(arm, Q._lora_delta_grouped_loop, seen))
+    monkeypatch.setattr(Q, "_lora_delta_grouped_loop", X.refused_call(arm, X.loop_body(Q), seen))
     for k, v in {K.FLAG: flag, "NF4_QLORA_PAD_BYTES_LIMIT": str(4 * 9 * (12 + 7) * 2 - 1), "NF4_QLORA_PAD_BUCKETS_MIN_ROWS": "1"}.items():
         monkeypatch.setenv(k, v)
     assert Q.lora_delta_grouped(x, A, B, SIZES, [0, 1, 2, 3], 1.0).shape == (17, 7) and len(seen) == calls
