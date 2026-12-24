@@ -17,7 +17,7 @@ case "$me" in
   timeout) shift; exec "$@" ;;
   df) echo Avail; bad disk && echo 119G || echo 200G ;;
   sha256sum) bad staged && { echo "ds_alpaca.json: FAILED"; exit 1; }; [ "$(grep -c .)" = 3 ] ;;
-  nvidia-smi) echo "2850, 14001, 60, 0x0000000000000004" ;;
+  nvidia-smi) case "$*" in *=driver_version*) echo "${TRS_DRIVER-595.91.07}"; exit;; esac; echo "2850, 14001, 60, 0x0000000000000004" ;;
   git) bad clone && exit 1
     case "$*" in *rev-parse*) [ -s "$2/bench/real-tiles/trs_box.py" ] || { echo HEAD:kernel; exit 128; }
       set -- $(sed -n 's/^KIT="\(.*\)"$/\1/p' "$TRS_KIT/trs_run.sh"); bad other-kernels && { shift; set -- 1 "$@"; }; bad other-script && set -- "$1" "$2" "$3" "$4" "$5" 1
@@ -119,6 +119,13 @@ def test_the_reducers_word_is_the_runs(fail, code, tmp_path):
 def test_the_memory_floor_reads_the_smaller_of_host_and_container(mem, code, tmp_path):
     rc, calls, _ = _run(tmp_path, mem=mem)
     assert rc == code and (" burn " in calls) == (code == 0)
+
+
+@pytest.mark.parametrize("driver,code", [("580.65.06", 0), ("610.57.04", 0), ("614.99", 0), ("615.0", 18), ("615.71.09", 18), ("620.73.04", 18), ("1000.10", 18), ("", 18), ("61", 18),
+                                         ("[N/A]", 18), ("NVIDIA-SMI has failed", 18)])
+def test_a_new_driver_or_one_that_cannot_be_read_is_refused_before_the_burn(driver, code, tmp_path):
+    rc, calls, summary = _run(tmp_path, TRS_DRIVER=driver)
+    assert rc == code and (" burn " in calls) == (code == 0) and f"DRIVER {driver}" in summary and "forensics.txt" in os.listdir(tmp_path / "tc1")
 
 
 def test_the_clock_is_sampled_while_the_model_runs_and_not_after(tmp_path):

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Lane TRS: 64-row tiles in a real training step on one card, BOX side; the bars are in PREREG-trs.md. Speaks experts4bit-qlora's
+# Lane TRS: 64-row tiles in a real training step on one card, BOX side; the bars are in PREREG-trs.md, and its Amendment 1 holds. Speaks experts4bit-qlora's
 # bench/tc1/tc1_drive.sh contract (the nonce handshake, summary.txt, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce>), as that driver's
 # TC1_RUNNER with four files staged: this one, ds_alpaca.json, card_clock.py and card_clock_timed.py. Everything else runs from the clone at $GNF4_SHA.
 # Order, cheap first: the host and the card's clock, the install, the cap's tests, the gate (does a height change a bit?), the stop rule, a one-minute look at
 # what makes a row new, and only then the checkpoint and the model stage with bf16 adapters, its clock and its bars, and the same with fp32. Then the reducer.
 # A changed bit, the stop rule and a bar that fails with bf16 are results: the run ends 0 with its verdict. A bar without an answer ends it 19. Any failure
 # ends it at once and leaves no success marker. Codes are ones tc1_drive.sh passes on: 9 a lever, git, the wrong commit or the install; 12 the card or torch; 13 disk; 15 the checkpoint;
-# 18 CUDA, host memory, the power limit or the clock (the launcher looks for another machine on 13 and 18); 19 the tests failed on the card, or no answer;
+# 18 CUDA, host memory, the driver, the power limit or the clock (the launcher looks for another machine on 13 and 18); 19 the tests failed on the card, or no answer;
 # 29 a stage crashed; 78 a staged file; 130 interrupted.
 # Every stage has its own time limit, and none runs past the driver's deadline. No token is needed: launch with HF_TOKEN_FILE=/dev/null.
 # KIT is git's own names for the registered commit's kernel/ and the five scripts of PINNED, which import one another: another commit is refused. STAGED is sha256.
@@ -16,7 +16,7 @@ STAGED="5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb  ds_alp
 14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8  card_clock.py
 b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4  card_clock_timed.py"
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
-MIN_DISK_GB=120; MIN_RAM_GIB=72; FLOOR_MHZ=2700; STOCK_W=575
+MIN_DISK_GB=120; MIN_RAM_GIB=72; FLOOR_MHZ=2700; STOCK_W=575; NEW_DRIVER=615
 set -uo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 ROOT=${TRS_ROOT:-/root}; W=$ROOT/tc1; cd "$W" || exit 9          # TRS_ROOT and TRS_PROC are for test_trs_run.py
@@ -51,6 +51,10 @@ case "$card" in "2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090") ;; *) stop 12 "re
 [ "$(df -BG --output=avail "$ROOT" | tail -1 | tr -dc 0-9)" -ge "$MIN_DISK_GB" ] || stop 13 "less than $MIN_DISK_GB GB free"
 ram=$(ram_gib); log "HOST RAM $ram GiB"; [ "$ram" -ge "$MIN_RAM_GIB" ] || stop 18 "$ram GiB of host memory, less than $MIN_RAM_GIB"
 { nvidia-smi --query-gpu=name,memory.total,driver_version,enforced.power.limit --format=csv,noheader; lscpu | grep -E "Model name|^CPU\(s\)"; grep MemTotal "$PROC/proc/meminfo"; } > forensics.txt
+# From driver 615 on, an RTX 5090 sets the Reliability flag on every sample that no power cap limits, and the clock rule refuses it at any clock (Amendment 1).
+driver=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader -i 0 2>&1 | head -1); log "DRIVER $driver"
+[[ "$driver" =~ ^[1-9][0-9]{2}\.[0-9.]+$ ]] || stop 18 "the card's driver cannot be read"
+[ "${driver%%.*}" -lt "$NEW_DRIVER" ] || stop 18 "driver $driver: $NEW_DRIVER and newer are refused"
 timeout 180 python card_clock_timed.py burn --floor "$FLOOR_MHZ" --stock-watts "$STOCK_W" --out card_clock.json > logs/burn.log 2>&1; rc=$?
 grep -a "^CARD_CLOCK" logs/burn.log | cut -c1-2000 | tee -a summary.txt
 [ "$rc" = 0 ] || { [ -s card_clock.json ] || last logs/burn.log; stop 18 "the card's power limit or its clock under load is below the floor, or cannot be read"; }
