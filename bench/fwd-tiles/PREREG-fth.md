@@ -1,6 +1,8 @@
 # FTH: is a training step faster on an RTX 5090 when no forward tile is taller than 64 rows? (#621)
 
-**Status: draft, not registered, not run.** The registration is experts4bit-qlora's copy, pushed before a box starts.
+**Status: run, see [RESULTS-fth.md](RESULTS-fth.md).** This is the draft. The registration is
+[experts4bit-qlora's copy](https://github.com/pjordanandrsn/experts4bit-qlora/blob/4d6eb2526e23d70aa8dc6f044ac2326ff8d580ab/bench/fth/FTH-PREREG.md). It adds what an independent review asked for (the tests' own
+bit check, the crash rule, a true value exactly on a bar, what a HELD at 4,096 tokens licenses), the commit, and a closing section with the ceiling and the run's ids. Where the two differ, the registration counts.
 
 ## The question
 

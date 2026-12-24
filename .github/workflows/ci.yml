@@ -253,7 +253,7 @@ jobs:
 
       # The forward tile-cap lane's box script on a CPU, its verdict rule and the receipts its plan builds on. No reading comes from here.
       - name: fwd-tiles kit (CPU)
-        run: cd bench/fwd-tiles && PYTHONPATH=../../kernel python -m pytest test_fth.py test_fth_run.py -q
+        run: cd bench/fwd-tiles && PYTHONPATH=../../kernel python -m pytest test_fth.py test_fth_run.py test_fth_receipts.py -q
 
       # The static instruction counter (bench/sass_count): compiled for NVIDIA targets with triton's bundled ptxas, no
       # GPU. On this latest triton it checks STRUCTURE only: the MMA shape and count, no unroll, and weight loads

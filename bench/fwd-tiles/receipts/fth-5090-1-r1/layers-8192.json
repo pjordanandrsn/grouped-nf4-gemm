@@ -1,0 +1,8401 @@
+{
+ "smoke": false,
+ "tokens": 8192,
+ "torch": "2.8.0+cu128",
+ "gpu": "NVIDIA GeForce RTX 5090",
+ "layers": 8,
+ "cells": {
+  "bf16": {
+   "adapters": "bf16",
+   "tokens": 8192,
+   "paired": [
+    {
+     "ms": 445.11796114966273,
+     "peak": 2542776832,
+     "loss": 0.48469114303588867,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 0,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 445.1884371228516,
+     "peak": 2542776832,
+     "loss": 0.48469114303588867,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 0,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 431.51231203228235,
+     "peak": 2542782976,
+     "loss": 0.48469114303588867,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 0,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 421.3993127923459,
+     "peak": 2542776832,
+     "loss": 0.48469114303588867,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 0,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 405.63439205288887,
+     "peak": 2542782976,
+     "loss": 0.48469114303588867,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 0,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 445.3325350768864,
+     "peak": 2542897664,
+     "loss": 0.4112868309020996,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 1,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 445.51796303130686,
+     "peak": 2542897664,
+     "loss": 0.4112868309020996,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 1,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 431.128968950361,
+     "peak": 2542903808,
+     "loss": 0.4112868309020996,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 1,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 421.7617360409349,
+     "peak": 2542897664,
+     "loss": 0.4112868309020996,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 1,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 405.0789549946785,
+     "peak": 2542903808,
+     "loss": 0.4112868309020996,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 1,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 446.61540584638715,
+     "peak": 2540605952,
+     "loss": 1.0619643926620483,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 2,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 446.10874098725617,
+     "peak": 2540605952,
+     "loss": 1.0619643926620483,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 2,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 432.28018400259316,
+     "peak": 2540612096,
+     "loss": 1.0619643926620483,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 2,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 422.5226941052824,
+     "peak": 2540605952,
+     "loss": 1.0619643926620483,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 2,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 406.26749908551574,
+     "peak": 2540612096,
+     "loss": 1.0619643926620483,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 2,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 445.6680491566658,
+     "peak": 2560973312,
+     "loss": 0.3830490708351135,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 3,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 445.7035439554602,
+     "peak": 2560973312,
+     "loss": 0.3830490708351135,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 3,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 432.8209648374468,
+     "peak": 2560979456,
+     "loss": 0.3830490708351135,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 3,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 421.85601708479226,
+     "peak": 2560973312,
+     "loss": 0.3830490708351135,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 3,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 406.26189787872136,
+     "peak": 2560979456,
+     "loss": 0.3830490708351135,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 3,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 445.6902169622481,
+     "peak": 2541787648,
+     "loss": 0.39195892214775085,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 4,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 445.76717587187886,
+     "peak": 2541787648,
+     "loss": 0.39195892214775085,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 4,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 431.9696221500635,
+     "peak": 2541793792,
+     "loss": 0.39195892214775085,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 4,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 421.49358591996133,
+     "peak": 2541787648,
+     "loss": 0.39195892214775085,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 4,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 405.9867279138416,
+     "peak": 2541793792,
+     "loss": 0.39195892214775085,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 4,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 445.99613500759006,
+     "peak": 2538937856,
+     "loss": 0.3631519377231598,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 5,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 445.75189403258264,
+     "peak": 2538937856,
+     "loss": 0.3631519377231598,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 5,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 431.8908539135009,
+     "peak": 2538944000,
+     "loss": 0.3631519377231598,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 5,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 421.8015919905156,
+     "peak": 2538937856,
+     "loss": 0.3631519377231598,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 5,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 405.8552971109748,
+     "peak": 2538944000,
+     "loss": 0.3631519377231598,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 5,
+     "arm": "both",
+     "diff": 0.0
+    }
+   ],
+   "timed": [
+    {
+     "ms": 447.3602471407503,
+     "peak": 2657075712,
+     "loss": 0.3550649881362915,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 0,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 2550371124
+    },
+    {
+     "ms": 437.03936599195004,
+     "peak": 2657081856,
+     "loss": 0.3550649881362915,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 0,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 2550371124
+    },
+    {
+     "ms": 411.2551149446517,
+     "peak": 2657081856,
+     "loss": 0.3550649881362915,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 0,
+     "pos": 2,
+     "arm": "both",
+     "routing": 2550371124
+    },
+    {
+     "ms": 422.3595471121371,
+     "peak": 2657075712,
+     "loss": 0.3550649881362915,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 0,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 2550371124
+    },
+    {
+     "ms": 422.6053149905056,
+     "peak": 2657075712,
+     "loss": 0.3550649881362915,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 0,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 2550371124
+    },
+    {
+     "ms": 410.7311989646405,
+     "peak": 2657081856,
+     "loss": 0.3550649881362915,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 0,
+     "pos": 5,
+     "arm": "both",
+     "routing": 2550371124
+    },
+    {
+     "ms": 437.8150401171297,
+     "peak": 2657081856,
+     "loss": 0.3550649881362915,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 0,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 2550371124
+    },
+    {
+     "ms": 448.8550880923867,
+     "peak": 2657075712,
+     "loss": 0.3550649881362915,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 0,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 2550371124
+    },
+    {
+     "ms": 437.95218388549984,
+     "peak": 2651728384,
+     "loss": 0.40194591879844666,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 1,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 1791301414
+    },
+    {
+     "ms": 422.3718070425093,
+     "peak": 2651722240,
+     "loss": 0.40194591879844666,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 1,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 1791301414
+    },
+    {
+     "ms": 447.8463619016111,
+     "peak": 2651722240,
+     "loss": 0.40194591879844666,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 1,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 1791301414
+    },
+    {
+     "ms": 411.14524216391146,
+     "peak": 2651728384,
+     "loss": 0.40194591879844666,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 1,
+     "pos": 3,
+     "arm": "both",
+     "routing": 1791301414
+    },
+    {
+     "ms": 411.80028091184795,
+     "peak": 2651728384,
+     "loss": 0.40194591879844666,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 1,
+     "pos": 4,
+     "arm": "both",
+     "routing": 1791301414
+    },
+    {
+     "ms": 448.3531538862735,
+     "peak": 2651722240,
+     "loss": 0.40194591879844666,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 1,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 1791301414
+    },
+    {
+     "ms": 422.2002939786762,
+     "peak": 2651722240,
+     "loss": 0.40194591879844666,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 1,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 1791301414
+    },
+    {
+     "ms": 437.5107679516077,
+     "peak": 2651728384,
+     "loss": 0.40194591879844666,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 1,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 1791301414
+    },
+    {
+     "ms": 423.06980211287737,
+     "peak": 2631920128,
+     "loss": 0.357195645570755,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 2,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 634379780
+    },
+    {
+     "ms": 411.54254018329084,
+     "peak": 2631926272,
+     "loss": 0.357195645570755,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 2,
+     "pos": 1,
+     "arm": "both",
+     "routing": 634379780
+    },
+    {
+     "ms": 438.35575482808053,
+     "peak": 2631926272,
+     "loss": 0.357195645570755,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 2,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 634379780
+    },
+    {
+     "ms": 448.6936910543591,
+     "peak": 2631920128,
+     "loss": 0.357195645570755,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 2,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 634379780
+    },
+    {
+     "ms": 448.7173119559884,
+     "peak": 2631920128,
+     "loss": 0.357195645570755,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 2,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 634379780
+    },
+    {
+     "ms": 438.2594849448651,
+     "peak": 2631926272,
+     "loss": 0.357195645570755,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 2,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 634379780
+    },
+    {
+     "ms": 412.1181888040155,
+     "peak": 2631926272,
+     "loss": 0.357195645570755,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 2,
+     "pos": 6,
+     "arm": "both",
+     "routing": 634379780
+    },
+    {
+     "ms": 423.2955831103027,
+     "peak": 2631920128,
+     "loss": 0.357195645570755,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 2,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 634379780
+    },
+    {
+     "ms": 411.9570339098573,
+     "peak": 2635334144,
+     "loss": 0.4988260865211487,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 3,
+     "pos": 0,
+     "arm": "both",
+     "routing": 611762676
+    },
+    {
+     "ms": 448.9849649835378,
+     "peak": 2635328000,
+     "loss": 0.4988260865211487,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 3,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 611762676
+    },
+    {
+     "ms": 422.57615202106535,
+     "peak": 2635328000,
+     "loss": 0.4988260865211487,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 3,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 611762676
+    },
+    {
+     "ms": 437.690949998796,
+     "peak": 2635334144,
+     "loss": 0.4988260865211487,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 3,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 611762676
+    },
+    {
+     "ms": 438.5452629067004,
+     "peak": 2635334144,
+     "loss": 0.4988260865211487,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 3,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 611762676
+    },
+    {
+     "ms": 423.13836701214314,
+     "peak": 2635328000,
+     "loss": 0.4988260865211487,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 3,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 611762676
+    },
+    {
+     "ms": 448.8319249358028,
+     "peak": 2635328000,
+     "loss": 0.4988260865211487,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 3,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 611762676
+    },
+    {
+     "ms": 411.56413592398167,
+     "peak": 2635334144,
+     "loss": 0.4988260865211487,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 3,
+     "pos": 7,
+     "arm": "both",
+     "routing": 611762676
+    },
+    {
+     "ms": 448.7376061733812,
+     "peak": 2640449024,
+     "loss": 0.3917793929576874,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 4,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 806522370
+    },
+    {
+     "ms": 439.45218599401414,
+     "peak": 2640455168,
+     "loss": 0.3917793929576874,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 4,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 806522370
+    },
+    {
+     "ms": 412.0885031297803,
+     "peak": 2640455168,
+     "loss": 0.3917793929576874,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 4,
+     "pos": 2,
+     "arm": "both",
+     "routing": 806522370
+    },
+    {
+     "ms": 422.73806501179934,
+     "peak": 2640449024,
+     "loss": 0.3917793929576874,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 4,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 806522370
+    },
+    {
+     "ms": 422.3932360764593,
+     "peak": 2640449024,
+     "loss": 0.3917793929576874,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 4,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 806522370
+    },
+    {
+     "ms": 411.90658300183713,
+     "peak": 2640455168,
+     "loss": 0.3917793929576874,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 4,
+     "pos": 5,
+     "arm": "both",
+     "routing": 806522370
+    },
+    {
+     "ms": 439.0175079461187,
+     "peak": 2640455168,
+     "loss": 0.3917793929576874,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 4,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 806522370
+    },
+    {
+     "ms": 449.2682989221066,
+     "peak": 2640449024,
+     "loss": 0.3917793929576874,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 4,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 806522370
+    },
+    {
+     "ms": 438.5657000821084,
+     "peak": 2643825664,
+     "loss": 0.42553845047950745,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 5,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 2790832436
+    },
+    {
+     "ms": 422.6973869372159,
+     "peak": 2643801088,
+     "loss": 0.42553845047950745,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 5,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 2790832436
+    },
+    {
+     "ms": 448.4924010466784,
+     "peak": 2643813376,
+     "loss": 0.42553845047950745,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 5,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 2790832436
+    },
+    {
+     "ms": 411.9313769042492,
+     "peak": 2643800064,
+     "loss": 0.42553845047950745,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 5,
+     "pos": 3,
+     "arm": "both",
+     "routing": 2790832436
+    },
+    {
+     "ms": 412.15851600281894,
+     "peak": 2643800064,
+     "loss": 0.42553845047950745,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 5,
+     "pos": 4,
+     "arm": "both",
+     "routing": 2790832436
+    },
+    {
+     "ms": 448.9296111278236,
+     "peak": 2643813376,
+     "loss": 0.42553845047950745,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 5,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 2790832436
+    },
+    {
+     "ms": 422.6509789004922,
+     "peak": 2643801088,
+     "loss": 0.42553845047950745,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 5,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 2790832436
+    },
+    {
+     "ms": 438.374443911016,
+     "peak": 2643825664,
+     "loss": 0.42553845047950745,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 5,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 2790832436
+    },
+    {
+     "ms": 422.5611218716949,
+     "peak": 2645552640,
+     "loss": 0.36192038655281067,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 6,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 271589747
+    },
+    {
+     "ms": 412.2827257961035,
+     "peak": 2645558784,
+     "loss": 0.36192038655281067,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 6,
+     "pos": 1,
+     "arm": "both",
+     "routing": 271589747
+    },
+    {
+     "ms": 439.63302904739976,
+     "peak": 2645558784,
+     "loss": 0.36192038655281067,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 6,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 271589747
+    },
+    {
+     "ms": 449.1163969505578,
+     "peak": 2645552640,
+     "loss": 0.36192038655281067,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 6,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 271589747
+    },
+    {
+     "ms": 448.9901571068913,
+     "peak": 2645552640,
+     "loss": 0.36192038655281067,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 6,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 271589747
+    },
+    {
+     "ms": 439.4215610809624,
+     "peak": 2645558784,
+     "loss": 0.36192038655281067,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 6,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 271589747
+    },
+    {
+     "ms": 413.03605888970196,
+     "peak": 2645558784,
+     "loss": 0.36192038655281067,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 6,
+     "pos": 6,
+     "arm": "both",
+     "routing": 271589747
+    },
+    {
+     "ms": 422.763453098014,
+     "peak": 2645552640,
+     "loss": 0.36192038655281067,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 6,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 271589747
+    },
+    {
+     "ms": 412.10161498747766,
+     "peak": 2641412096,
+     "loss": 0.44797074794769287,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 7,
+     "pos": 0,
+     "arm": "both",
+     "routing": 1131729653
+    },
+    {
+     "ms": 449.09948110580444,
+     "peak": 2641425408,
+     "loss": 0.44797074794769287,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 7,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 1131729653
+    },
+    {
+     "ms": 422.68920107744634,
+     "peak": 2641413120,
+     "loss": 0.44797074794769287,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 7,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 1131729653
+    },
+    {
+     "ms": 438.6060310062021,
+     "peak": 2641437696,
+     "loss": 0.44797074794769287,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 7,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 1131729653
+    },
+    {
+     "ms": 439.02803189121187,
+     "peak": 2641437696,
+     "loss": 0.44797074794769287,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 7,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 1131729653
+    },
+    {
+     "ms": 422.6153458002955,
+     "peak": 2641413120,
+     "loss": 0.44797074794769287,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 7,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 1131729653
+    },
+    {
+     "ms": 448.60744988545775,
+     "peak": 2641425408,
+     "loss": 0.44797074794769287,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 7,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 1131729653
+    },
+    {
+     "ms": 412.0004940778017,
+     "peak": 2641412096,
+     "loss": 0.44797074794769287,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 7,
+     "pos": 7,
+     "arm": "both",
+     "routing": 1131729653
+    },
+    {
+     "ms": 448.9299941342324,
+     "peak": 2630834688,
+     "loss": 9.633315086364746,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 8,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 2015918562
+    },
+    {
+     "ms": 438.8860759790987,
+     "peak": 2630840832,
+     "loss": 9.633315086364746,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 8,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 2015918562
+    },
+    {
+     "ms": 412.6684518996626,
+     "peak": 2630840832,
+     "loss": 9.633315086364746,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 8,
+     "pos": 2,
+     "arm": "both",
+     "routing": 2015918562
+    },
+    {
+     "ms": 422.9651470668614,
+     "peak": 2630834688,
+     "loss": 9.633315086364746,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 8,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 2015918562
+    },
+    {
+     "ms": 422.5759110413492,
+     "peak": 2630834688,
+     "loss": 9.633315086364746,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 8,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 2015918562
+    },
+    {
+     "ms": 411.87920910306275,
+     "peak": 2630840832,
+     "loss": 9.633315086364746,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 8,
+     "pos": 5,
+     "arm": "both",
+     "routing": 2015918562
+    },
+    {
+     "ms": 439.2186210025102,
+     "peak": 2630840832,
+     "loss": 9.633315086364746,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 8,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 2015918562
+    },
+    {
+     "ms": 449.15153412148356,
+     "peak": 2630834688,
+     "loss": 9.633315086364746,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 8,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 2015918562
+    },
+    {
+     "ms": 439.53941692598164,
+     "peak": 2641124864,
+     "loss": 0.4340619742870331,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 9,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 4209282173
+    },
+    {
+     "ms": 423.8902770448476,
+     "peak": 2641118720,
+     "loss": 0.4340619742870331,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 9,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 4209282173
+    },
+    {
+     "ms": 449.8704329598695,
+     "peak": 2641118720,
+     "loss": 0.4340619742870331,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 9,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 4209282173
+    },
+    {
+     "ms": 412.8384510986507,
+     "peak": 2641124864,
+     "loss": 0.4340619742870331,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 9,
+     "pos": 3,
+     "arm": "both",
+     "routing": 4209282173
+    },
+    {
+     "ms": 413.02939085289836,
+     "peak": 2641124864,
+     "loss": 0.4340619742870331,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 9,
+     "pos": 4,
+     "arm": "both",
+     "routing": 4209282173
+    },
+    {
+     "ms": 450.16934419982135,
+     "peak": 2641118720,
+     "loss": 0.4340619742870331,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 9,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 4209282173
+    },
+    {
+     "ms": 423.8212611526251,
+     "peak": 2641118720,
+     "loss": 0.4340619742870331,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 9,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 4209282173
+    },
+    {
+     "ms": 439.1155589837581,
+     "peak": 2641124864,
+     "loss": 0.4340619742870331,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 9,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 4209282173
+    },
+    {
+     "ms": 423.1392340734601,
+     "peak": 2640710144,
+     "loss": 0.3981715738773346,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 10,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 193900150
+    },
+    {
+     "ms": 411.9655890390277,
+     "peak": 2640709120,
+     "loss": 0.3981715738773346,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 10,
+     "pos": 1,
+     "arm": "both",
+     "routing": 193900150
+    },
+    {
+     "ms": 439.0815971419215,
+     "peak": 2640747008,
+     "loss": 0.3981715738773346,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 10,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 193900150
+    },
+    {
+     "ms": 449.4625669904053,
+     "peak": 2640734720,
+     "loss": 0.3981715738773346,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 10,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 193900150
+    },
+    {
+     "ms": 449.3482350371778,
+     "peak": 2640734720,
+     "loss": 0.3981715738773346,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 10,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 193900150
+    },
+    {
+     "ms": 438.9279121533036,
+     "peak": 2640747008,
+     "loss": 0.3981715738773346,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 10,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 193900150
+    },
+    {
+     "ms": 412.9420989193022,
+     "peak": 2640709120,
+     "loss": 0.3981715738773346,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 10,
+     "pos": 6,
+     "arm": "both",
+     "routing": 193900150
+    },
+    {
+     "ms": 423.15123206935823,
+     "peak": 2640710144,
+     "loss": 0.3981715738773346,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 10,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 193900150
+    },
+    {
+     "ms": 412.4628980644047,
+     "peak": 2637606400,
+     "loss": 2.641498327255249,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 11,
+     "pos": 0,
+     "arm": "both",
+     "routing": 492647889
+    },
+    {
+     "ms": 449.9323961790651,
+     "peak": 2637632000,
+     "loss": 2.641498327255249,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 11,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 492647889
+    },
+    {
+     "ms": 423.4989369288087,
+     "peak": 2637607424,
+     "loss": 2.641498327255249,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 11,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 492647889
+    },
+    {
+     "ms": 438.99364909157157,
+     "peak": 2637644288,
+     "loss": 2.641498327255249,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 11,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 492647889
+    },
+    {
+     "ms": 439.1171080060303,
+     "peak": 2637644288,
+     "loss": 2.641498327255249,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 11,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 492647889
+    },
+    {
+     "ms": 423.7407899927348,
+     "peak": 2637607424,
+     "loss": 2.641498327255249,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 11,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 492647889
+    },
+    {
+     "ms": 449.7818991076201,
+     "peak": 2637632000,
+     "loss": 2.641498327255249,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 11,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 492647889
+    },
+    {
+     "ms": 413.0209458526224,
+     "peak": 2637606400,
+     "loss": 2.641498327255249,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 11,
+     "pos": 7,
+     "arm": "both",
+     "routing": 492647889
+    },
+    {
+     "ms": 449.56493098288774,
+     "peak": 2641230336,
+     "loss": 1.3459141254425049,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 12,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 3114053607
+    },
+    {
+     "ms": 438.8439489994198,
+     "peak": 2641236480,
+     "loss": 1.3459141254425049,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 12,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 3114053607
+    },
+    {
+     "ms": 412.40949905477464,
+     "peak": 2641236480,
+     "loss": 1.3459141254425049,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 12,
+     "pos": 2,
+     "arm": "both",
+     "routing": 3114053607
+    },
+    {
+     "ms": 422.9062770027667,
+     "peak": 2641230336,
+     "loss": 1.3459141254425049,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 12,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 3114053607
+    },
+    {
+     "ms": 422.8098790626973,
+     "peak": 2641230336,
+     "loss": 1.3459141254425049,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 12,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 3114053607
+    },
+    {
+     "ms": 411.7692478466779,
+     "peak": 2641236480,
+     "loss": 1.3459141254425049,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 12,
+     "pos": 5,
+     "arm": "both",
+     "routing": 3114053607
+    },
+    {
+     "ms": 439.0128590166569,
+     "peak": 2641236480,
+     "loss": 1.3459141254425049,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 12,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 3114053607
+    },
+    {
+     "ms": 449.4636089075357,
+     "peak": 2641230336,
+     "loss": 1.3459141254425049,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 12,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 3114053607
+    },
+    {
+     "ms": 439.1042869538069,
+     "peak": 2644069888,
+     "loss": 0.399927020072937,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 13,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 3574414383
+    },
+    {
+     "ms": 423.2208780013025,
+     "peak": 2644063744,
+     "loss": 0.399927020072937,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 13,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 3574414383
+    },
+    {
+     "ms": 449.0061530377716,
+     "peak": 2644063744,
+     "loss": 0.399927020072937,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 13,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 3574414383
+    },
+    {
+     "ms": 412.4177109915763,
+     "peak": 2644069888,
+     "loss": 0.399927020072937,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 13,
+     "pos": 3,
+     "arm": "both",
+     "routing": 3574414383
+    },
+    {
+     "ms": 412.58534602820873,
+     "peak": 2644069888,
+     "loss": 0.399927020072937,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 13,
+     "pos": 4,
+     "arm": "both",
+     "routing": 3574414383
+    },
+    {
+     "ms": 449.1520340088755,
+     "peak": 2644063744,
+     "loss": 0.399927020072937,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 13,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 3574414383
+    },
+    {
+     "ms": 422.96421085484326,
+     "peak": 2644063744,
+     "loss": 0.399927020072937,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 13,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 3574414383
+    },
+    {
+     "ms": 438.6292900890112,
+     "peak": 2644069888,
+     "loss": 0.399927020072937,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 13,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 3574414383
+    },
+    {
+     "ms": 423.7768838647753,
+     "peak": 2654421504,
+     "loss": 0.4274120628833771,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 14,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 2921169455
+    },
+    {
+     "ms": 412.2446810360998,
+     "peak": 2654427648,
+     "loss": 0.4274120628833771,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 14,
+     "pos": 1,
+     "arm": "both",
+     "routing": 2921169455
+    },
+    {
+     "ms": 439.2101929988712,
+     "peak": 2654427648,
+     "loss": 0.4274120628833771,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 14,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 2921169455
+    },
+    {
+     "ms": 450.14868094585836,
+     "peak": 2654421504,
+     "loss": 0.4274120628833771,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 14,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 2921169455
+    },
+    {
+     "ms": 449.8273190110922,
+     "peak": 2654421504,
+     "loss": 0.4274120628833771,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 14,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 2921169455
+    },
+    {
+     "ms": 439.03601984493434,
+     "peak": 2654427648,
+     "loss": 0.4274120628833771,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 14,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 2921169455
+    },
+    {
+     "ms": 412.97737299464643,
+     "peak": 2654427648,
+     "loss": 0.4274120628833771,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 14,
+     "pos": 6,
+     "arm": "both",
+     "routing": 2921169455
+    },
+    {
+     "ms": 423.8792120013386,
+     "peak": 2654421504,
+     "loss": 0.4274120628833771,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 14,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 2921169455
+    },
+    {
+     "ms": 412.9380399826914,
+     "peak": 2640105472,
+     "loss": 1.08912992477417,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 15,
+     "pos": 0,
+     "arm": "both",
+     "routing": 1118872391
+    },
+    {
+     "ms": 449.8988089617342,
+     "peak": 2640118784,
+     "loss": 1.08912992477417,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 15,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 1118872391
+    },
+    {
+     "ms": 423.615668900311,
+     "peak": 2640106496,
+     "loss": 1.08912992477417,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 15,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 1118872391
+    },
+    {
+     "ms": 438.9511540066451,
+     "peak": 2640131072,
+     "loss": 1.08912992477417,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 15,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 1118872391
+    },
+    {
+     "ms": 439.4737328402698,
+     "peak": 2640131072,
+     "loss": 1.08912992477417,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 15,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 1118872391
+    },
+    {
+     "ms": 423.60145784914494,
+     "peak": 2640106496,
+     "loss": 1.08912992477417,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 15,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 1118872391
+    },
+    {
+     "ms": 449.3355839513242,
+     "peak": 2640118784,
+     "loss": 1.08912992477417,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 15,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 1118872391
+    },
+    {
+     "ms": 412.37666085362434,
+     "peak": 2640105472,
+     "loss": 1.08912992477417,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 15,
+     "pos": 7,
+     "arm": "both",
+     "routing": 1118872391
+    },
+    {
+     "ms": 449.7919019777328,
+     "peak": 2630298112,
+     "loss": 0.7683712244033813,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 16,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 3037685324
+    },
+    {
+     "ms": 439.0492020174861,
+     "peak": 2630304256,
+     "loss": 0.7683712244033813,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 16,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 3037685324
+    },
+    {
+     "ms": 412.6132589299232,
+     "peak": 2630304256,
+     "loss": 0.7683712244033813,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 16,
+     "pos": 2,
+     "arm": "both",
+     "routing": 3037685324
+    },
+    {
+     "ms": 424.62256108410656,
+     "peak": 2630298112,
+     "loss": 0.7683712244033813,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 16,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 3037685324
+    },
+    {
+     "ms": 424.09496498294175,
+     "peak": 2630298112,
+     "loss": 0.7683712244033813,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 16,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 3037685324
+    },
+    {
+     "ms": 412.2649000491947,
+     "peak": 2630304256,
+     "loss": 0.7683712244033813,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 16,
+     "pos": 5,
+     "arm": "both",
+     "routing": 3037685324
+    },
+    {
+     "ms": 439.2583230510354,
+     "peak": 2630304256,
+     "loss": 0.7683712244033813,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 16,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 3037685324
+    },
+    {
+     "ms": 449.9132561031729,
+     "peak": 2630298112,
+     "loss": 0.7683712244033813,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 16,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 3037685324
+    },
+    {
+     "ms": 439.12100815214217,
+     "peak": 2635025920,
+     "loss": 0.36882510781288147,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 17,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 1482720364
+    },
+    {
+     "ms": 423.3780629001558,
+     "peak": 2635019776,
+     "loss": 0.36882510781288147,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 17,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 1482720364
+    },
+    {
+     "ms": 449.1724770050496,
+     "peak": 2635019776,
+     "loss": 0.36882510781288147,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 17,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 1482720364
+    },
+    {
+     "ms": 412.56595496088266,
+     "peak": 2635025920,
+     "loss": 0.36882510781288147,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 17,
+     "pos": 3,
+     "arm": "both",
+     "routing": 1482720364
+    },
+    {
+     "ms": 412.8271541558206,
+     "peak": 2635025920,
+     "loss": 0.36882510781288147,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 17,
+     "pos": 4,
+     "arm": "both",
+     "routing": 1482720364
+    },
+    {
+     "ms": 449.4106201454997,
+     "peak": 2635019776,
+     "loss": 0.36882510781288147,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 17,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 1482720364
+    },
+    {
+     "ms": 423.23973192833364,
+     "peak": 2635019776,
+     "loss": 0.36882510781288147,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 17,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 1482720364
+    },
+    {
+     "ms": 438.6693181004375,
+     "peak": 2635025920,
+     "loss": 0.36882510781288147,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 17,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 1482720364
+    },
+    {
+     "ms": 423.2896789908409,
+     "peak": 2627335168,
+     "loss": 0.38254278898239136,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 18,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 3391219598
+    },
+    {
+     "ms": 411.97440191172063,
+     "peak": 2627334144,
+     "loss": 0.38254278898239136,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 18,
+     "pos": 1,
+     "arm": "both",
+     "routing": 3391219598
+    },
+    {
+     "ms": 439.0489268116653,
+     "peak": 2627359744,
+     "loss": 0.38254278898239136,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 18,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 3391219598
+    },
+    {
+     "ms": 449.39493387937546,
+     "peak": 2627347456,
+     "loss": 0.38254278898239136,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 18,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 3391219598
+    },
+    {
+     "ms": 449.27713787183166,
+     "peak": 2627347456,
+     "loss": 0.38254278898239136,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 18,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 3391219598
+    },
+    {
+     "ms": 438.67607810534537,
+     "peak": 2627359744,
+     "loss": 0.38254278898239136,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 18,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 3391219598
+    },
+    {
+     "ms": 412.59512305259705,
+     "peak": 2627334144,
+     "loss": 0.38254278898239136,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 18,
+     "pos": 6,
+     "arm": "both",
+     "routing": 3391219598
+    },
+    {
+     "ms": 423.4641161747277,
+     "peak": 2627335168,
+     "loss": 0.38254278898239136,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 18,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 3391219598
+    },
+    {
+     "ms": 412.47277799993753,
+     "peak": 2656678400,
+     "loss": 0.3689364194869995,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 19,
+     "pos": 0,
+     "arm": "both",
+     "routing": 2827429235
+    },
+    {
+     "ms": 449.5607118587941,
+     "peak": 2656672256,
+     "loss": 0.3689364194869995,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 19,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 2827429235
+    },
+    {
+     "ms": 423.1666261330247,
+     "peak": 2656672256,
+     "loss": 0.3689364194869995,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 19,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 2827429235
+    },
+    {
+     "ms": 438.423020998016,
+     "peak": 2656678400,
+     "loss": 0.3689364194869995,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 19,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 2827429235
+    },
+    {
+     "ms": 439.14373498409986,
+     "peak": 2656678400,
+     "loss": 0.3689364194869995,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 19,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 2827429235
+    },
+    {
+     "ms": 423.3438449446112,
+     "peak": 2656672256,
+     "loss": 0.3689364194869995,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 19,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 2827429235
+    },
+    {
+     "ms": 449.61481005884707,
+     "peak": 2656672256,
+     "loss": 0.3689364194869995,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 19,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 2827429235
+    },
+    {
+     "ms": 412.0946859475225,
+     "peak": 2656678400,
+     "loss": 0.3689364194869995,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 19,
+     "pos": 7,
+     "arm": "both",
+     "routing": 2827429235
+    },
+    {
+     "ms": 449.5008720550686,
+     "peak": 2645635584,
+     "loss": 0.5102991461753845,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 20,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 3762285528
+    },
+    {
+     "ms": 438.6153118684888,
+     "peak": 2645641728,
+     "loss": 0.5102991461753845,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 20,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 3762285528
+    },
+    {
+     "ms": 412.6300159841776,
+     "peak": 2645641728,
+     "loss": 0.5102991461753845,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 20,
+     "pos": 2,
+     "arm": "both",
+     "routing": 3762285528
+    },
+    {
+     "ms": 423.86001418344676,
+     "peak": 2645635584,
+     "loss": 0.5102991461753845,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 20,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 3762285528
+    },
+    {
+     "ms": 423.82045183330774,
+     "peak": 2645635584,
+     "loss": 0.5102991461753845,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 20,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 3762285528
+    },
+    {
+     "ms": 412.1751980856061,
+     "peak": 2645641728,
+     "loss": 0.5102991461753845,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 20,
+     "pos": 5,
+     "arm": "both",
+     "routing": 3762285528
+    },
+    {
+     "ms": 439.11058199591935,
+     "peak": 2645641728,
+     "loss": 0.5102991461753845,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 20,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 3762285528
+    },
+    {
+     "ms": 450.01633698120713,
+     "peak": 2645635584,
+     "loss": 0.5102991461753845,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 20,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 3762285528
+    },
+    {
+     "ms": 439.5071791950613,
+     "peak": 2644079616,
+     "loss": 0.5039286613464355,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 21,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 2843401286
+    },
+    {
+     "ms": 423.57285087928176,
+     "peak": 2644055040,
+     "loss": 0.5039286613464355,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 21,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 2843401286
+    },
+    {
+     "ms": 449.2118798661977,
+     "peak": 2644067328,
+     "loss": 0.5039286613464355,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 21,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 2843401286
+    },
+    {
+     "ms": 412.4719500541687,
+     "peak": 2644054016,
+     "loss": 0.5039286613464355,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 21,
+     "pos": 3,
+     "arm": "both",
+     "routing": 2843401286
+    },
+    {
+     "ms": 413.07259583845735,
+     "peak": 2644054016,
+     "loss": 0.5039286613464355,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 21,
+     "pos": 4,
+     "arm": "both",
+     "routing": 2843401286
+    },
+    {
+     "ms": 449.6412940789014,
+     "peak": 2644067328,
+     "loss": 0.5039286613464355,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 21,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 2843401286
+    },
+    {
+     "ms": 423.2988858129829,
+     "peak": 2644055040,
+     "loss": 0.5039286613464355,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 21,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 2843401286
+    },
+    {
+     "ms": 438.7846440076828,
+     "peak": 2644079616,
+     "loss": 0.5039286613464355,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 21,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 2843401286
+    },
+    {
+     "ms": 423.92757907509804,
+     "peak": 2641812992,
+     "loss": 0.44041281938552856,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 22,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 391762665
+    },
+    {
+     "ms": 412.0842688716948,
+     "peak": 2641819136,
+     "loss": 0.44041281938552856,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 22,
+     "pos": 1,
+     "arm": "both",
+     "routing": 391762665
+    },
+    {
+     "ms": 439.1931660939008,
+     "peak": 2641819136,
+     "loss": 0.44041281938552856,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 22,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 391762665
+    },
+    {
+     "ms": 450.3740679938346,
+     "peak": 2641812992,
+     "loss": 0.44041281938552856,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 22,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 391762665
+    },
+    {
+     "ms": 449.7167600784451,
+     "peak": 2641812992,
+     "loss": 0.44041281938552856,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 22,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 391762665
+    },
+    {
+     "ms": 438.9744258951396,
+     "peak": 2641819136,
+     "loss": 0.44041281938552856,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 22,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 391762665
+    },
+    {
+     "ms": 412.64247987419367,
+     "peak": 2641819136,
+     "loss": 0.44041281938552856,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 22,
+     "pos": 6,
+     "arm": "both",
+     "routing": 391762665
+    },
+    {
+     "ms": 423.8296840339899,
+     "peak": 2641812992,
+     "loss": 0.44041281938552856,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 22,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 391762665
+    },
+    {
+     "ms": 412.70387917757034,
+     "peak": 2643654144,
+     "loss": 1.0807214975357056,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 23,
+     "pos": 0,
+     "arm": "both",
+     "routing": 3576584756
+    },
+    {
+     "ms": 449.28674795664847,
+     "peak": 2643648000,
+     "loss": 1.0807214975357056,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 23,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 3576584756
+    },
+    {
+     "ms": 423.15171589143574,
+     "peak": 2643648000,
+     "loss": 1.0807214975357056,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 23,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 3576584756
+    },
+    {
+     "ms": 438.55532514862716,
+     "peak": 2643654144,
+     "loss": 1.0807214975357056,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 23,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 3576584756
+    },
+    {
+     "ms": 439.1789778601378,
+     "peak": 2643654144,
+     "loss": 1.0807214975357056,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 23,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 3576584756
+    },
+    {
+     "ms": 423.4609960112721,
+     "peak": 2643648000,
+     "loss": 1.0807214975357056,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 23,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 3576584756
+    },
+    {
+     "ms": 448.95055796951056,
+     "peak": 2643648000,
+     "loss": 1.0807214975357056,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 23,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 3576584756
+    },
+    {
+     "ms": 412.3425860889256,
+     "peak": 2643654144,
+     "loss": 1.0807214975357056,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 23,
+     "pos": 7,
+     "arm": "both",
+     "routing": 3576584756
+    }
+   ]
+  },
+  "fp32": {
+   "adapters": "fp32",
+   "tokens": 8192,
+   "paired": [
+    {
+     "ms": 662.7302069682628,
+     "peak": 3923780608,
+     "loss": 0.47966888546943665,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 0,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 570.0028820428997,
+     "peak": 3923780608,
+     "loss": 0.47966888546943665,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 0,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 556.8270690273494,
+     "peak": 3923792896,
+     "loss": 0.47966888546943665,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 0,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 546.0400809533894,
+     "peak": 3923743744,
+     "loss": 0.47966888546943665,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 0,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 530.7829978410155,
+     "peak": 3923732480,
+     "loss": 0.47966888546943665,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 0,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 723.0298249050975,
+     "peak": 3909173248,
+     "loss": 1.5718584060668945,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 1,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 570.6617629621178,
+     "peak": 3909173248,
+     "loss": 1.5718584060668945,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 1,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 556.9093590602279,
+     "peak": 3909185536,
+     "loss": 1.5718584060668945,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 1,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 546.4861011132598,
+     "peak": 3909136384,
+     "loss": 1.5718584060668945,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 1,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 530.6448440533131,
+     "peak": 3909125120,
+     "loss": 1.5718584060668945,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 1,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 653.1346368137747,
+     "peak": 3930780672,
+     "loss": 0.40343818068504333,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 2,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 569.5632200222462,
+     "peak": 3930780672,
+     "loss": 0.40343818068504333,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 2,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 566.7178409639746,
+     "peak": 3930792960,
+     "loss": 0.40343818068504333,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 2,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 545.6753200851381,
+     "peak": 3930743808,
+     "loss": 0.40343818068504333,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 2,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 530.134464846924,
+     "peak": 3930732544,
+     "loss": 0.40343818068504333,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 2,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 712.7775431144983,
+     "peak": 3897624576,
+     "loss": 10.469393730163574,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 3,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 569.536339957267,
+     "peak": 3897624576,
+     "loss": 10.469393730163574,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 3,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 556.3233939465135,
+     "peak": 3897636864,
+     "loss": 10.469393730163574,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 3,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 546.0617588832974,
+     "peak": 3897587712,
+     "loss": 10.469393730163574,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 3,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 530.2786161191761,
+     "peak": 3897576448,
+     "loss": 10.469393730163574,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 3,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 676.8589150160551,
+     "peak": 3932894208,
+     "loss": 0.6605595350265503,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 4,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 569.2631469573826,
+     "peak": 3932894208,
+     "loss": 0.6605595350265503,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 4,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 555.5100138299167,
+     "peak": 3932906496,
+     "loss": 0.6605595350265503,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 4,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 545.4366959165782,
+     "peak": 3932857344,
+     "loss": 0.6605595350265503,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 4,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 529.6839599031955,
+     "peak": 3932846080,
+     "loss": 0.6605595350265503,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 4,
+     "arm": "both",
+     "diff": 0.0
+    },
+    {
+     "ms": 725.2342088613659,
+     "peak": 3926362112,
+     "loss": 1.0310108661651611,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 5,
+     "arm": "reuse",
+     "diff": 0.0
+    },
+    {
+     "ms": 569.8093799874187,
+     "peak": 3926362112,
+     "loss": 1.0310108661651611,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 5,
+     "arm": "again",
+     "diff": 0.0
+    },
+    {
+     "ms": 555.993823101744,
+     "peak": 3926374400,
+     "loss": 1.0310108661651611,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "draw": 5,
+     "arm": "cap",
+     "diff": 0.0
+    },
+    {
+     "ms": 546.0350068751723,
+     "peak": 3926325248,
+     "loss": 1.0310108661651611,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 5,
+     "arm": "dgrad",
+     "diff": 0.0
+    },
+    {
+     "ms": 530.2330730482936,
+     "peak": 3926313984,
+     "loss": 1.0310108661651611,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "draw": 5,
+     "arm": "both",
+     "diff": 0.0
+    }
+   ],
+   "timed": [
+    {
+     "ms": 569.6148599963635,
+     "peak": 3897779200,
+     "loss": 0.4212895929813385,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 0,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 3962570386
+    },
+    {
+     "ms": 558.7491060141474,
+     "peak": 3897791488,
+     "loss": 0.4212895929813385,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 0,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 3962570386
+    },
+    {
+     "ms": 534.1368010267615,
+     "peak": 3897731072,
+     "loss": 0.4212895929813385,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 0,
+     "pos": 2,
+     "arm": "both",
+     "routing": 3962570386
+    },
+    {
+     "ms": 545.7580850925297,
+     "peak": 3897742336,
+     "loss": 0.4212895929813385,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 0,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 3962570386
+    },
+    {
+     "ms": 545.2414690516889,
+     "peak": 3897742336,
+     "loss": 0.4212895929813385,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 0,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 3962570386
+    },
+    {
+     "ms": 531.4903280232102,
+     "peak": 3897731072,
+     "loss": 0.4212895929813385,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 0,
+     "pos": 5,
+     "arm": "both",
+     "routing": 3962570386
+    },
+    {
+     "ms": 560.4072140995413,
+     "peak": 3897791488,
+     "loss": 0.4212895929813385,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 0,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 3962570386
+    },
+    {
+     "ms": 571.1479980964214,
+     "peak": 3897779200,
+     "loss": 0.4212895929813385,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 0,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 3962570386
+    },
+    {
+     "ms": 561.8231419939548,
+     "peak": 3936468992,
+     "loss": 0.4414694309234619,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 1,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 3437704956
+    },
+    {
+     "ms": 547.421642113477,
+     "peak": 3936419840,
+     "loss": 0.4414694309234619,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 1,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 3437704956
+    },
+    {
+     "ms": 571.7573270667344,
+     "peak": 3936456704,
+     "loss": 0.4414694309234619,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 1,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 3437704956
+    },
+    {
+     "ms": 534.9508030340075,
+     "peak": 3936408576,
+     "loss": 0.4414694309234619,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 1,
+     "pos": 3,
+     "arm": "both",
+     "routing": 3437704956
+    },
+    {
+     "ms": 535.6667349115014,
+     "peak": 3936408576,
+     "loss": 0.4414694309234619,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 1,
+     "pos": 4,
+     "arm": "both",
+     "routing": 3437704956
+    },
+    {
+     "ms": 572.883372893557,
+     "peak": 3936456704,
+     "loss": 0.4414694309234619,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 1,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 3437704956
+    },
+    {
+     "ms": 547.4305951502174,
+     "peak": 3936419840,
+     "loss": 0.4414694309234619,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 1,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 3437704956
+    },
+    {
+     "ms": 560.7619190122932,
+     "peak": 3936468992,
+     "loss": 0.4414694309234619,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 1,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 3437704956
+    },
+    {
+     "ms": 548.9576631225646,
+     "peak": 3904379904,
+     "loss": 0.4663143754005432,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 2,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 1004400921
+    },
+    {
+     "ms": 532.9477719496936,
+     "peak": 3904368640,
+     "loss": 0.4663143754005432,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 2,
+     "pos": 1,
+     "arm": "both",
+     "routing": 1004400921
+    },
+    {
+     "ms": 561.0300421249121,
+     "peak": 3904429056,
+     "loss": 0.4663143754005432,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 2,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 1004400921
+    },
+    {
+     "ms": 572.0940220635384,
+     "peak": 3904416768,
+     "loss": 0.4663143754005432,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 2,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 1004400921
+    },
+    {
+     "ms": 571.7444762121886,
+     "peak": 3904416768,
+     "loss": 0.4663143754005432,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 2,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 1004400921
+    },
+    {
+     "ms": 560.613124165684,
+     "peak": 3904429056,
+     "loss": 0.4663143754005432,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 2,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 1004400921
+    },
+    {
+     "ms": 535.2742390241474,
+     "peak": 3904368640,
+     "loss": 0.4663143754005432,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 2,
+     "pos": 6,
+     "arm": "both",
+     "routing": 1004400921
+    },
+    {
+     "ms": 546.5027571190149,
+     "peak": 3904379904,
+     "loss": 0.4663143754005432,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 2,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 1004400921
+    },
+    {
+     "ms": 540.213453117758,
+     "peak": 3927165952,
+     "loss": 0.3671426773071289,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 3,
+     "pos": 0,
+     "arm": "both",
+     "routing": 3878268176
+    },
+    {
+     "ms": 571.8757780268788,
+     "peak": 3927214080,
+     "loss": 0.3671426773071289,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 3,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 3878268176
+    },
+    {
+     "ms": 545.489575015381,
+     "peak": 3927177216,
+     "loss": 0.3671426773071289,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 3,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 3878268176
+    },
+    {
+     "ms": 561.2287370022386,
+     "peak": 3927226368,
+     "loss": 0.3671426773071289,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 3,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 3878268176
+    },
+    {
+     "ms": 562.0327510405332,
+     "peak": 3927226368,
+     "loss": 0.3671426773071289,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 3,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 3878268176
+    },
+    {
+     "ms": 545.8490790333599,
+     "peak": 3927177216,
+     "loss": 0.3671426773071289,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 3,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 3878268176
+    },
+    {
+     "ms": 570.6120110116899,
+     "peak": 3927214080,
+     "loss": 0.3671426773071289,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 3,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 3878268176
+    },
+    {
+     "ms": 535.3095859754831,
+     "peak": 3927165952,
+     "loss": 0.3671426773071289,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 3,
+     "pos": 7,
+     "arm": "both",
+     "routing": 3878268176
+    },
+    {
+     "ms": 571.6657708398998,
+     "peak": 3895957504,
+     "loss": 0.3769156336784363,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 4,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 1382043656
+    },
+    {
+     "ms": 561.4054200705141,
+     "peak": 3895969792,
+     "loss": 0.3769156336784363,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 4,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 1382043656
+    },
+    {
+     "ms": 535.4323119390756,
+     "peak": 3895909376,
+     "loss": 0.3769156336784363,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 4,
+     "pos": 2,
+     "arm": "both",
+     "routing": 1382043656
+    },
+    {
+     "ms": 546.8556499108672,
+     "peak": 3895920640,
+     "loss": 0.3769156336784363,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 4,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 1382043656
+    },
+    {
+     "ms": 547.4121440201998,
+     "peak": 3895920640,
+     "loss": 0.3769156336784363,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 4,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 1382043656
+    },
+    {
+     "ms": 535.0742428563535,
+     "peak": 3895909376,
+     "loss": 0.3769156336784363,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 4,
+     "pos": 5,
+     "arm": "both",
+     "routing": 1382043656
+    },
+    {
+     "ms": 562.7904001157731,
+     "peak": 3895969792,
+     "loss": 0.3769156336784363,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 4,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 1382043656
+    },
+    {
+     "ms": 572.745607001707,
+     "peak": 3895957504,
+     "loss": 0.3769156336784363,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 4,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 1382043656
+    },
+    {
+     "ms": 562.3901579529047,
+     "peak": 3931233280,
+     "loss": 0.450508713722229,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 5,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 1141912358
+    },
+    {
+     "ms": 547.08749987185,
+     "peak": 3931184128,
+     "loss": 0.450508713722229,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 5,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 1141912358
+    },
+    {
+     "ms": 572.6057819556445,
+     "peak": 3931220992,
+     "loss": 0.450508713722229,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 5,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 1141912358
+    },
+    {
+     "ms": 535.6922969222069,
+     "peak": 3931172864,
+     "loss": 0.450508713722229,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 5,
+     "pos": 3,
+     "arm": "both",
+     "routing": 1141912358
+    },
+    {
+     "ms": 535.9577061608434,
+     "peak": 3931172864,
+     "loss": 0.450508713722229,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 5,
+     "pos": 4,
+     "arm": "both",
+     "routing": 1141912358
+    },
+    {
+     "ms": 572.9753379710019,
+     "peak": 3931220992,
+     "loss": 0.450508713722229,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 5,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 1141912358
+    },
+    {
+     "ms": 547.1174670383334,
+     "peak": 3931184128,
+     "loss": 0.450508713722229,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 5,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 1141912358
+    },
+    {
+     "ms": 562.0268259663135,
+     "peak": 3931233280,
+     "loss": 0.450508713722229,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 5,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 1141912358
+    },
+    {
+     "ms": 547.1106339246035,
+     "peak": 3913703424,
+     "loss": 0.5558271408081055,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 6,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 2902413920
+    },
+    {
+     "ms": 535.411911085248,
+     "peak": 3913692160,
+     "loss": 0.5558271408081055,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 6,
+     "pos": 1,
+     "arm": "both",
+     "routing": 2902413920
+    },
+    {
+     "ms": 562.7414151094854,
+     "peak": 3913752576,
+     "loss": 0.5558271408081055,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 6,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 2902413920
+    },
+    {
+     "ms": 573.7191271036863,
+     "peak": 3913740288,
+     "loss": 0.5558271408081055,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 6,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 2902413920
+    },
+    {
+     "ms": 573.3420250471681,
+     "peak": 3913740288,
+     "loss": 0.5558271408081055,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 6,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 2902413920
+    },
+    {
+     "ms": 562.6971898600459,
+     "peak": 3913752576,
+     "loss": 0.5558271408081055,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 6,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 2902413920
+    },
+    {
+     "ms": 536.5303461439908,
+     "peak": 3913692160,
+     "loss": 0.5558271408081055,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 6,
+     "pos": 6,
+     "arm": "both",
+     "routing": 2902413920
+    },
+    {
+     "ms": 547.8256901260465,
+     "peak": 3913703424,
+     "loss": 0.5558271408081055,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 6,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 2902413920
+    },
+    {
+     "ms": 536.0854580067098,
+     "peak": 3910026240,
+     "loss": 0.5088971257209778,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 7,
+     "pos": 0,
+     "arm": "both",
+     "routing": 4172663776
+    },
+    {
+     "ms": 572.9672210291028,
+     "peak": 3910074368,
+     "loss": 0.5088971257209778,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 7,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 4172663776
+    },
+    {
+     "ms": 546.785871963948,
+     "peak": 3910037504,
+     "loss": 0.5088971257209778,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 7,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 4172663776
+    },
+    {
+     "ms": 562.3976800125092,
+     "peak": 3910086656,
+     "loss": 0.5088971257209778,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 7,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 4172663776
+    },
+    {
+     "ms": 562.8658479545265,
+     "peak": 3910086656,
+     "loss": 0.5088971257209778,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 7,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 4172663776
+    },
+    {
+     "ms": 546.861327951774,
+     "peak": 3910037504,
+     "loss": 0.5088971257209778,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 7,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 4172663776
+    },
+    {
+     "ms": 572.298486949876,
+     "peak": 3910074368,
+     "loss": 0.5088971257209778,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 7,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 4172663776
+    },
+    {
+     "ms": 535.622522002086,
+     "peak": 3910026240,
+     "loss": 0.5088971257209778,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 7,
+     "pos": 7,
+     "arm": "both",
+     "routing": 4172663776
+    },
+    {
+     "ms": 572.9026009794325,
+     "peak": 3943362560,
+     "loss": 0.4120293855667114,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 8,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 849065138
+    },
+    {
+     "ms": 562.4659738969058,
+     "peak": 3943374848,
+     "loss": 0.4120293855667114,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 8,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 849065138
+    },
+    {
+     "ms": 537.1139070484787,
+     "peak": 3943314432,
+     "loss": 0.4120293855667114,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 8,
+     "pos": 2,
+     "arm": "both",
+     "routing": 849065138
+    },
+    {
+     "ms": 547.265961067751,
+     "peak": 3943325696,
+     "loss": 0.4120293855667114,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 8,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 849065138
+    },
+    {
+     "ms": 546.8978078570217,
+     "peak": 3943325696,
+     "loss": 0.4120293855667114,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 8,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 849065138
+    },
+    {
+     "ms": 537.6343920361251,
+     "peak": 3943314432,
+     "loss": 0.4120293855667114,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 8,
+     "pos": 5,
+     "arm": "both",
+     "routing": 849065138
+    },
+    {
+     "ms": 562.5822658184916,
+     "peak": 3943374848,
+     "loss": 0.4120293855667114,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 8,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 849065138
+    },
+    {
+     "ms": 574.417722877115,
+     "peak": 3943362560,
+     "loss": 0.4120293855667114,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 8,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 849065138
+    },
+    {
+     "ms": 563.8899130281061,
+     "peak": 3909598208,
+     "loss": 0.889458179473877,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 9,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 402002266
+    },
+    {
+     "ms": 547.8029728401452,
+     "peak": 3909549056,
+     "loss": 0.889458179473877,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 9,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 402002266
+    },
+    {
+     "ms": 573.4114130027592,
+     "peak": 3909585920,
+     "loss": 0.889458179473877,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 9,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 402002266
+    },
+    {
+     "ms": 537.1321889106184,
+     "peak": 3909537792,
+     "loss": 0.889458179473877,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 9,
+     "pos": 3,
+     "arm": "both",
+     "routing": 402002266
+    },
+    {
+     "ms": 536.8761320132762,
+     "peak": 3909537792,
+     "loss": 0.889458179473877,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 9,
+     "pos": 4,
+     "arm": "both",
+     "routing": 402002266
+    },
+    {
+     "ms": 573.8910739310086,
+     "peak": 3909585920,
+     "loss": 0.889458179473877,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 9,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 402002266
+    },
+    {
+     "ms": 547.3057588096708,
+     "peak": 3909549056,
+     "loss": 0.889458179473877,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 9,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 402002266
+    },
+    {
+     "ms": 563.0041128024459,
+     "peak": 3909598208,
+     "loss": 0.889458179473877,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 9,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 402002266
+    },
+    {
+     "ms": 546.8610811512917,
+     "peak": 3894610944,
+     "loss": 0.4383498430252075,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 10,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 4108528022
+    },
+    {
+     "ms": 535.7408381532878,
+     "peak": 3894599680,
+     "loss": 0.4383498430252075,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 10,
+     "pos": 1,
+     "arm": "both",
+     "routing": 4108528022
+    },
+    {
+     "ms": 562.5726459547877,
+     "peak": 3894660096,
+     "loss": 0.4383498430252075,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 10,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 4108528022
+    },
+    {
+     "ms": 573.5712791793048,
+     "peak": 3894647808,
+     "loss": 0.4383498430252075,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 10,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 4108528022
+    },
+    {
+     "ms": 572.7500088978559,
+     "peak": 3894647808,
+     "loss": 0.4383498430252075,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 10,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 4108528022
+    },
+    {
+     "ms": 562.3299318831414,
+     "peak": 3894660096,
+     "loss": 0.4383498430252075,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 10,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 4108528022
+    },
+    {
+     "ms": 536.4034580998123,
+     "peak": 3894599680,
+     "loss": 0.4383498430252075,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 10,
+     "pos": 6,
+     "arm": "both",
+     "routing": 4108528022
+    },
+    {
+     "ms": 547.0849699340761,
+     "peak": 3894610944,
+     "loss": 0.4383498430252075,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 10,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 4108528022
+    },
+    {
+     "ms": 536.7326468694955,
+     "peak": 3867976704,
+     "loss": 0.44962310791015625,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 11,
+     "pos": 0,
+     "arm": "both",
+     "routing": 4112091454
+    },
+    {
+     "ms": 574.3850350845605,
+     "peak": 3868024832,
+     "loss": 0.44962310791015625,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 11,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 4112091454
+    },
+    {
+     "ms": 547.961515840143,
+     "peak": 3867987968,
+     "loss": 0.44962310791015625,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 11,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 4112091454
+    },
+    {
+     "ms": 562.5825589522719,
+     "peak": 3868037120,
+     "loss": 0.44962310791015625,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 11,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 4112091454
+    },
+    {
+     "ms": 563.3215680718422,
+     "peak": 3868037120,
+     "loss": 0.44962310791015625,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 11,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 4112091454
+    },
+    {
+     "ms": 548.0645960196853,
+     "peak": 3867987968,
+     "loss": 0.44962310791015625,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 11,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 4112091454
+    },
+    {
+     "ms": 573.7745200749487,
+     "peak": 3868024832,
+     "loss": 0.44962310791015625,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 11,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 4112091454
+    },
+    {
+     "ms": 536.1801518592983,
+     "peak": 3867976704,
+     "loss": 0.44962310791015625,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 11,
+     "pos": 7,
+     "arm": "both",
+     "routing": 4112091454
+    },
+    {
+     "ms": 572.3486810456961,
+     "peak": 3899969536,
+     "loss": 0.3469257354736328,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 12,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 1319320389
+    },
+    {
+     "ms": 562.2244421392679,
+     "peak": 3899981824,
+     "loss": 0.3469257354736328,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 12,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 1319320389
+    },
+    {
+     "ms": 536.176233086735,
+     "peak": 3899921408,
+     "loss": 0.3469257354736328,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 12,
+     "pos": 2,
+     "arm": "both",
+     "routing": 1319320389
+    },
+    {
+     "ms": 546.914229169488,
+     "peak": 3899932672,
+     "loss": 0.3469257354736328,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 12,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 1319320389
+    },
+    {
+     "ms": 546.4667228516191,
+     "peak": 3899932672,
+     "loss": 0.3469257354736328,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 12,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 1319320389
+    },
+    {
+     "ms": 535.2008498739451,
+     "peak": 3899921408,
+     "loss": 0.3469257354736328,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 12,
+     "pos": 5,
+     "arm": "both",
+     "routing": 1319320389
+    },
+    {
+     "ms": 562.4472249764949,
+     "peak": 3899981824,
+     "loss": 0.3469257354736328,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 12,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 1319320389
+    },
+    {
+     "ms": 572.8681739419699,
+     "peak": 3899969536,
+     "loss": 0.3469257354736328,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 12,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 1319320389
+    },
+    {
+     "ms": 564.7392419632524,
+     "peak": 3920171008,
+     "loss": 0.3397209048271179,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 13,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 4173125626
+    },
+    {
+     "ms": 547.547637950629,
+     "peak": 3920121856,
+     "loss": 0.3397209048271179,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 13,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 4173125626
+    },
+    {
+     "ms": 573.3299949206412,
+     "peak": 3920158720,
+     "loss": 0.3397209048271179,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 13,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 4173125626
+    },
+    {
+     "ms": 535.8152599073946,
+     "peak": 3920110592,
+     "loss": 0.3397209048271179,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 13,
+     "pos": 3,
+     "arm": "both",
+     "routing": 4173125626
+    },
+    {
+     "ms": 536.5525030065328,
+     "peak": 3920110592,
+     "loss": 0.3397209048271179,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 13,
+     "pos": 4,
+     "arm": "both",
+     "routing": 4173125626
+    },
+    {
+     "ms": 574.0584251470864,
+     "peak": 3920158720,
+     "loss": 0.3397209048271179,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 13,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 4173125626
+    },
+    {
+     "ms": 547.8807950858027,
+     "peak": 3920121856,
+     "loss": 0.3397209048271179,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 13,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 4173125626
+    },
+    {
+     "ms": 562.0738631114364,
+     "peak": 3920171008,
+     "loss": 0.3397209048271179,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 13,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 4173125626
+    },
+    {
+     "ms": 546.9487449154258,
+     "peak": 3888770048,
+     "loss": 0.3673798441886902,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 14,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 3745826260
+    },
+    {
+     "ms": 535.5839640833437,
+     "peak": 3888758784,
+     "loss": 0.3673798441886902,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 14,
+     "pos": 1,
+     "arm": "both",
+     "routing": 3745826260
+    },
+    {
+     "ms": 563.0147799383849,
+     "peak": 3888819200,
+     "loss": 0.3673798441886902,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 14,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 3745826260
+    },
+    {
+     "ms": 573.6427188385278,
+     "peak": 3888806912,
+     "loss": 0.3673798441886902,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 14,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 3745826260
+    },
+    {
+     "ms": 573.4626059420407,
+     "peak": 3888806912,
+     "loss": 0.3673798441886902,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 14,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 3745826260
+    },
+    {
+     "ms": 562.8325559664518,
+     "peak": 3888819200,
+     "loss": 0.3673798441886902,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 14,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 3745826260
+    },
+    {
+     "ms": 536.4609260577708,
+     "peak": 3888758784,
+     "loss": 0.3673798441886902,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 14,
+     "pos": 6,
+     "arm": "both",
+     "routing": 3745826260
+    },
+    {
+     "ms": 547.3469439893961,
+     "peak": 3888770048,
+     "loss": 0.3673798441886902,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 14,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 3745826260
+    },
+    {
+     "ms": 536.1978588625789,
+     "peak": 3900978176,
+     "loss": 0.3418146073818207,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 15,
+     "pos": 0,
+     "arm": "both",
+     "routing": 4112139790
+    },
+    {
+     "ms": 573.6712031066418,
+     "peak": 3901026304,
+     "loss": 0.3418146073818207,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 15,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 4112139790
+    },
+    {
+     "ms": 547.0467670820653,
+     "peak": 3900989440,
+     "loss": 0.3418146073818207,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 15,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 4112139790
+    },
+    {
+     "ms": 562.3120290692896,
+     "peak": 3901038592,
+     "loss": 0.3418146073818207,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 15,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 4112139790
+    },
+    {
+     "ms": 563.023358816281,
+     "peak": 3901038592,
+     "loss": 0.3418146073818207,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 15,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 4112139790
+    },
+    {
+     "ms": 547.3678121343255,
+     "peak": 3900989440,
+     "loss": 0.3418146073818207,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 15,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 4112139790
+    },
+    {
+     "ms": 573.477229103446,
+     "peak": 3901026304,
+     "loss": 0.3418146073818207,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 15,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 4112139790
+    },
+    {
+     "ms": 535.6637469958514,
+     "peak": 3900978176,
+     "loss": 0.3418146073818207,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 15,
+     "pos": 7,
+     "arm": "both",
+     "routing": 4112139790
+    },
+    {
+     "ms": 573.0624161660671,
+     "peak": 3952087040,
+     "loss": 0.9578781127929688,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 16,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 727613069
+    },
+    {
+     "ms": 562.6324231270701,
+     "peak": 3952099328,
+     "loss": 0.9578781127929688,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 16,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 727613069
+    },
+    {
+     "ms": 536.5098710171878,
+     "peak": 3952038912,
+     "loss": 0.9578781127929688,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 16,
+     "pos": 2,
+     "arm": "both",
+     "routing": 727613069
+    },
+    {
+     "ms": 547.2582548391074,
+     "peak": 3952050176,
+     "loss": 0.9578781127929688,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 16,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 727613069
+    },
+    {
+     "ms": 546.8484538141638,
+     "peak": 3952050176,
+     "loss": 0.9578781127929688,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 16,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 727613069
+    },
+    {
+     "ms": 535.4203199967742,
+     "peak": 3952038912,
+     "loss": 0.9578781127929688,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 16,
+     "pos": 5,
+     "arm": "both",
+     "routing": 727613069
+    },
+    {
+     "ms": 562.8458680585027,
+     "peak": 3952099328,
+     "loss": 0.9578781127929688,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 16,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 727613069
+    },
+    {
+     "ms": 573.4921239782125,
+     "peak": 3952087040,
+     "loss": 0.9578781127929688,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 16,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 727613069
+    },
+    {
+     "ms": 562.2652869205922,
+     "peak": 3874834432,
+     "loss": 0.3672421872615814,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 17,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 931116684
+    },
+    {
+     "ms": 546.1162619758397,
+     "peak": 3874785280,
+     "loss": 0.3672421872615814,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 17,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 931116684
+    },
+    {
+     "ms": 571.8251501675695,
+     "peak": 3874822144,
+     "loss": 0.3672421872615814,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 17,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 931116684
+    },
+    {
+     "ms": 534.7055860329419,
+     "peak": 3874774016,
+     "loss": 0.3672421872615814,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 17,
+     "pos": 3,
+     "arm": "both",
+     "routing": 931116684
+    },
+    {
+     "ms": 535.0716370157897,
+     "peak": 3874774016,
+     "loss": 0.3672421872615814,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 17,
+     "pos": 4,
+     "arm": "both",
+     "routing": 931116684
+    },
+    {
+     "ms": 571.6261030174792,
+     "peak": 3874822144,
+     "loss": 0.3672421872615814,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 17,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 931116684
+    },
+    {
+     "ms": 545.703002018854,
+     "peak": 3874785280,
+     "loss": 0.3672421872615814,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 17,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 931116684
+    },
+    {
+     "ms": 561.1451109871268,
+     "peak": 3874834432,
+     "loss": 0.3672421872615814,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 17,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 931116684
+    },
+    {
+     "ms": 547.4649870302528,
+     "peak": 3871647744,
+     "loss": 0.3529953956604004,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 18,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 3547892030
+    },
+    {
+     "ms": 535.6980350334197,
+     "peak": 3871636480,
+     "loss": 0.3529953956604004,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 18,
+     "pos": 1,
+     "arm": "both",
+     "routing": 3547892030
+    },
+    {
+     "ms": 562.9725928884,
+     "peak": 3871696896,
+     "loss": 0.3529953956604004,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 18,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 3547892030
+    },
+    {
+     "ms": 573.9987201523036,
+     "peak": 3871684608,
+     "loss": 0.3529953956604004,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 18,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 3547892030
+    },
+    {
+     "ms": 573.5633629374206,
+     "peak": 3871684608,
+     "loss": 0.3529953956604004,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 18,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 3547892030
+    },
+    {
+     "ms": 562.5723898410797,
+     "peak": 3871696896,
+     "loss": 0.3529953956604004,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 18,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 3547892030
+    },
+    {
+     "ms": 536.2549629062414,
+     "peak": 3871636480,
+     "loss": 0.3529953956604004,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 18,
+     "pos": 6,
+     "arm": "both",
+     "routing": 3547892030
+    },
+    {
+     "ms": 547.5445918273181,
+     "peak": 3871647744,
+     "loss": 0.3529953956604004,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 18,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 3547892030
+    },
+    {
+     "ms": 537.3948160558939,
+     "peak": 3908910080,
+     "loss": 0.3974875211715698,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 19,
+     "pos": 0,
+     "arm": "both",
+     "routing": 4008909673
+    },
+    {
+     "ms": 575.0208869576454,
+     "peak": 3908958208,
+     "loss": 0.3974875211715698,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 19,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 4008909673
+    },
+    {
+     "ms": 549.3067179340869,
+     "peak": 3908921344,
+     "loss": 0.3974875211715698,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 19,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 4008909673
+    },
+    {
+     "ms": 563.393916003406,
+     "peak": 3908970496,
+     "loss": 0.3974875211715698,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 19,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 4008909673
+    },
+    {
+     "ms": 564.0025129541755,
+     "peak": 3908970496,
+     "loss": 0.3974875211715698,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 19,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 4008909673
+    },
+    {
+     "ms": 549.5102829299867,
+     "peak": 3908921344,
+     "loss": 0.3974875211715698,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 19,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 4008909673
+    },
+    {
+     "ms": 574.8860901221633,
+     "peak": 3908958208,
+     "loss": 0.3974875211715698,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 19,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 4008909673
+    },
+    {
+     "ms": 536.8689689785242,
+     "peak": 3908910080,
+     "loss": 0.3974875211715698,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 19,
+     "pos": 7,
+     "arm": "both",
+     "routing": 4008909673
+    },
+    {
+     "ms": 571.7580760829151,
+     "peak": 3897146368,
+     "loss": 0.4045414924621582,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 20,
+     "pos": 0,
+     "arm": "reuse",
+     "routing": 2267729487
+    },
+    {
+     "ms": 561.7731499951333,
+     "peak": 3897158656,
+     "loss": 0.4045414924621582,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 20,
+     "pos": 1,
+     "arm": "cap",
+     "routing": 2267729487
+    },
+    {
+     "ms": 535.717312945053,
+     "peak": 3897098240,
+     "loss": 0.4045414924621582,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 20,
+     "pos": 2,
+     "arm": "both",
+     "routing": 2267729487
+    },
+    {
+     "ms": 545.7378791179508,
+     "peak": 3897109504,
+     "loss": 0.4045414924621582,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 20,
+     "pos": 3,
+     "arm": "dgrad",
+     "routing": 2267729487
+    },
+    {
+     "ms": 546.0001430474222,
+     "peak": 3897109504,
+     "loss": 0.4045414924621582,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 20,
+     "pos": 4,
+     "arm": "dgrad",
+     "routing": 2267729487
+    },
+    {
+     "ms": 534.605321008712,
+     "peak": 3897098240,
+     "loss": 0.4045414924621582,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 20,
+     "pos": 5,
+     "arm": "both",
+     "routing": 2267729487
+    },
+    {
+     "ms": 562.1863668784499,
+     "peak": 3897158656,
+     "loss": 0.4045414924621582,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 20,
+     "pos": 6,
+     "arm": "cap",
+     "routing": 2267729487
+    },
+    {
+     "ms": 572.0055729616433,
+     "peak": 3897146368,
+     "loss": 0.4045414924621582,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 20,
+     "pos": 7,
+     "arm": "reuse",
+     "routing": 2267729487
+    },
+    {
+     "ms": 562.4968681950122,
+     "peak": 3933319168,
+     "loss": 0.5118722915649414,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 21,
+     "pos": 0,
+     "arm": "cap",
+     "routing": 1325176450
+    },
+    {
+     "ms": 547.047141008079,
+     "peak": 3933270016,
+     "loss": 0.5118722915649414,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 21,
+     "pos": 1,
+     "arm": "dgrad",
+     "routing": 1325176450
+    },
+    {
+     "ms": 572.6369239855558,
+     "peak": 3933306880,
+     "loss": 0.5118722915649414,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 21,
+     "pos": 2,
+     "arm": "reuse",
+     "routing": 1325176450
+    },
+    {
+     "ms": 535.6240528635681,
+     "peak": 3933258752,
+     "loss": 0.5118722915649414,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 21,
+     "pos": 3,
+     "arm": "both",
+     "routing": 1325176450
+    },
+    {
+     "ms": 536.0030748415738,
+     "peak": 3933258752,
+     "loss": 0.5118722915649414,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 21,
+     "pos": 4,
+     "arm": "both",
+     "routing": 1325176450
+    },
+    {
+     "ms": 573.1729948893189,
+     "peak": 3933306880,
+     "loss": 0.5118722915649414,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 21,
+     "pos": 5,
+     "arm": "reuse",
+     "routing": 1325176450
+    },
+    {
+     "ms": 546.8128980137408,
+     "peak": 3933270016,
+     "loss": 0.5118722915649414,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 21,
+     "pos": 6,
+     "arm": "dgrad",
+     "routing": 1325176450
+    },
+    {
+     "ms": 561.947125941515,
+     "peak": 3933319168,
+     "loss": 0.5118722915649414,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 21,
+     "pos": 7,
+     "arm": "cap",
+     "routing": 1325176450
+    },
+    {
+     "ms": 546.8726200051606,
+     "peak": 3940205568,
+     "loss": 0.5268745422363281,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 22,
+     "pos": 0,
+     "arm": "dgrad",
+     "routing": 888800637
+    },
+    {
+     "ms": 535.4616062249988,
+     "peak": 3940194304,
+     "loss": 0.5268745422363281,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 22,
+     "pos": 1,
+     "arm": "both",
+     "routing": 888800637
+    },
+    {
+     "ms": 562.3045770917088,
+     "peak": 3940254720,
+     "loss": 0.5268745422363281,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 22,
+     "pos": 2,
+     "arm": "cap",
+     "routing": 888800637
+    },
+    {
+     "ms": 573.2111209072173,
+     "peak": 3940242432,
+     "loss": 0.5268745422363281,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 22,
+     "pos": 3,
+     "arm": "reuse",
+     "routing": 888800637
+    },
+    {
+     "ms": 572.5985090248287,
+     "peak": 3940242432,
+     "loss": 0.5268745422363281,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 22,
+     "pos": 4,
+     "arm": "reuse",
+     "routing": 888800637
+    },
+    {
+     "ms": 562.1305799577385,
+     "peak": 3940254720,
+     "loss": 0.5268745422363281,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 22,
+     "pos": 5,
+     "arm": "cap",
+     "routing": 888800637
+    },
+    {
+     "ms": 535.6690280605108,
+     "peak": 3940194304,
+     "loss": 0.5268745422363281,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 22,
+     "pos": 6,
+     "arm": "both",
+     "routing": 888800637
+    },
+    {
+     "ms": 546.8652390409261,
+     "peak": 3940205568,
+     "loss": 0.5268745422363281,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 22,
+     "pos": 7,
+     "arm": "dgrad",
+     "routing": 888800637
+    },
+    {
+     "ms": 536.6955380886793,
+     "peak": 3899916288,
+     "loss": 0.6331086754798889,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 23,
+     "pos": 0,
+     "arm": "both",
+     "routing": 1057660992
+    },
+    {
+     "ms": 573.2045720797032,
+     "peak": 3899964416,
+     "loss": 0.6331086754798889,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 23,
+     "pos": 1,
+     "arm": "reuse",
+     "routing": 1057660992
+    },
+    {
+     "ms": 547.5545069202781,
+     "peak": 3899927552,
+     "loss": 0.6331086754798889,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 23,
+     "pos": 2,
+     "arm": "dgrad",
+     "routing": 1057660992
+    },
+    {
+     "ms": 562.3865220695734,
+     "peak": 3899976704,
+     "loss": 0.6331086754798889,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 23,
+     "pos": 3,
+     "arm": "cap",
+     "routing": 1057660992
+    },
+    {
+     "ms": 563.2250618655235,
+     "peak": 3899976704,
+     "loss": 0.6331086754798889,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 23,
+     "pos": 4,
+     "arm": "cap",
+     "routing": 1057660992
+    },
+    {
+     "ms": 547.3048910498619,
+     "peak": 3899927552,
+     "loss": 0.6331086754798889,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 23,
+     "pos": 5,
+     "arm": "dgrad",
+     "routing": 1057660992
+    },
+    {
+     "ms": 572.9827131144702,
+     "peak": 3899964416,
+     "loss": 0.6331086754798889,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "128": 32
+     },
+     "backward": {
+      "32": 16
+     },
+     "block": 23,
+     "pos": 6,
+     "arm": "reuse",
+     "routing": 1057660992
+    },
+    {
+     "ms": 536.7622871417552,
+     "peak": 3899916288,
+     "loss": 0.6331086754798889,
+     "reads": 8,
+     "delta": {
+      "padded_bucketed": 32
+     },
+     "forward": {
+      "64": 32
+     },
+     "backward": {
+      "64": 16
+     },
+     "block": 23,
+     "pos": 7,
+     "arm": "both",
+     "routing": 1057660992
+    }
+   ]
+  }
+ }
+}
