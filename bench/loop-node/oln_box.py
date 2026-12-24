@@ -2,9 +2,10 @@
 """Lane OLN: the per-expert loop of the LoRA delta, as plain autograd (``old``) and as one autograd node (``new``), on one GPU. The bars are in
 PREREG-oln.md. One trial and five stages, each of which writes one JSON file:
 
-    oln_box.py trial  --out DIR --model T --data F --e4b CLONE     the steps below on a tiny random model it writes into T, to see that they run on this
-                                                                   card and that `old` repeats itself in the deterministic mode. It says that it passed,
-                                                                   or raises. Nothing about `new`, no time and no peak is told
+    oln_box.py trial  --out DIR --model T --data F --e4b CLONE     the calls below at a small size with `old` alone, and the steps below on a tiny random
+                                                                   model it writes into T, to see that they run on this card and that `old` repeats
+                                                                   itself in the deterministic mode. It says that it passed, or raises. Nothing about
+                                                                   `new`, no time and no peak is told
     oln_box.py calls  --out DIR                                    single calls, no model: the bits, then time and peak; exit 40 on a changed bit
     oln_box.py tiny   --out DIR --model T --data F --e4b CLONE     the next stage on that tiny model, before the checkpoint is fetched; exit 41 if the
                                                                    deterministic mode says nothing about bits here
@@ -22,6 +23,7 @@ import os
 import re
 import statistics
 import sys
+import tempfile
 
 import torch
 
@@ -84,14 +86,16 @@ def worst(verdicts):
 
 # ----------------------------------------------------------------------------------------------------------------- calls --
 
-def calls_stage(a):
+def calls_stage(a, trial=False):
+    """``trial``: two cells, which have both dtypes and both projections, with the old body in both places. No result is told."""
+    body = {"old": "old", "new": "old" if trial else "new"}
     from nf4_qlora import lora_delta_grouped
     dev, div, wide = ("cuda" if CUDA else "cpu"), 64 if a.smoke else 1, 8 if a.smoke else 1
     blocks = 2 if a.smoke else BLOCKS
     if a.smoke:
         os.environ["NF4_QLORA_PAD_BYTES_LIMIT"] = "1"
     out = {"smoke": a.smoke, "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if CUDA else "cpu", "cells": []}
-    cells = [(ad, rows, hot, *p) for ad in ("bf16", "fp32") for rows in ROWS for hot in HOT for p in PROJ]
+    cells = [(ad, rows, hot, *p) for ad in ("bf16", "fp32") for rows in ROWS for hot in HOT for p in PROJ][::9 if trial else 1]
 
     def made(i):
         """Cell ``i``: its call, the largest group, and its inputs, the same ones for the bits and for the time."""
@@ -103,8 +107,8 @@ def calls_stage(a):
             ((n, k), torch.bfloat16), ((E, R, k), dtype), ((E, w, R), dtype), ((n, w), dtype))]
 
     def whole(i, arm, delta, *inputs, go):
-        at("bits", *cells[i][:4], arm)
-        put(arm)
+        at("bits", *cells[i][:4], body[arm])
+        put(body[arm])
         t = [v.detach().requires_grad_(True) for v in inputs]
         o = delta(*t)
         o.backward(go)
@@ -125,13 +129,13 @@ def calls_stage(a):
         delta, _, inputs = made(i)
         for b in range(-1, blocks):                                              # the first block is not counted: it fills the allocator
             for arm in ORDERS[b % 2]:
-                at("time", *cells[i][:4], "block", b, arm)
-                put(arm)
+                at("time", *cells[i][:4], "block", b, body[arm])
+                put(body[arm])
                 rec, _ = timed(lambda delta=delta, inputs=inputs: delta_unit(delta, *inputs))
                 if b >= 0:
                     cell["timed"].append({"block": b, "arm": arm, **rec})
         dump(a.out, "calls.json", out)
-        print("OLN_CALL " + json.dumps({k: v for k, v in cell.items() if k != "timed"} | {
+        trial or print("OLN_CALL " + json.dumps({k: v for k, v in cell.items() if k != "timed"} | {
             arm: round(statistics.median(r["ms"] for r in cell["timed"] if r["arm"] == arm), 2) for arm in ("old", "new")}), flush=True)
     put("new")
     return 40 if worst([bits(c["old_repeats"], c["same"]) for c in out["cells"]]) == "FALSIFIED" else 0
@@ -184,9 +188,12 @@ def deterministic():
 
 
 def trial_stage(a):
-    """Every kind of step the later stages take, on the tiny model: as shipped, then in the deterministic mode. The one comparison is ``old`` with
-    itself in that mode. It says nothing about ``new``, and without it GRADS can have no answer."""
-    tokens, step = training(a, {})
+    """The single-call stage at a small size, with ``old`` in both places and its files thrown away. Then every kind of step the later stages take, on
+    the tiny model: as shipped, then in the deterministic mode. The one comparison that counts is ``old`` with itself in that mode. It says nothing
+    about ``new``, and without it GRADS can have no answer."""
+    tokens, step = training(a, {})                                               # first, because it refuses a lever, and the calls set one
+    with tempfile.TemporaryDirectory() as gone:
+        calls_stage(argparse.Namespace(smoke=True, out=gone), trial=True)
     seen = [step(tokens[0], "new", update=True)] + [step(t, arm, loop) for t in tokens for arm, loop in (("old", "lm4"), ("new", "lm4"), ("new", "lm1"))]
     deterministic()
     for t in tokens:

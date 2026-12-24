@@ -679,6 +679,27 @@ def test_the_trial_takes_every_kind_of_step_and_compares_and_keeps_nothing(monke
     assert Q._lora_delta_grouped_loop is NEW
 
 
+def test_the_trials_single_calls_are_the_old_bodys_alone(monkeypatch, tmp_path, capsys):
+    """Both dtypes and both projections, bits and time. The new body must not be called once: whether it raises is for the card's tests, and its bits for nobody."""
+    lane, during, real = _Lane(), [], X.calls_stage
+    model, _ = _tiny(monkeypatch, tmp_path)
+
+    def calls(a, **k):
+        put = X.put
+        with monkeypatch.context() as m:
+            m.setattr(X, "put", lambda arm: (during.append(arm), put(arm)))
+            code = real(a, **k)
+        doc = json.loads(pathlib.Path(a.out, "calls.json").read_text())
+        during.append((a.smoke, k, code, [(c["adapters"], c["proj"], len(c["timed"])) for c in doc["cells"]]))
+        return code
+    monkeypatch.setattr(X, "calls_stage", calls)
+    assert _lane(monkeypatch, tmp_path, "trial", lane, "--model", model) == 0
+    assert during.pop() == (True, {"trial": True}, 0, [("bf16", "gate_up", 8), ("fp32", "down", 8)]) and during.pop() == "new"                  # which it puts back at the end
+    assert set(during) == {"old"} and len(during) == 2 * (3 + 3 * 4)
+    said = capsys.readouterr().out
+    assert "OLN_CALL" not in said and said.count("OLN_AT bits") == 2 * 3 and not re.search(r"OLN_AT (bits|time)\b.*\bnew", said)
+
+
 @pytest.mark.parametrize("at", [(2048, 0), (4096, 1)])
 def test_an_old_body_that_does_not_repeat_itself_ends_the_trial(monkeypatch, tmp_path, at):
     """At either length, in any tensor, and only in the deterministic mode: as shipped it need not. The words say which body."""

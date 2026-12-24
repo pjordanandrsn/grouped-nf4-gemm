@@ -3,7 +3,8 @@
 
     python -m pytest test_lora_delta_loop.py -k cuda -p oln_trial        (with this folder on PYTHONPATH)
 
-Both bodies run and nothing is compared, so a pass or a fail here says nothing about the lane's question. Whatever else goes wrong counts."""
+Both bodies run and nothing is compared. What a test goes on with is the old body's result, so that a check it makes of its own is not about the
+new one either. A pass or a fail here says nothing about the lane's question. Whatever else goes wrong counts."""
 import pytest
 
 PEAKS = "test_no_peak_rises_and_nothing_more_is_held"
@@ -11,8 +12,8 @@ PEAKS = "test_no_peak_rises_and_nothing_more_is_held"
 
 def both(module):
     def _same(run):
-        run(module._lora_delta_loop_reference)
-        return run(module._lora_delta_grouped_loop)
+        run(module._lora_delta_grouped_loop)
+        return run(module._lora_delta_loop_reference)
     return _same
 
 

@@ -36,15 +36,17 @@ expert keeps its share of the rows, all 128 experts are present, and the padded 
 - **Environment:** lane OFP's, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` and `CUBLAS_WORKSPACE_CONFIG=:4096:8` (the second sizes a workspace that counts in the peak). A run that inherits any other lever
   is refused.
 - **Refused before the trial:** less than 120 GB of free disk or 60 GiB of host memory. git is installed if the image lacks it.
-- **Limits:** one started box, one run. It is expected to take about 41 minutes, and its deadline is 60. Every stage has a limit of its own, for one that hangs; they add up to 9,900 s, so the deadline comes first, and
+- **Limits:** one started box, one run. It is expected to take 41 to 44 minutes, and its deadline is 60. Every stage has a limit of its own, for one that hangs; they add up to 10,020 s, so the deadline comes first, and
   a stage gets what is left before it, less 180 s for the reducer and the copy back. Downloads get up to three attempts inside their limit.
 
 **The trial comes first,** right after the install, before the checkpoint is fetched and before anything is timed: does this kit run on this card? It is new, and nothing in it has run on one. The file `STARTED` is
 written when it has passed.
 
+- One small file of the checkpoint's, its `tokenizer.json`, is fetched from where the weights come from.
 - The card's tests (stage 1), with their comparison taken out (`oln_trial.py`). Both bodies run. The test of the peaks may fail there without a word.
-- Every kind of step below, on the tiny model of stage 3, as shipped and in the deterministic mode. Each must take the loop and the loss in chunks. The one comparison is `old` with itself in the deterministic mode,
-  because without that GRADS can have no answer.
+- Two cells of the single-call stage (stage 2) at a small size, with `old` in both places. What it reads is thrown away.
+- Every kind of step below, on the tiny model of stage 3, as shipped and in the deterministic mode. Each must take the loop and the loss in chunks. The one comparison that counts is `old` with itself in the
+  deterministic mode, because without that GRADS can have no answer.
 - It says that it passed, or the error. It tells nothing about `new`'s bits, times or peaks, so it cannot answer the question.
 - **A box counts as started only when the trial has passed.** One that ends before it has used up nothing, and the next box is a new try of the same run. If the code must change for it, that is an amendment which quotes
   the error. If `old` does not repeat itself there, GRADS is read in another way only by an amendment, and never on that box.
@@ -129,7 +131,7 @@ written when it has passed.
 | 26 | the trial failed. The box had not started. |
 | 15 | the checkpoint could not be fetched. The verdict on the single calls is there. |
 | 9, 12, 13, 18, 78 | refused before the trial, without a verdict; the box had not started: a setting, commit, package or install; the card or torch; disk or memory; CUDA; the text. |
-| 130 | interrupted, without a verdict. |
+| 130 | interrupted, without a verdict. The file `STARTED` says whether the box had started. |
 
 The log's last `OLN_AT` line names the cell or step and the arm that was running. After a box that started there is no second run without an amendment pushed before it.
 

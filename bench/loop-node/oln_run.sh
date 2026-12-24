@@ -5,11 +5,12 @@
 # Launch: that driver exports its OWN commit and an old kernel unless told, so both must be set:
 #   E4B_SHA=5a33e45f599bf93c31d3d7efb13b821bde44b426 GNF4_SHA=<the registered commit, still on a branch of origin> HF_TOKEN_FILE=/dev/null \
 #   TC1_BOX=A TC1_RUNNER=oln_run.sh TC1_EXTRA_STAGE="<this file> <data.json>" bash bench/tc1/tc1_drive.sh
-# First a trial: the card's tests and a tiny model's steps, with nothing compared, timed or kept. Only when it has passed does the box count as started, and
-# the file STARTED says so. A trial that fails ends the run 26, a code that nothing else here gives; tc1_drive.sh makes 26 of any code it does not know.
+# First a trial: one small file of the checkpoint's, the card's tests, the single calls at a small size and a tiny model's steps. It compares at most the
+# old body with itself, and tells and keeps nothing of it. Only when it has passed does the box count as started, and the file STARTED says so. A trial that fails ends the run 26, a code that nothing else here gives; tc1_drive.sh makes 26 of any code it does not know.
 # Order after it: the tests on the card; single calls (the bits, then time and peak); a tiny model's training steps in the deterministic mode; and only then the
 # checkpoint, its training steps in that mode (the bits) and as shipped (time and peak); the reducer, always.
-# A changed bit is the result wherever it is found: no later stage starts except the single calls and the reducer, and the run ends 0, whatever else failed.
+# A changed bit is the result wherever it is found: no later stage starts except the single calls and the reducer, and the run ends 0, whatever else failed
+# but the reducer (29).
 # Otherwise a crash ends it 29, a failed fetch 15, and tests that did not all pass or a bar without an answer 19, each after the reducer.
 # Codes are ones tc1_drive.sh passes on: 9 a lever, git, the wrong commit or package, or the install; 12 the card or torch; 13 disk or host memory;
 # 15 the checkpoint fetch; 18 CUDA; 19 the tests did not all pass on the card, or no answer; 29 a stage or the reducer crashed; 78 the data slice;
@@ -68,20 +69,25 @@ BOX=$SRC/bench/loop-node/oln_box.py
 steps(){ timeout "$(lim "$3")" python "$BOX" "$1" --out "$W" --model "$2" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --e4b "$E4B" > "logs/$1.log" 2>&1; }
 running(){ log "RUNNING WHEN IT STOPPED: $(grep -a "^OLN_AT" "$1" | tail -1 | cut -c1-200)"; }
 
-log "TRIAL: does all of it run on this card? Nothing is compared, timed or kept"
-(cd "$SRC/kernel" && PYTHONPATH="$SRC/bench/loop-node" timeout "$(lim 300)" python -m pytest test_lora_delta_loop.py -k cuda -q -rs --show-capture=no -p oln_trial -p no:cacheprovider) \
+log "TRIAL: does all of it run on this box? The old body is compared with itself at most, and no time is told"
+retry 120 python -c "
+from huggingface_hub import hf_hub_download
+hf_hub_download('$QWEN', 'tokenizer.json', revision='$QWEN_REV')" > /dev/null 2> logs/trial-fetch.log || {        # it comes from where the weights do
+  tail -5 logs/trial-fetch.log | cut -c1-300 | tee -a summary.txt; stop 26 "the trial failed: no file of the checkpoint can be fetched"; }
+(cd "$SRC/kernel" && PYTHONPATH="$SRC/bench/loop-node" timeout "$(lim 300)" python -m pytest test_lora_delta_loop.py -k cuda -q -rfEs --show-capture=no -p oln_trial -p no:cacheprovider) \
   > logs/trial-tests.log 2>&1; rc=$?
 [ "$rc" = 0 ] && ! grep -q -E "^SKIPPED|[0-9]+ skipped" logs/trial-tests.log || {
   grep -E "^(FAILED|ERROR|SKIPPED)" logs/trial-tests.log | cut -c1-300 | head -20 | tee -a summary.txt; stop 26 "the trial failed: the card's tests, rc=$rc"; }
 steps trial "$TINY" 300 || { rc=$?; tail -5 logs/trial.log | cut -c1-300 | tee -a summary.txt; running logs/trial.log; stop 26 "the trial failed: the tiny model's steps, rc=$rc"; }
-rm -rf "$TINY"; : > STARTED; log "STARTED: the trial passed"
+rm -rf "$TINY"; { : > STARTED; } 2> /dev/null || stop 26 "the trial passed, and STARTED cannot be written"
+log "STARTED: the trial passed"
 
 # Only the card's cases, and there must be some: pytest ends 5 if none is selected. The host's own CPU is not in question here.
-(cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_lora_delta_loop.py -k cuda -q -rs -s -p no:cacheprovider) > logs/tests.log 2>&1; rc=$?
+(cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_lora_delta_loop.py -k cuda -q -rfEs -s -p no:cacheprovider) > logs/tests.log 2>&1; rc=$?
 log "TESTS rc=$rc $(tail -1 logs/tests.log)"
 # Tests that fail do not end the run: only a changed bit keeps the checkpoint from being fetched. The others leave BITS without an answer.
 TESTS=0; CHANGED=0; CRASH=
-[ "$rc" = 0 ] && ! grep -q -E "^SKIPPED|[0-9]+ skipped" logs/tests.log || { TESTS=1; grep -E "^(FAILED|SKIPPED)" logs/tests.log | cut -c1-300 | tee -a summary.txt; }
+[ "$rc" = 0 ] && ! grep -q -E "^SKIPPED|[0-9]+ skipped" logs/tests.log || { TESTS=1; grep -E "^(FAILED|ERROR|SKIPPED)" logs/tests.log | cut -c1-300 | tee -a summary.txt; }
 if grep -q "^BITS CHANGED: " logs/tests.log; then CHANGED=1; log "TESTS: A BIT CHANGED; no checkpoint is fetched"; fi
 crash(){ tail -5 "logs/$1.log" | cut -c1-300 | tee -a summary.txt; running "logs/$1.log"; log "CRASHED: $2"; CRASH=${CRASH:-$2}; }
 
