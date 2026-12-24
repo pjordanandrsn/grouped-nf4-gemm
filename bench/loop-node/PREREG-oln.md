@@ -48,8 +48,9 @@ written when it has passed.
 - Every kind of step below, on the tiny model of stage 3, as shipped and in the deterministic mode. Each must take the loop and the loss in chunks. The one comparison that counts is `old` with itself in the
   deterministic mode, because without that GRADS can have no answer.
 - It says that it passed, or the error. It tells nothing about `new`'s bits, times or peaks, so it cannot answer the question.
-- **A box counts as started only when the trial has passed.** One that ends before it has used up nothing, and the next box is a new try of the same run. If the code must change for it, that is an amendment which quotes
-  the error. If `old` does not repeat itself there, GRADS is read in another way only by an amendment, and never on that box.
+- **A box counts as started only when the trial has passed,** or when the runner was launched and its last file did not come back, because then nobody can say. One that is known to have ended before that has used up
+  nothing, and the next box is a new try of the same run. If the code must change for it, that is an amendment which quotes the error. If `old` does not repeat itself there, GRADS is read in another way
+  only by an amendment, and never on that box.
 
 `oln_run.sh`, after the trial, in this order:
 
