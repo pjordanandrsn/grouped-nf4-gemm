@@ -36,12 +36,12 @@ In training every row is new, and with fp32 adapters a new row costs more: an fp
 - **Limits:** one started box, one run, **$2.50 in total**. Estimate: 36 minutes at 1 Gbit/s, 44 at 500 Mbit/s, the slowest link asked for. **A box has started once its install is done.** One that is refused or fails before that has
   read nothing, and may be replaced under the registered retry ids.
 
-`trs_run.sh`, in this order. A step that fails ends the run:
+`trs_run.sh`, in this order. A step that fails ends the run, the fourth excepted:
 
 1. **The host, the clock, the commit,** which has to hold exactly the registered `kernel/` and scripts. **The cap's tests** on the card, none skipped.
 2. **The gate,** lane FTH's: one changed bit in the forward's output at another height ends the run as `BITS_CHANGED`.
 3. **The stop rule:** if 64 rows take more than **0.92** of the time of 128 in the forward kernel alone at 4,096 tokens (FTH read 0.85), the run ends as `STOPPED_EARLY`.
-4. **What makes a row new?** FTH's eight layers step on a new routing, again, once more after the allocator's cache was emptied, and a last time. One minute, reported only: no rule depends on it.
+4. **What makes a row new?** FTH's eight layers step on a new routing, again, once more after the allocator's cache was emptied, and a last time. One minute, reported only: no rule depends on it, and its failure ends nothing.
 5. **The model stage with bf16 adapters,** lane BKA's: its loader, `enable_fast_train`, checkpointing, rank 16 on the experts. Then its clock and its bars. **If one does not hold, fp32 could not license the cap any more, and the run ends as
    `STOPPED_AFTER_BF16`.**
 6. **The same with fp32,** then the reducer.
