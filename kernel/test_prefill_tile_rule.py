@@ -70,8 +70,68 @@ def test_the_cap_moves_only_the_calls_that_take_a_taller_tile(monkeypatch):
         assert max(got) <= top and all(g == s for g, s in zip(got, shipped) if s <= top)
     for bad in ("0", "48", "tall", ""):
         monkeypatch.setenv("GNF4_PREFILL_TILE_MAX", bad)
-        with pytest.raises(ValueError, match="expected 16 | 32 | 64 | 128"):
+        with pytest.raises(ValueError, match=r"expected auto \| 16 \| 32 \| 64 \| 128"):
             _prefill_block_m_cost([64] * 128)
+
+
+READ = [((1536, 2048), 12_288), ((2048, 768), 16_384), ((1536, 2048), 32_768), ((2048, 768), 65_536)]        # shapes and rows the lanes ran
+OTHER = [((2048, 1024), 32_768), ((2048, 1536), 32_768), ((1536, 2048), 12_287), ((2048, 768), 65_537), ((2048, 768), 1)]
+
+
+def _card(monkeypatch, capability, sms):
+    monkeypatch.setattr(ng, "_capability", lambda device: capability)
+    monkeypatch.setattr(ng, "_sm_count", lambda device: sms)
+
+
+@pytest.mark.parametrize("capability,sms,capped", [((12, 0), 170, True), ((12, 0), 84, False), ((12, 0), 188, False), ((10, 0), 170, False),
+                                                   ((9, 0), 132, False), ((8, 9), 128, False), (None, 64, False), (None, 170, False)])
+def test_auto_caps_only_the_card_the_shapes_and_the_sizes_that_were_read(monkeypatch, capability, sms, capped):
+    _card(monkeypatch, capability, sms)
+    assert [ng._prefill_tile_auto(*nk, rows, "cuda:0") for nk, rows in READ] == [64 if capped else 128] * len(READ)
+    assert [ng._prefill_tile_auto(*nk, rows, "cuda:0") for nk, rows in OTHER] == [128] * len(OTHER)
+
+
+class _Launch:
+    """Stands in for the kernel and keeps the tile height of each launch."""
+
+    def __init__(self):
+        self.heights = []
+
+    def __getitem__(self, grid):
+        return lambda *args, BLOCK_M, **kw: self.heights.append(BLOCK_M)
+
+
+@pytest.mark.parametrize("env,on_card,elsewhere", [(None, 64, 128), ("auto", 64, 128), ("128", 128, 128), ("64", 64, 64), ("32", 32, 32)])
+def test_the_forward_launches_the_capped_height_and_128_turns_it_off(monkeypatch, env, on_card, elsewhere):
+    monkeypatch.delenv("GNF4_PREFILL_TILE_MAX", raising=False)
+    if env is not None:
+        monkeypatch.setenv("GNF4_PREFILL_TILE_MAX", env)
+    monkeypatch.delenv("GNF4_PREFILL_TILE_RULE", raising=False)
+    monkeypatch.setenv("TRITON_INTERPRET", "1")                            # the call accepts CPU tensors; the kernel itself is the stand-in
+    monkeypatch.setattr(ng, "HAS_TL_GATHER", True)
+    monkeypatch.setattr(ng.triton, "cdiv", lambda a, b: -(-a // b), raising=False)
+    monkeypatch.setattr(ng, "_gemm_nf4_grouped_launch", launch := _Launch())
+
+    def heights(calls):
+        launch.heights.clear()
+        for (N, K), rows in calls:
+            B, absmax = torch.zeros(4, N, K // 2, dtype=torch.uint8), torch.zeros(4, N, K // 64)
+            x = torch.zeros(1, 1, dtype=torch.bfloat16).expand(rows, K)
+            ng.gemm_4bit_grouped(x, B, absmax, [rows - 3 * (rows // 4)] + [rows // 4] * 3, [0, 1, 2, 3])
+        return list(launch.heights)
+
+    large = [c for c in OTHER if c[1] > 1]
+    _card(monkeypatch, (12, 0), 170)
+    assert heights(READ) == [on_card] * len(READ) and heights(large) == [elsewhere] * len(large)
+    _card(monkeypatch, (10, 0), 148)
+    assert heights(READ + large) == [elsewhere] * len(READ + large)
+
+
+def test_a_reader_of_the_height_without_a_call_gets_no_cap(monkeypatch):
+    """The memo keeps the capped and the open answer of one grouping apart."""
+    monkeypatch.delenv("GNF4_PREFILL_TILE_MAX", raising=False)
+    sizes = [256] * 128
+    assert [_prefill_block_m_cost(sizes, auto=a) for a in (128, 64, 128)] == [128, 64, 128] and _prefill_block_m_cost(sizes) == 128
 
 
 @pytest.mark.skipif(not CUDA, reason="the fused kernel needs CUDA")
@@ -89,6 +149,27 @@ def test_the_cap_computes_the_same_product(monkeypatch):
         out[top] = ng.gemm_4bit_grouped(x, B, A, sizes, list(range(E)))
         assert ng.PREFILL_BM_STATS[int(top)] == before[int(top)] + 1
         assert torch.equal(out[top], out["128"])
+
+
+@pytest.mark.skipif(not CUDA, reason="the fused kernel needs CUDA")
+@pytest.mark.parametrize("N,K", sorted(ng._CAP64_SHAPES))
+def test_this_card_gets_its_own_default_and_the_same_bits(monkeypatch, N, K):
+    """By the card's name, not by the numbers the rule uses: a desktop RTX 5090 is capped at 64 rows, any other card is not."""
+    from nf4_pack_ref import quantize_pack_nf4
+    name = torch.cuda.get_device_name(0)
+    want = 64 if "RTX 5090" in name and "Laptop" not in name else 128
+    torch.manual_seed(2)
+    E, sizes, out = 4, [9_000, 129, 23_638, 1], {}                          # 32,768 rows
+    p, a = quantize_pack_nf4(torch.randn(E * N, K) * 0.02)
+    B, A = p.reshape(E, N, K // 2).cuda(), a.reshape(E, N, K // 64).float().cuda()
+    x = torch.randn(sum(sizes), K, device="cuda", dtype=torch.bfloat16)
+    monkeypatch.delenv("GNF4_PREFILL_TILE_RULE", raising=False)
+    for top, height in ((None, want), ("128", 128)):
+        monkeypatch.delenv("GNF4_PREFILL_TILE_MAX", raising=False) if top is None else monkeypatch.setenv("GNF4_PREFILL_TILE_MAX", top)
+        before = dict(ng.PREFILL_BM_STATS)
+        out[top] = ng.gemm_4bit_grouped(x, B, A, sizes, list(range(E)))
+        assert ng.PREFILL_BM_STATS[height] == before[height] + 1, (name, height)
+    assert torch.equal(out[None], out["128"])
 
 
 @pytest.mark.skipif(not CUDA, reason="the fused kernel needs CUDA")

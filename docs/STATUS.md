@@ -138,6 +138,7 @@ Each default moved after a registered read; most reads are experts4bit-qlora's, 
 | one grouping per MoE layer pass | grouping | `GNF4_HOST_REUSE=0` | `e4b.train.host-reuse.qwen3.5090.2026-10-04` |
 | pinned index ring outside capture | index transfers | `GNF4_PINNED_RING=0` | `e4b.train.host-syncs.qwen3.5090.2026-10-03` |
 | prefill M-tile height from the group sizes | NF4 prefill | `GNF4_PREFILL_TILE_RULE=max` | `e4b.train.prefill-tile-rule.qwen3.5090.2026-10-03` |
+| forward tiles of at most 64 rows on the RTX 5090 (sm_120, 170 SMs), at Qwen3-30B-A3B's two shapes, for 12,288 to 65,536 routed rows | NF4 prefill | `GNF4_PREFILL_TILE_MAX=128` | [lane TRS](../bench/real-tiles/RESULTS-trs.md) (#625): a training step at 0.921 to 0.971 of the time |
 | lean padded LoRA delta | grouped-LoRA delta | `NF4_QLORA_LEAN_DELTA=0` | `e4b.train.lora-delta-lean.qwen3.5090.2026-10-03` |
 | bucketed padding at ≥ 16,384 routed rows (`auto`) | grouped-LoRA delta | `NF4_QLORA_PAD_BUCKETS=0` | `e4b.train.pad-buckets.auto.default-decision.5090.2026-10-06` |
 | bucketed calls as one compact autograd node | grouped-LoRA delta | `NF4_QLORA_COMPACT_BUCKETS=0` | `e4b.train.compact-buckets.packed-4k.5090.2026-10-07` |

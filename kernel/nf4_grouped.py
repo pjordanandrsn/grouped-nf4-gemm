@@ -1849,27 +1849,44 @@ def _prefill_tile_rule() -> str:
     return v
 
 
-def _prefill_tile_max() -> int:
-    """The tallest M-tile the ``cost`` rule may take: ``GNF4_PREFILL_TILE_MAX``, 128 (no cap) unless set. A speed choice for one card at a
-    time: in July 2026's sweeps a 128-row tile costs an RTX 5090 1.9 to 2.1 times a 64-row one, and a B200 or an H200 1.1 to 1.4 times.
-    So 64 may pay on the first and loses on the others (``bench/fwd-tiles/PREREG-fth.md``)."""
-    v = os.environ.get("GNF4_PREFILL_TILE_MAX", "128").strip()
-    if v not in ("16", "32", "64", "128"):
-        raise ValueError(f"GNF4_PREFILL_TILE_MAX={v!r}: expected 16 | 32 | 64 | 128")
-    return int(v)
+#: Where ``GNF4_PREFILL_TILE_MAX=auto`` (the default) caps the forward at 64 rows: compute capability 12.0 with exactly this many SMs (the
+#: RTX 5090), at Qwen3-30B-A3B's gate_up and down (N, K), for 12,288 to 65,536 routed rows (1,536 to 8,192 tokens at top-8). Lane TRS read
+#: whole training steps at 2,048 and 4,096 tokens (0.921 to 0.971 of the time), lane FTH a stand-in for the layers at all four lengths.
+#: In July 2026's sweeps a 128-row tile costs an RTX 5090 1.9 to 2.1 times a 64-row one, and a B200 or an H200 1.1 to 1.4 times: there a
+#: cap would lose. So every other card, shape and size keeps 128 until a lane reads it.
+_CAP64_SMS = 170
+_CAP64_SHAPES: frozenset = frozenset({(1536, 2048), (2048, 768)})
+_CAP64_ROWS = (12_288, 65_536)
+
+
+def _prefill_tile_auto(N: int, K: int, rows: int, device) -> int:
+    """The tallest M-tile for one call when ``GNF4_PREFILL_TILE_MAX`` leaves it open: 64 where the lanes read it, else 128 (no cap)."""
+    if (N, K) not in _CAP64_SHAPES or not _CAP64_ROWS[0] <= rows <= _CAP64_ROWS[1]:
+        return 128
+    return 64 if _sm_count(device) == _CAP64_SMS and _capability(device) == (12, 0) else 128
+
+
+def _prefill_tile_max() -> int | None:
+    """``GNF4_PREFILL_TILE_MAX``, the tallest M-tile the ``cost`` rule may take, or None for ``auto`` (also unset), which leaves it to
+    :func:`_prefill_tile_auto`. ``128`` turns the cap off everywhere. A speed choice: no height changes a bit of the output."""
+    v = os.environ.get("GNF4_PREFILL_TILE_MAX", "auto").strip()
+    if v not in ("auto", "16", "32", "64", "128"):
+        raise ValueError(f"GNF4_PREFILL_TILE_MAX={v!r}: expected auto | 16 | 32 | 64 | 128")
+    return None if v == "auto" else int(v)
 
 
 _BLOCK_M_FAST = _ValueMemo(4)
 
 
-def _prefill_block_m_cost(sizes, d: float | None = None) -> int:
+def _prefill_block_m_cost(sizes, d: float | None = None, auto: int = 128) -> int:
     """The M-tile height in (16, 32, 64, 128) minimising ``sum(ceil(rows / BLOCK_M)) x (D + BLOCK_M)``: each tile pays a
     fixed decode of its expert's weight slice (``D`` rows' worth) plus its rows' MMA, padding included. Ties go to the
-    taller tile. One pass over ``sizes`` (host ints), about 13 us for 128 groups. :func:`_prefill_tile_max` may cap it."""
+    taller tile. One pass over ``sizes`` (host ints), about 13 us for 128 groups. :func:`_prefill_tile_max` may cap it; ``auto`` is the
+    cap where that leaves it open."""
     if d is None:
         v = os.environ.get("GNF4_PREFILL_TILE_D")
         d = float(v) if v else _TILE_D_DEFAULT
-    top = _prefill_tile_max()
+    top = _prefill_tile_max() or auto
     if _PREBIND and type(sizes) is list:       # GNF4_TRITON_PREBIND: one grouping's gate_up and down calls share the answer
         hit = _BLOCK_M_FAST.get((sizes,), (d, top))
         return hit if hit is not None else _BLOCK_M_FAST.put((sizes,), (d, top), _block_m_cost(sizes, d, top))
@@ -2097,7 +2114,7 @@ def gemm_4bit_grouped(
         out.copy_(ws.sum(dim=0))  # fp32 partial reduce, single bf16 downcast
         return out
     if block_m is None:
-        block_m = (_prefill_block_m_cost(sizes) if _prefill_tile_rule() == "cost"
+        block_m = (_prefill_block_m_cost(sizes, auto=_prefill_tile_auto(N, K, T, dev)) if _prefill_tile_rule() == "cost"
                    else _prefill_block_m(max(sizes)))
     if prefill_variant is None:
         prefill_variant = 1 if HAS_TL_GATHER else 0
