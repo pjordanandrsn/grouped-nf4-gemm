@@ -1058,9 +1058,11 @@ def _lora_delta_grouped_mm(a_cat, lora_A, lora_B, rows, nz, expert_ids, scaling=
     return out
 
 
-def _lora_delta_grouped_loop(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
-    """The per-expert reference. Kept as the fallback for pathological group-size
-    skew, and as the oracle the batched path is tested against."""
+def _lora_delta_loop_reference(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
+    """The per-expert loop as plain autograd: the reference ``_lora_delta_grouped_loop`` is held to bit for bit, and the
+    oracle the batched paths are tested against. Nothing on the training path calls it. Its backward is slow on long
+    calls: each expert's ``a_cat[...]`` and ``out[...] = d`` make autograd zero, add and copy a whole ``[T_cat, ...]``
+    block, and each ``lora_A[e]`` / ``lora_B[e]`` a whole adapter stack."""
     out = None
     row = 0
     # One materialisation, not one per group: `enumerate` over a device tensor
@@ -1082,6 +1084,75 @@ def _lora_delta_grouped_loop(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1
         out[row:row + n] = d
         row += n
     return out
+
+
+class _LoopDelta(torch.autograd.Function):
+    """:func:`_lora_delta_loop_reference`'s body as ONE autograd node: the same products per expert, each written once into its
+    own rows of one block, so the backward's cost follows the rows and not rows times experts.
+
+    - It saves an alias of ``a_cat``, the adapters and the ``[T, r]`` products between them. The autograd body also kept
+      every expert's rows in the adapters' dtype.
+    - Every gradient is the bytes autograd gives (``kernel/test_lora_delta_loop.py``). Three things keep it so: the backward
+      issues ``mm`` on the operand layouts ``MmBackward0`` uses; it goes from the last group to the first, the order in which
+      autograd sums the gradients of an expert id that comes more than once; and it adds into zeros when there is more than one
+      group and copies when there is one, which is what autograd leaves of a negative zero.
+    - The products run in the dtype the first one comes out in. That is the adapters', except under ``torch.autocast``.
+    """
+
+    @staticmethod
+    def forward(ctx, a_cat, lora_A, lora_B, rows, expert_ids, scaling):
+        out = h = None
+        row = 0
+        for n, e in zip(rows, expert_ids):
+            s = slice(row, row + n)
+            row += n
+            hs = a_cat[s].to(lora_A.dtype) @ lora_A[e].T                    # [n, r]
+            d = _scaled(hs @ lora_B[e].T, scaling)                         # [n, N]
+            if out is None:
+                h = hs.new_empty((a_cat.shape[0], hs.shape[1]))
+                out = d.new_empty((a_cat.shape[0], d.shape[1]))
+            h[s], out[s] = hs, d
+        out[row:] = 0
+        ctx.save_for_backward(a_cat, lora_A, lora_B, h)
+        ctx.rows, ctx.expert_ids, ctx.scaling = rows, expert_ids, scaling
+        return out
+
+    @staticmethod
+    def backward(ctx, grad_out):
+        a_cat, lora_A, lora_B, h = ctx.saved_tensors
+        want_a, want_A, want_B = ctx.needs_input_grad[:3]
+        grad_a = torch.zeros_like(a_cat) if want_a else None
+        grad_A = torch.zeros_like(lora_A) if want_A else None
+        grad_B = torch.zeros_like(lora_B) if want_B else None
+        put = torch.Tensor.add_ if len(ctx.rows) > 1 else torch.Tensor.copy_
+        row = sum(ctx.rows)
+        for n, e in zip(reversed(ctx.rows), reversed(ctx.expert_ids)):
+            s = slice(row - n, row)
+            row -= n
+            g = _scaled(grad_out[s], ctx.scaling)
+            if want_B:
+                put(grad_B[e], g.t().mm(h[s]).to(grad_B.dtype))
+            if want_a or want_A:
+                gh = g.mm(lora_B[e].to(h.dtype))
+                if want_A:
+                    put(grad_A[e], gh.t().mm(a_cat[s].to(lora_A.dtype).to(h.dtype)).to(grad_A.dtype))
+                if want_a:
+                    put(grad_a[s], gh.mm(lora_A[e].to(h.dtype)).to(lora_A.dtype).to(grad_a.dtype))
+        return grad_a, grad_A, grad_B, None, None, None
+
+
+def _lora_delta_grouped_loop(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
+    """The delta one expert at a time: the path a call takes when padding would not fit (``lora_delta_grouped``). One autograd
+    node (:class:`_LoopDelta`), with the output and gradient bytes of :func:`_lora_delta_loop_reference`."""
+    # One materialisation, not one per group: `enumerate` over a device tensor syncs on every element.
+    eids_h = expert_ids if isinstance(expert_ids, (list, tuple)) else expert_ids.tolist()
+    groups = [(int(sizes[g]), int(e)) for g, e in enumerate(eids_h) if int(sizes[g]) > 0]
+    if not groups:
+        return None                          # no rows, no delta tensor
+    rows, eids = zip(*groups)
+    if torch.is_tensor(scaling):             # outside the node, so that it keeps a gradient of its own
+        return _scaled(_LoopDelta.apply(a_cat, lora_A, lora_B, rows, eids, 1.0), scaling)
+    return _LoopDelta.apply(a_cat, lora_A, lora_B, rows, eids, scaling)
 
 
 @dataclass(frozen=True, init=False)

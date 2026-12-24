@@ -1,0 +1,8 @@
+### The per-expert loop of the LoRA delta runs as one autograd node: same bits, and its backward no longer copies the whole block once per expert
+
+A call whose padded block would pass `NF4_QLORA_PAD_BYTES_LIMIT` runs `_lora_delta_grouped_loop`. As plain autograd, its backward copied the whole output block, and zeroed and added the
+whole input block, once for every expert, so its cost was rows times experts. `_LoopDelta` does the same products with a hand-written backward that writes each expert's rows once.
+The output and the gradients of the activations and both adapters are the same **bits** as before on a CPU: bf16 and fp32, empty and repeated experts, one expert only, ids in any order,
+rows past the last group, autocast and checkpointing (`kernel/test_lora_delta_loop.py`). It adds no setting, and which calls take the loop does not change.
+On a CPU (8,192 rows, 32 experts, widths 2,048 and 1,536, rank 16) the backward's peak falls from 117 to 61 MiB with bf16 adapters and from 248 to 91 MiB with fp32 ones, and the
+forward's does not rise. **Not run on a GPU yet**: no speed or device-memory figure is claimed. The old body stays as `_lora_delta_loop_reference`, the tests' oracle.

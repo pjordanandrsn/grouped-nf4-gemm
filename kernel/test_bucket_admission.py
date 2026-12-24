@@ -8,7 +8,7 @@ import pytest
 import torch
 
 import nf4_qlora
-from nf4_qlora import _lora_delta_grouped_loop, lora_delta_grouped
+from nf4_qlora import _lora_delta_loop_reference, lora_delta_grouped
 from test_lora_delta_pad_buckets import CASES, DEVICES, _fresh, _inputs, _rule, _run
 
 NAMES = ("out", "d_a", "d_A", "d_B")
@@ -45,7 +45,7 @@ def test_off_keeps_the_loop_and_counts_the_refusal(monkeypatch, flag):
     got, path = _took(lambda: _run(lora_delta_grouped, inputs, sizes, eids, 2.0))
     assert path == ["loop"]
     assert nf4_qlora.BUCKET_ADMISSION_STATS == {"byte_refused": 1, "admitted": 0, "too_big": 0}
-    for n, x, y in zip(NAMES, got, _run(_lora_delta_grouped_loop, inputs, sizes, eids, 2.0)):
+    for n, x, y in zip(NAMES, got, _run(_lora_delta_loop_reference, inputs, sizes, eids, 2.0)):
         assert torch.equal(x, y), n
 
 
@@ -71,7 +71,7 @@ def test_an_admitted_call_is_the_bucketed_delta(monkeypatch, dev, sizes, eids, d
     for n, x, y in zip(NAMES, got, _run(lora_delta_grouped, inputs, sizes, eids, 2.0)):
         assert torch.equal(x, y), n
     if dtype == torch.float32:
-        for n, x, y in zip(NAMES, got, _run(_lora_delta_grouped_loop, inputs, sizes, eids, 2.0)):
+        for n, x, y in zip(NAMES, got, _run(_lora_delta_loop_reference, inputs, sizes, eids, 2.0)):
             assert torch.allclose(x, y, rtol=1e-4, atol=1e-5), n
 
 
