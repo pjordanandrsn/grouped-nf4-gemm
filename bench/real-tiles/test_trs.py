@@ -217,8 +217,12 @@ def test_the_same_answer(change, want, tmp_path):
 
 
 def test_the_peak(tmp_path):
-    for more, want in ((T.PEAK_BAR, "HHHH"), (T.PEAK_BAR + 1, "HHHf")):
-        assert _short(_reduce(tmp_path, _changed(_set("peak", 20 * GB + more, arm="cap", tokens=2048, row=7, time="again")))) == want
+    """One run of ``cap`` is enough, its first or its last on that row."""
+    for which in (0, -1):
+        for more, want in ((T.PEAK_BAR, "HHHH"), (T.PEAK_BAR + 1, "HHHf")):
+            def change(d):
+                [p for p in d["runs"] if (p["arm"], p["tokens"], p["row"]) == ("cap", 2048, 7)][which]["peak"] += more
+            assert _short(_reduce(tmp_path, _changed(change))) == want, (which, more)
 
 
 def _drop(k):
@@ -243,7 +247,15 @@ def test_a_damaged_run_reads_nothing_of_its_length(name, change, tmp_path):
     assert v["bars"]["C2"] == ("UNTESTED" if name in ("no peaks", "no arms", "runs is no list") else "HELD")
 
 
-@pytest.mark.parametrize("d", [None, "", "{", "[]", "null", "{}", json.dumps(_model("bf16")), json.dumps(_model("fp32") | {"smoke": True}),
+def _half(d):
+    """A model of 24 layers, whose every call is there."""
+    for p in d["runs"] + d["checks"]:
+        for k in ("forward", "backward", "delta"):
+            p[k] = {h: n // 2 for h, n in p[k].items()}
+    return d | {"layers": T.LAYERS // 2}
+
+
+@pytest.mark.parametrize("d", [None, "", "{", "[]", "null", "{}", json.dumps(_half(_model("fp32"))), json.dumps(_model("bf16")), json.dumps(_model("fp32") | {"smoke": True}),
                                json.dumps(_model("fp32") | {"layers": 2}), json.dumps(_model("fp32") | {"arms": {"ship": {}}}),
                                json.dumps(_model("fp32") | {"adapter_dtypes": ["torch.bfloat16"]}), json.dumps(_model("fp32") | {"adapter_dtypes": ["torch.bfloat16", "torch.float32"]}),
                                json.dumps(_model("fp32") | {"smallest_lora_B": 0.0}), json.dumps(_model("fp32") | {"smallest_lora_B": NAN})])
@@ -382,12 +394,15 @@ def test_a_gate_that_is_not_whole_is_refused(tmp_path):
 # ------------------------------------------------------------------------------------------ the model stage on a toy model --
 
 class Toy(torch.nn.Module):
-    """One frozen matrix and one adapter. It counts tiles as the kernels do, notes what state each step started from, and its loss says which row it saw."""
+    """One frozen matrix and one adapter. It counts tiles as the kernels do, notes what state each step started from, and its loss says which row it saw.
+    ``tilt`` gives ``cap`` another gradient at the same loss."""
+    tilt = 0.0
 
     def __init__(self, dtype, log):
         super().__init__()
         self.base = torch.nn.Parameter(torch.randn(16, 16, dtype=dtype), requires_grad=False)
         self.lora_A, self.lora_B = torch.nn.Parameter(torch.randn(4, 16, dtype=dtype)), torch.nn.Parameter(torch.zeros(16, 4, dtype=dtype))
+        self.other_lora_B = torch.nn.Parameter(torch.zeros(2, 2, dtype=dtype))                      # no step uses it
         self.config, self.log = types.SimpleNamespace(), log
 
     def gradient_checkpointing_enable(self, **_):
@@ -404,18 +419,20 @@ class Toy(torch.nn.Module):
                 self.log.append(("backward",))
                 ng.DGRAD_BM_STATS[32] += 2
             x.register_hook(count)
-        return types.SimpleNamespace(loss=x.float().pow(2).mean())
+        tilt = self.tilt * self.lora_A.float().sum() * (T.SWITCH in os.environ)
+        return types.SimpleNamespace(loss=x.float().pow(2).mean() + tilt - tilt.detach())
 
 
 @pytest.fixture
 def stage(tmp_path, monkeypatch):
     """``stage(dtype)`` runs the whole model stage on ``Toy`` with lane BKA's timer watched, and gives its file and the log."""
-    def go(ad):
+    def go(ad, fast=lambda m, dgrad: 1):
         log = []
 
         def load(*_, **__):
-            return Toy(torch.bfloat16 if ad == "fp32" else torch.float32, log), None                 # the other dtype than the stage has to end with
-        stand_ins = {"experts4bit_qlora": {}, "experts4bit_qlora.engines": {}, "experts4bit_qlora.engines.fast": {"enable_fast_train": lambda m, dgrad: 1},
+            go.model = Toy(torch.bfloat16 if ad == "fp32" else torch.float32, log)                   # the other dtype than the stage has to end with
+            return go.model, None
+        stand_ins = {"experts4bit_qlora": {}, "experts4bit_qlora.engines": {}, "experts4bit_qlora.engines.fast": {"enable_fast_train": fast},
                      "experts4bit_qlora.loader": {"load_moe_4bit_streaming": load},
                      "transformers": {"AutoTokenizer": types.SimpleNamespace(from_pretrained=lambda _: Words())}}
         for name, has in stand_ins.items():
@@ -457,18 +474,31 @@ def test_what_each_step_starts_from_and_leaves(ad, stage, tmp_path):
     assert len(steps) == len(runs) + len(d["checks"]) and [e[1] for e in steps] == [0.0] * len(steps)          # every step finds its gradients zeroed
     assert len([e for e in log if e[0] == "backward"]) == len(steps)                                           # and has a backward pass
     assert [e[2] for e in steps[2 * len(d["checks"]):]] == ["64" if p["arm"] == "cap" else None for p in d["runs"]] and T.SWITCH not in os.environ
-    starts = {e[1]: k for k, e in enumerate(ins[:len(steps)])}
     counted = [1 + 2 * k for k in range(len(d["checks"]))] + list(range(2 * len(d["checks"]), len(steps)))
     for p, k in zip(runs, counted):                                                                            # the stamp: after the last step, before this one
-        assert (outs[k - 1][1] if k else 0) < p["t"] < ins[k][1], (p["t"], starts)
-    assert d["adapter_dtypes"] == [str(T.DTYPE[ad])] and d["smallest_lora_B"] > 0
+        assert (outs[k - 1][1] if k else 0) < p["t"] < ins[k][1], k
+    assert d["adapter_dtypes"] == [str(T.DTYPE[ad])]
+    assert 0 < d["smallest_lora_B"] == min(float(p.detach().abs().max()) for p in (stage.model.lora_B, stage.model.other_lora_B))
     assert all(T.took(p, 1, p["arm"]) for p in runs)
 
 
-def test_the_cosine_is_between_gradients(stage):
-    d, _ = stage("fp32")
-    cos = [c.get("cos") for c in d["checks"]]
-    assert [c is None for c in cos] == [True, False, False] * T.CHECKS and all(c > 1 - 1e-9 for c in cos if c is not None)
+def test_the_cosine_is_between_gradients(stage, monkeypatch):
+    for tilt in (0.0, 0.05):
+        monkeypatch.setattr(Toy, "tilt", tilt)
+        d, _ = stage("fp32")
+        assert ["cos" in c for c in d["checks"]] == [False, True, True] * T.CHECKS
+        for c in d["checks"]:
+            if "cos" in c:
+                assert (c["cos"] > 1 - 1e-9) == (c["arm"] == "ship" or not tilt), (tilt, c["arm"], c["cos"])
+
+
+def test_the_file_says_what_dtypes_the_adapters_really_had(stage):
+    def fast(m, dgrad):
+        p = m.other_lora_B
+        p.data = p.data.to(torch.bfloat16)
+        p.grad = torch.zeros_like(p)
+        return 1
+    assert stage("fp32", fast)[0]["adapter_dtypes"] == ["torch.bfloat16", "torch.float32"]
 
 
 def test_a_run_that_is_cut_short_leaves_its_rows_under_another_name(stage, tmp_path, monkeypatch):
