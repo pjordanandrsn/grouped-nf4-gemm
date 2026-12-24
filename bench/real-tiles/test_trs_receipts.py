@@ -142,3 +142,17 @@ def test_the_forecast_table():
     assert saved == {(4096, "bf16"): 86, (2048, "bf16"): 83, (4096, "fp32"): 85, (2048, "fp32"): 81} and round(plan["bf16"]["step_ms"]) == 3048
     half = [plan[ad]["step_ms"] / 2 * (1 - plan[ad]["cap/ship at 2,048, half the step"]) / plan[ad]["cap_saves_ms"] for ad in ("bf16", "fp32")]
     assert all(0.45 < x < 0.6 for x in half)
+
+
+def test_the_claim_and_the_status_page():
+    root, v = KIT.parents[1], _json("verdict.json")["dtypes"]
+    row, = (c for c in json.loads((root / "docs/claims.json").read_text())["claims"] if c["id"] == "gnf4.kernel.prefill-tile-cap.step.5090.2026-12-24")
+    status = next(ln for ln in (root / "docs/STATUS.md").read_text().splitlines() if row["id"] in ln)
+    said = {(n, ad): f"{v[ad]['times'][BAR[n]]['new_at_own_prices']:.3f}" for n, ad in CELLS}
+    assert row["value"] == float(said[4096, "bf16"]) and [row["claim"].count(x) for x in said.values()] == [1] * 4
+    assert row["claim"].index(said[4096, "bf16"]) < row["claim"].index(said[4096, "fp32"]) < row["claim"].index(said[2048, "bf16"]) < row["claim"].index(said[2048, "fp32"])
+    assert f"{min(said.values())} to {max(said.values())}" in status
+    steps = [[f"{x:,.0f}" for x in (_step(n, ad)["ship"], _step(n, ad)["cap"])] for n, ad in CELLS]
+    assert "{} -> {} ms, {} -> {}, {} -> {} and {} -> {})".format(*(x for pair in steps for x in pair)) in row["claim"]
+    assert max(v[ad]["peak_rise"] for ad in T.DTYPES) == 9 * 1024 and "9 KiB" in row["claim"]
+    assert {said for ad in T.DTYPES for said in v[ad]["says"].values()} == {"HELD"} and "All four registered bars HELD" in row["claim"]
