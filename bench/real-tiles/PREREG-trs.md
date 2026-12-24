@@ -114,6 +114,7 @@ every run pay the same for a row (**by row**), or every run draws its own (**by 
 
 - **How often a pass is wrong depends on how close the truth is.** Drawn by run, with the true ratio on new rows on the bar, a run reads HELD in 26 %; at 0.0005 over the bar in 14 %, at 0.001 over in 7 %, at 0.002 over in 1 %.
   This holds if the cost scatters no more than it did on those two boxes. The results page gives the scatter that this run saw.
+- **A wrong pass is a small one:** in every case above the cap then still saved 1.2 % or more of a step on new rows, where the bar asks for 1.5 %. One that saves nothing never read HELD.
 - **What is missing to 100 is UNTESTED.** FALSIFIED needs a clear fail in one dtype: a true ratio of 0.986 or more on the repeats reads FALSIFIED in at least 97 %, and never HELD.
 - **C2 is safe where we expect it:** a true ratio of 0.979 reads HELD in 100 %, one of 0.998 in 40 % or more.
 - Five times BKA's noise moves no entry of the table by more than 1 point.

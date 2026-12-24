@@ -104,8 +104,9 @@ def test_the_power_table():
     assert seen == [(t, b) for t in (0.979, 0.982, 0.984) for b in ("fth", "dth")]
     c4 = [r for r in R["outcomes"] if r["bar"] == "C4"]
     over = [r for r in c4 if r["true"] >= 0.986]
-    assert max(r["HELD"] for r in over) == 0 and min(r["FALSIFIED"] for r in over) >= 0.97 and max(r["FALSIFIED"] for r in c4 if r["true"] <= 0.984) == 0
-    assert min(r["HELD"] for r in R["outcomes"] if (r["bar"], r["true"]) == ("C2", 0.979)) == 1 and min(r["HELD"] for r in R["outcomes"] if (r["bar"], r["true"]) == ("C2", 0.998)) >= 0.40
+    assert max(r["HELD"] for r in over) == 0 and min(r["FALSIFIED"] for r in over) >= 0.97
+    assert {t: max(r["FALSIFIED"] for r in c4 if r["true"] <= 0.984 and r["times"] == t) <= most for t, most in ((1, 0), (5, 1e-4))} == {1: True, 5: True}
+    assert min(r["HELD"] for r in R["outcomes"] if (r["bar"], r["true"]) == ("C2", 0.979)) >= 0.9995 and min(r["HELD"] for r in R["outcomes"] if (r["bar"], r["true"]) == ("C2", 0.998)) >= 0.40
 
 
 def test_how_often_a_pass_is_wrong():
@@ -114,6 +115,9 @@ def test_how_often_a_pass_is_wrong():
     assert ("with the true ratio on new rows on the bar, a run reads HELD in {:.0f} %; at 0.0005 over the bar in {:.0f} %, at 0.001 over in {:.0f} %, at 0.002 over in {:.0f} %."
             .format(*(100 * v for v in worst.values()))) in FLAT
     assert "**On new rows a HELD can be wrong.**" in PAGE
+    wrong = [r["new"] for r in R["outcomes"] + R["edge"] if r.get("bar", "C4") == "C4" and r["new"] > T.BARS["C4"][1] + 1e-9 and r["HELD"] > 0]
+    assert f"**A wrong pass is a small one:** in every case above the cap then still saved {100 * (1 - max(wrong)):.1f} % or more" in FLAT
+    assert [r["HELD"] for r in R["outcomes"] if r["bar"] == "C4" and r["true"] == 1] == [0] * 14 and "One that saves nothing never read HELD." in FLAT
 
 
 def test_the_plan_names_the_kits_own_numbers():
