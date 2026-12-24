@@ -585,3 +585,120 @@ def test_batch_rows_bit_exact_after_row_outer_blocking():
     want = np.nan_to_num(want, nan=1e30, posinf=2e30, neginf=-2e30)
     assert np.array_equal(got, want), "MXFP4 multi-row bit-exactness"
 
+
+# --------------------------------------------------------------------------- #
+# OpenMP: `threads` is the team of one call, never the caller's own count
+# --------------------------------------------------------------------------- #
+
+def _entry_points():
+    """{name: call(threads)} for every exported kernel that takes ``threads``."""
+    t = torch.from_numpy
+    a, p, s = _nf4_stack()
+    am, pm, sm = _mx_stack()
+    g, gp, gs = _dgrad_nf4_stack()
+    gm, gmp, gms = _dgrad_mx_stack()
+    fa, gu_p, gu_a, dn_p, dn_a, sz, eids = _ffn_stack()
+    return {
+        "gnf4_gemv_nf4_grouped": lambda n: cg.gemv_nf4_grouped_cpu(
+            t(a), t(p), t(s), SIZES, EIDS, threads=n),
+        "gnf4_gemv_mxfp4_grouped": lambda n: cg.gemv_mxfp4_grouped_cpu(
+            t(am), t(pm), t(sm), SIZES, EIDS, threads=n),
+        "gnf4_gemv_nf4_ffn_grouped": lambda n: cg.gemm_nf4_ffn_grouped_cpu(
+            t(fa), t(gu_p), t(gu_a), t(dn_p), t(dn_a), sz, eids, threads=n),
+        "gnf4_dgrad_nf4_grouped": lambda n: cg.dgrad_nf4_grouped_cpu(
+            t(g), t(gp), t(gs), SIZES, EIDS, threads=n),
+        "gnf4_dgrad_mxfp4_grouped": lambda n: cg.dgrad_mxfp4_grouped_cpu(
+            t(gm), t(gmp), t(gms), SIZES, EIDS, threads=n),
+    }
+
+
+def _openmp_library():
+    """The loaded kernels; their handle also finds the OpenMP they link to."""
+    import os
+
+    import gnf4_native
+    if not gnf4_native.features()["openmp"]:
+        assert os.environ.get("GNF4_REQUIRE_NATIVE") != "1", "built without OpenMP"
+        pytest.skip("this compiler builds without OpenMP")
+    return gnf4_native.load()
+
+
+@needs_native
+def test_every_kernel_with_threads_is_named_here():
+    import pathlib
+    import re
+
+    import gnf4_native
+    src = (pathlib.Path(gnf4_native.__file__).parent / "cpu_kernels.c").read_text()
+    exported = re.findall(r"^EXPORT int (gnf4_\w+)\(([^)]*)\)", src, re.M)
+    assert {n for n, args in exported if "threads" in args and "pool" not in n} \
+        == set(_entry_points())
+    assert "omp_set_num_threads(" not in re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+
+
+@needs_native
+@pytest.mark.parametrize("name", sorted(_entry_points()))
+def test_a_call_leaves_the_callers_openmp_count_alone(name):
+    lib, call = _openmp_library(), _entry_points()[name]
+    want = call(1)               # torch sets its own count at its first work
+    first = lib.omp_get_max_threads()
+    try:
+        for own in (1, 2, 5):
+            lib.omp_set_num_threads(own)
+            torchs = torch.get_num_threads()    # often the same library
+            for threads in (0, 1, 3, 8):
+                assert torch.equal(call(threads), want), (own, threads)
+                assert lib.omp_get_max_threads() == own, (own, threads)
+                assert torch.get_num_threads() == torchs, (own, threads)
+    finally:
+        lib.omp_set_num_threads(first)
+
+
+@needs_native
+@pytest.mark.parametrize("name", sorted(_entry_points()))
+def test_a_call_runs_on_the_team_it_asked_for(name):
+    """In a fresh process: OpenMP starts a region's threads and keeps them."""
+    import os
+    import pathlib
+    import subprocess
+    import sys
+    _openmp_library()
+    if not pathlib.Path("/proc/self/task").is_dir():
+        pytest.skip("counts threads in /proc")
+    code = f"""
+import os
+import torch
+import test_cpu_grouped as t
+lib, call = t._openmp_library(), t._entry_points()[{name!r}]
+torch.set_num_threads(1)
+call(1)                          # torch sets its own count at its first work
+lib.omp_set_num_threads(3)
+start, seen = len(os.listdir("/proc/self/task")), []
+for threads in (1, 0, 5):
+    call(threads)
+    seen.append(len(os.listdir("/proc/self/task")) - start)
+print(seen)
+"""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("OMP_")}
+    r = subprocess.run([sys.executable, "-c", code], env=env, text=True,
+                       capture_output=True, cwd=pathlib.Path(__file__).parent)
+    assert r.returncode == 0, r.stderr[-2000:]
+    # one thread is the caller; 0 means the caller's 3
+    assert r.stdout.split("\n")[-2] == "[0, 2, 4]"
+
+
+@needs_native
+def test_the_pool_leaves_the_callers_openmp_count_alone():
+    lib = _openmp_library()
+    first = lib.omp_get_max_threads()
+    want = {name: call(1) for name, call in _entry_points().items()}
+    lib.omp_set_num_threads(2)
+    try:
+        assert cg.pool_start(3) >= 1
+        for name, call in _entry_points().items():
+            for threads in (0, 1, 2):
+                assert torch.equal(call(threads), want[name]), (name, threads)
+        assert lib.omp_get_max_threads() == 2
+    finally:
+        cg.pool_stop()
+        lib.omp_set_num_threads(first)
