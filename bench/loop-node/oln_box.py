@@ -38,6 +38,10 @@ def put(arm):
     q._lora_delta_grouped_loop = {"old": q._lora_delta_loop_reference, "new": put.new}[arm]
 
 
+def at(*what):
+    print("OLN_AT", *what, flush=True)                            # the last such line of the log names what was running when a stage stopped
+
+
 def same_bits(x, y):
     whole = {2: torch.int16, 4: torch.int32}[x.element_size()]
     return x.dtype == y.dtype and x.shape == y.shape and torch.equal(x.contiguous().view(whole), y.contiguous().view(whole))
@@ -66,6 +70,7 @@ def calls_stage(a):
                         return lora_delta_grouped(*t, sizes, list(range(E)), 1.0)
 
                     def whole(arm):
+                        at("bits", ad, rows, hot, proj, arm)
                         put(arm)
                         t = [v.detach().requires_grad_(True) for v in (x, A, B)]
                         o = delta(*t)
@@ -78,15 +83,16 @@ def calls_stage(a):
                     del ref
                     for i in range(-1, blocks):                              # the first block is not counted: it fills the allocator
                         for arm in ORDERS[i % 2]:
+                            at("time", ad, rows, hot, proj, "block", i, arm)
                             put(arm)
                             rec, _ = timed(lambda: delta_unit(delta, x, A, B, go))
                             if i >= 0:
                                 cell["timed"].append({"block": i, "arm": arm, **rec})
                     out["cells"].append(cell)
+                    dump(a.out, "calls.json", out)                           # after each cell, so that a crash keeps the finished ones
                     print("OLN_CALL " + json.dumps({k: v for k, v in cell.items() if k != "timed"} | {
                         arm: round(statistics.median(r["ms"] for r in cell["timed"] if r["arm"] == arm), 2) for arm in ("old", "new")}), flush=True)
     put("new")
-    dump(a.out, "calls.json", out)
     return 40 if any(all(c["old_repeats"]) and not all(c["same"]) for c in out["cells"]) else 0
 
 
@@ -114,6 +120,7 @@ def step_stage(a):
     out = {"smoke": a.smoke, "versions": C.versions(a.revision), "data_sha256": sha, "layers": len(handles), "warm": [], "steps": []}
 
     def step(t, arm, loop="lm4", update=False, **more):
+        at("step", t, loop, arm, "update" if update else more)
         put(arm)
         c0 = counters()
         C.clean(handles)

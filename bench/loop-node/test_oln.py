@@ -193,3 +193,29 @@ def test_every_registered_call_is_past_the_shipped_limit():
         for hot in X.HOT:
             widest = max(X.skewed(int(hot * rows // 8), rows, X.E, rows // 8))
             assert all(X.E * widest * (K + N) * 2 > Q._pad_bytes_limit() for _, K, N in X.PROJ)
+
+
+def test_a_crash_keeps_the_finished_cells_and_names_what_was_running(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("NF4_QLORA_PAD_BYTES_LIMIT", "1")
+    monkeypatch.setattr(X, "ROWS", (65536,))
+    monkeypatch.setattr(X, "HOT", (0.9,))
+    real, seen = X.timed, []
+
+    def timed(fn):
+        seen.append(1)
+        if len(seen) == 12 + 2:                              # a cell times twelve units here; this is the second of the next cell
+            raise RuntimeError("stopped")
+        return real(fn)
+    monkeypatch.setattr(X, "timed", timed)
+    with pytest.raises(RuntimeError, match="stopped"):
+        X.main(["calls", "--out", str(tmp_path), "--smoke"])
+    cells = json.loads((tmp_path / "calls.json").read_text())["cells"]
+    assert [(c["adapters"], c["proj"], len(c["timed"])) for c in cells] == [("bf16", "gate_up", 8)]
+    last = [line for line in capsys.readouterr().out.splitlines() if line.startswith("OLN_AT")][-1]
+    assert last == f"OLN_AT time bf16 65536 0.9 down block -1 {X.ORDERS[-1][1]}"
+
+
+def test_without_the_steps_nothing_merges(tmp_path):
+    """What the runner leaves when the tests fail on the card: the single calls alone."""
+    rc, v = _reduce(tmp_path, _calls(), None)
+    assert rc == 41 and v["BITS"] == "HELD" and v["STEP_PEAK"] == "UNTESTED" and not v["may_merge"]

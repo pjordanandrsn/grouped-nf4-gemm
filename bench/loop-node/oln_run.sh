@@ -3,7 +3,8 @@
 # contract (the nonce handshake, summary.txt, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce>), as that driver's TC1_RUNNER with this
 # file and data.json staged. Everything else runs from the two clones, at $GNF4_SHA and $E4B_SHA. After bka_run.sh and lane FTH's runner.
 # Order: the tests on the card, single calls (the bits, then time and peak), and only then the checkpoint and the training steps; the reducer.
-# A changed bit is a result: no checkpoint is fetched and the run ends 0. A bar without an answer ends it 19, after everything has run.
+# A changed bit is a result: no checkpoint is fetched and the run ends 0. A bar without an answer ends it 19, after everything has run. So do tests that
+# fail on the card, after the single calls and the reducer and without the checkpoint.
 # Codes are ones tc1_drive.sh passes on: 9 a lever, git, the wrong commit or package, or the install; 12 the card or torch; 13 disk or host memory;
 # 15 the checkpoint fetch; 18 CUDA; 19 the tests did not all pass on the card, or no answer; 29 a stage or the reducer crashed; 78 the data slice;
 # 130 interrupted. Every stage has its own time limit, and none runs past the driver's deadline. No token is needed: HF_TOKEN_FILE=/dev/null.
@@ -26,7 +27,7 @@ QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(TRITON_INTERPRET|LAYER_MAJOR|OFFLOAD_EXPERTS|OFFLOAD_PIN|TRAIN_ARENA)$' | grep -v -x -E 'E4B_SHA|GNF4_SHA' | tr '\n' ' ')
 [ -z "$BAD" ] || stop 9 "lever variables set: $BAD"
-export HF_HUB_DISABLE_XET=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
+export HF_HUB_DISABLE_XET=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True CUBLAS_WORKSPACE_CONFIG=:4096:8 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 [ "$(sha256sum data.json | cut -d' ' -f1)" = "$DATA_SHA" ] || stop 78 "data.json is not the registered slice"
 card=$(timeout 180 python -c "import torch; print(torch.__version__, torch.cuda.get_device_capability(0), torch.cuda.get_device_name(0))" 2>&1 | tail -1) || stop 18 "CUDA unusable, or no answer in 180 s: $card"
 log "CARD $card"
@@ -50,15 +51,18 @@ log "AT gnf4=$GNF4_SHA kernel=$(git -C "$SRC" rev-parse HEAD:kernel) e4b=$E4B_SH
 
 (cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_lora_delta_loop.py -q -rs -s -p no:cacheprovider) > logs/tests.log 2>&1; rc=$?
 log "TESTS rc=$rc $(tail -1 logs/tests.log)"
-[ "$rc" = 0 ] && ! grep -q -E "^SKIPPED|[0-9]+ skipped" logs/tests.log || { grep -E "^(FAILED|SKIPPED)" logs/tests.log | cut -c1-300 | tee -a summary.txt; stop 19 "the loop's tests did not all pass on this card"; }
+# Tests that fail do not end the run here: they compare the bits too, so the single calls must still say what changed. No checkpoint is fetched then.
+TESTS=0
+[ "$rc" = 0 ] && ! grep -q -E "^SKIPPED|[0-9]+ skipped" logs/tests.log || { TESTS=1; grep -E "^(FAILED|SKIPPED)" logs/tests.log | cut -c1-300 | tee -a summary.txt; }
+running(){ log "RUNNING WHEN IT STOPPED: $(grep -a "^OLN_AT" "$1" | tail -1 | cut -c1-200)"; }
 
 BOX=$SRC/bench/loop-node/oln_box.py
 log "single calls"
 timeout "$(lim 900)" python "$BOX" calls --out "$W" > logs/calls.log 2>&1; CALLS=$?
 grep -a "^OLN_CALL" logs/calls.log | cut -c1-300 >> summary.txt
-case $CALLS in 0) log "CALLS done";; 40) log "CALLS: A BIT CHANGED; no checkpoint is fetched";; *) tail -5 logs/calls.log | cut -c1-300 | tee -a summary.txt; stop 29 "the single calls failed, rc=$CALLS";; esac
+case $CALLS in 0) log "CALLS done";; 40) log "CALLS: A BIT CHANGED; no checkpoint is fetched";; *) tail -5 logs/calls.log | cut -c1-300 | tee -a summary.txt; running logs/calls.log; stop 29 "the single calls failed, rc=$CALLS";; esac
 STEP=0
-if [ $CALLS = 0 ]; then
+if [ $CALLS = 0 ] && [ $TESTS = 0 ]; then
   log "fetch $QWEN@$QWEN_REV"
   snap=$(timeout "$(lim 2400)" python -c "
 from huggingface_hub import snapshot_download
@@ -67,10 +71,11 @@ print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json',
   log "training steps"
   timeout "$(lim 1800)" python "$BOX" step --out "$W" --model "$snap" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --e4b "$E4B" > logs/step.log 2>&1; STEP=$?
   grep -a "^OLN_STEPS" logs/step.log | tee -a summary.txt
-  [ $STEP = 0 ] || { tail -5 logs/step.log | cut -c1-300 | tee -a summary.txt; log "THE STEPS FAILED, rc=$STEP; the reducer still reads the single calls"; }
+  [ $STEP = 0 ] || { tail -5 logs/step.log | cut -c1-300 | tee -a summary.txt; running logs/step.log; log "THE STEPS FAILED, rc=$STEP; the reducer still reads the single calls"; }
 fi
 timeout 120 python "$BOX" reduce --out "$W" > logs/reduce.log 2>&1; rc=$?
 tee -a summary.txt < logs/reduce.log
 [ -s verdict.json ] || stop 29 "the reducer wrote no verdict, rc=$rc"
 [ $STEP = 0 ] || stop 29 "the training steps failed, rc=$STEP"
+[ $TESTS = 0 ] || stop 19 "the loop's tests did not all pass on this card; BITS above says whether the single calls differ too"
 case $rc in 0) finish 0;; 41) stop 19 "a bar was left without an answer";; *) stop 29 "the reducer failed, rc=$rc";; esac

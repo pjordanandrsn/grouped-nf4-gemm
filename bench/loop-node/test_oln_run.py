@@ -9,9 +9,9 @@ import pytest
 
 HERE = pathlib.Path(__file__).parent
 STUB = """#!/bin/bash
-# one stand-in for all: $OLN_FAIL names what goes wrong, $OLN_LOG records every call
+# one stand-in for all: the words of $OLN_FAIL name what goes wrong, $OLN_LOG records every call
 me=$(basename "$0"); echo "$me $*" >> "$OLN_LOG"
-bad(){ [ "$OLN_FAIL" = "$1" ]; }
+bad(){ case " $OLN_FAIL " in *" $1 "*) ;; *) return 1 ;; esac; }
 case "$me" in
   timeout) echo "LIMIT $1 $3 $4" >> "$OLN_LOG"; shift; exec "$@" ;;
   sha256sum) bad data && echo "00  data.json" || echo "68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json" ;;
@@ -28,8 +28,8 @@ case "$me" in
       *"-m pip"*) bad install && exit 1; exit 0 ;;
       *"-m pytest"*) bad tests && { echo "1 failed, 9 passed in 1s"; exit 1; }; bad skip && echo "9 passed, 1 skipped in 1s" || echo "10 passed in 1s" ;;
       *snapshot_download*) bad fetch && exit 1; mkdir -p "$OLN_ROOT/snap"; echo "$OLN_ROOT/snap" ;;
-      *"oln_box.py calls"*) echo 'OLN_CALL {}'; bad bits && exit 40; bad calls && exit 1; exit 0 ;;
-      *"oln_box.py step"*) echo 'OLN_STEPS {}'; bad step && exit 1; exit 0 ;;
+      *"oln_box.py calls"*) echo 'OLN_AT bits one'; echo 'OLN_CALL {}'; echo 'OLN_AT time two'; bad bits && exit 40; bad calls && exit 1; exit 0 ;;
+      *"oln_box.py step"*) echo 'OLN_STEPS {}'; echo 'OLN_AT step three'; bad step && exit 1; exit 0 ;;
       *"oln_box.py reduce"*) bad reduce && exit 1; echo '{}' > verdict.json; echo 'OLN_VERDICT {}'; bad reduce-late && exit 1; bad untested && exit 41; exit 0 ;;
     esac ;;
 esac
@@ -66,11 +66,23 @@ def test_a_good_run_takes_the_stages_in_order(tmp_path):
 
 @pytest.mark.parametrize("fail,code,never", [
     ("data", 78, "get_device_name"), ("cuda", 18, "git clone"), ("card", 12, "git clone"), ("disk", 13, "git clone"), ("clone", 9, "-m pip"),
-    ("commit", 9, "-m pip"), ("runner", 9, "-m pip"), ("package", 9, "-m pip"), ("install", 9, "-m pytest"), ("tests", 19, "oln_box.py"), ("skip", 19, "oln_box.py"),
+    ("commit", 9, "-m pip"), ("runner", 9, "-m pip"), ("package", 9, "-m pip"), ("install", 9, "-m pytest"),
     ("calls", 29, "snapshot_download"), ("fetch", 15, "oln_box.py step")])
 def test_the_first_failure_ends_the_run(fail, code, never, tmp_path):
     rc, calls, _ = _run(tmp_path, fail)
     assert rc == code and never not in calls
+
+
+@pytest.mark.parametrize("fail", ["tests", "skip", "tests bits", "tests untested"])
+def test_failed_tests_still_read_the_bits_and_fetch_nothing(fail, tmp_path):
+    rc, calls, summary = _run(tmp_path, fail)
+    assert rc == 19 and "oln_box.py calls" in calls and "oln_box.py reduce" in calls and "snapshot_download" not in calls and "oln_box.py step" not in calls
+    assert (tmp_path / "tc1" / "verdict.json").exists() and ("A BIT CHANGED" in summary) == ("bits" in fail)
+
+
+@pytest.mark.parametrize("fail,last", [("calls", "OLN_AT time two"), ("step", "OLN_AT step three")])
+def test_a_crash_says_what_was_running(fail, last, tmp_path):
+    assert f"RUNNING WHEN IT STOPPED: {last}" in _run(tmp_path, fail)[2]
 
 
 def test_a_changed_bit_is_a_result_and_fetches_nothing(tmp_path):
@@ -94,6 +106,11 @@ def test_host_memory_is_the_machines_or_the_containers(tmp_path, mem, cgroup, co
 def test_a_set_lever_is_refused(tmp_path, lever):
     rc, calls, _ = _run(tmp_path, **{lever: "1"})
     assert rc == 9 and "get_device_name" not in calls
+
+
+def test_the_peaks_are_read_under_lane_ofps_environment():
+    text = (HERE / "oln_run.sh").read_text()
+    assert "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True CUBLAS_WORKSPACE_CONFIG=:4096:8 " in text
 
 
 def test_no_stage_runs_past_the_drivers_deadline(tmp_path):

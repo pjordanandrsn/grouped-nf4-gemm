@@ -27,11 +27,14 @@ The predicted shares apply the byte limit to the busiest expert's rows in a 4,09
 - **Box:** one RTX 5090, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel` (torch 2.8.0+cu128), triton 3.4.0, transformers 5.18.0, bitsandbytes 0.50.2.
 - **Commits:** one grouped-nf4-gemm commit, named at registration. experts4bit-qlora `5a33e45f599bf93c31d3d7efb13b821bde44b426`, whose package tree `95f35d24363353ac4e74d829f3c0d3f00df58cfd` is the
   one lane OFP ran. The runner stops before the install if the clone's runner or that tree is another.
+- **Environment:** lane OFP's, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` and `CUBLAS_WORKSPACE_CONFIG=:4096:8` (the second sizes a workspace that counts in the peak). A run that inherits any other lever
+  is refused.
 - **Limits:** one box, one run. Every stage has a time limit, and none runs past the driver's deadline.
 
 `oln_run.sh`, in this order:
 
-1. **The tests on the card.** `kernel/test_lora_delta_loop.py` must pass with nothing skipped, or the run ends.
+1. **The tests on the card.** `kernel/test_lora_delta_loop.py` must pass with nothing skipped. These tests compare the bits too, so a failure there does not end the run: stage 2 and the reducer
+   still run, no checkpoint is fetched, and the run ends 19.
 2. **Single calls, no model** (`oln_box.py calls`): 128 experts, rank 16, both of Qwen3-30B-A3B's projections (2,048 to 1,536 and 768 to 2,048), bf16 activations, bf16 and fp32 adapters, 65,536 and
    131,072 routed rows, and made-up group sizes in which the busiest expert takes 70 % or 90 % of the tokens. Sixteen cells, all past the shipped limit.
    - **The bits first.** `old`, `old` again, `new`: the output and three gradients.
@@ -42,7 +45,8 @@ The predicted shares apply the byte limit to the busiest expert's rows in a 4,09
    rank-16 bf16 adapters on the experts, two rows a micro-batch, four micro-batches a step, all pooled. The text is the alpaca slice of lanes P140 and OFP (`data.json`, sha256
    `68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5`).
    - **Before the timing,** each length runs one step with each arm and one without pooling. These update the adapters, whose second half starts at zero. Their peak is reported, because it includes the
-     optimizer's update as lane OFP's peaks did.
+     optimizer's update as lane OFP's peaks did. OFP read 9.968 GB at 2,048 tokens and 13.567 GB at 4,096, with kernel 0.52.0. `old`'s peak here says whether the two boxes can be compared; if it is within 1 % of
+     OFP's, `new`'s replaces it.
    - **Then three blocks** of four steps at 2,048 and at 4,096 tokens a micro-batch, in the same mirrored orders, without an update: every step starts from the same weights.
    - Two more steps without pooling (`moe_group` 1) with `new`, reported.
 5. **The reducer.**
@@ -80,14 +84,17 @@ The predicted shares apply the byte limit to the busiest expert's rows in a 4,09
 | PEAK, CALLS or STEP_PEAK FALSIFIED | No merge as it is. |
 | any bar UNTESTED | Nothing from that bar. BITS, PEAK, CALLS and STEP_PEAK are each needed for the merge. |
 
-A changed bit, or a bar that failed, is a result, and the run ends 0. A bar without an answer ends it 19, after the rest has run. A crash ends it 29. There is no second run without an amendment pushed before it.
+A changed bit, or a bar that failed, is a result, and the run ends 0. A bar without an answer ends it 19, after the rest has run. Tests that fail on the card end it 19: BITS stands as the single calls read it, and STEP_PEAK is
+UNTESTED, so nothing merges. A crash ends it 29. The log's last `OLN_AT` line then names the cell or step and the arm that was running, and `calls.json` keeps the finished cells, from which no
+bar is read. There is no second run without an amendment pushed before it.
 
 ## What it cannot show
 
 - **Anything about bucketing.** Lanes BKA and BEX compared it with the *old* loop. Their figures say nothing about bucketing against this one.
 - **That pooling is worth using on long rows.** The steps without pooling are two, not interleaved and read by no bar.
 - **Another card, model, rank, adapter dtype in a whole step, or `moe_group`.** The whole steps use bf16 adapters only.
-- **Real routing in the single calls.** Those group sizes are made up. The whole steps use the model's own router.
+- **Real routing in the single calls.** Those group sizes are made up, and the smallest group has 171 rows. Groups of a few rows are compared on the card only in the tests, which use small widths, and in
+  the whole steps, which use the model's own router.
 - **A later experts4bit-qlora.** The steps are about the package tree named above.
 
 ## Rehearsed without a card
