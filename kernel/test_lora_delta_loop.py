@@ -53,6 +53,16 @@ def test_output_and_gradients_are_the_old_loops_bits(dev, sizes, eids, act_dtype
 
 
 @pytest.mark.parametrize("dev", DEVICES)
+@pytest.mark.parametrize("act_dtype,ad_dtype", DTYPES)
+@pytest.mark.parametrize("rank", [1, 2, 3, 16])
+def test_the_same_bits_at_every_rank(dev, act_dtype, ad_dtype, rank):
+    """Rank 1 with a group of one row is the corner: autograd takes one product with its operands swapped there."""
+    for seed, (sizes, eids) in enumerate([([1, 5, 1], [1, 0, 2]), ([1, 1, 1], [0, 0, 0]), ([1], [0]), ([4, 1], [0, 1])] * 3):
+        inputs = _inputs(dev, sizes, eids, act_dtype, ad_dtype, R=rank, seed=seed)
+        _same(_run(_lora_delta_grouped_loop, inputs, sizes, eids, 1.0), _run(_lora_delta_loop_reference, inputs, sizes, eids, 1.0))
+
+
+@pytest.mark.parametrize("dev", DEVICES)
 def test_the_ids_may_be_a_tensor(dev):
     sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
     inputs = _inputs(dev, sizes, eids, torch.bfloat16, torch.float32)
@@ -127,6 +137,33 @@ def test_the_dispatcher_takes_the_node_past_the_byte_limit(monkeypatch):
     before = nf4_qlora.LORA_PATH_STATS["loop"]
     out = lora_delta_grouped(a, A.requires_grad_(True), B, sizes, eids, 1.0)
     assert nf4_qlora.LORA_PATH_STATS["loop"] == before + 1 and "_LoopDelta" in type(out.grad_fn).__name__
+
+
+class _Products(TorchDispatchMode):
+    """Every ``mm``: each operand's shape, strides, dtype and sum."""
+
+    def __init__(self):
+        super().__init__()
+        self.seen = []
+
+    def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+        if func.name() == "aten::mm":
+            self.seen.append(tuple((tuple(t.shape), t.stride(), t.dtype, float(t.double().sum())) for t in args))
+        return func(*args, **(kwargs or {}))
+
+
+@pytest.mark.parametrize("sizes,eids", ALL)
+@pytest.mark.parametrize("act_dtype,ad_dtype", DTYPES)
+@pytest.mark.parametrize("rank", [1, 2, 16])
+def test_the_same_products_in_the_same_layouts(sizes, eids, act_dtype, ad_dtype, rank):
+    """Which bits a device gives for a product follows from its operands, their order and their strides. So equal products are the reason to
+    expect equal bits where this file cannot look: another device, another library, another size."""
+    inputs, seen = _inputs("cpu", sizes, eids, act_dtype, ad_dtype, R=rank), []
+    for fn in (_lora_delta_grouped_loop, _lora_delta_loop_reference):
+        with _Products() as mode:
+            _run(fn, inputs, sizes, eids, 2.0)
+        seen.append(sorted(mode.seen, key=str))
+    assert seen[0] == seen[1] and len(seen[0]) == 6 * sum(n > 0 for n in sizes)         # two forward, four backward, for each group
 
 
 class _WholeBlocks(TorchDispatchMode):

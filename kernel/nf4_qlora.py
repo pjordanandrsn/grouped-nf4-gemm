@@ -1133,7 +1133,9 @@ class _LoopDelta(torch.autograd.Function):
             if want_B:
                 put(grad_B[e], g.t().mm(h[s]).to(grad_B.dtype))
             if want_a or want_A:
-                gh = g.mm(lora_B[e].to(h.dtype))
+                b = lora_B[e].to(h.dtype)
+                # a [1, 1] hidden product counts as column-major, and MmBackward0 then swaps the operands, which can round differently
+                gh = b.t().mm(g.t()).t() if n == h.shape[1] == 1 else g.mm(b)
                 if want_A:
                     put(grad_A[e], gh.t().mm(a_cat[s].to(lora_A.dtype).to(h.dtype)).to(grad_A.dtype))
                 if want_a:
