@@ -1,0 +1,3079 @@
+{
+ "runs": 20000,
+ "forecast": {
+  "bf16": {
+   "step_ms": 3047.9926359985257,
+   "cap_saves_ms": 74.39779839478433,
+   "both_saves_ms": 147.49051141552627,
+   "cap/ship": 0.975591214520631,
+   "both/cap": 0.9754194108435958,
+   "cap/ship at 2,048, half the step": 0.9736580580362051,
+   "new_row_ms": {
+    "fth": -0.02228398807346821,
+    "dth": 71.61634415388107
+   },
+   "both/cap, by DTH's own bar": 0.976193721339188,
+   "cap/ship, a new row as on fth's box": 0.975591214520631,
+   "both/cap, a new row as on fth's box": 0.9754194108435958,
+   "cap/ship, a new row as on dth's box": 0.9761515629464723,
+   "both/cap, a new row as on dth's box": 0.9759974896130013
+  },
+  "fp32": {
+   "step_ms": 3665.678380497411,
+   "cap_saves_ms": 77.11791875772178,
+   "both_saves_ms": 150.6373705342412,
+   "cap/ship": 0.9789621699579499,
+   "both/cap": 0.9795128290130918,
+   "cap/ship at 2,048, half the step": 0.9788651409925663,
+   "new_row_ms": {
+    "fth": 390.61917923390865,
+    "dth": 1131.244889460504
+   },
+   "both/cap, by DTH's own bar": 0.9882654377347548,
+   "cap/ship, a new row as on fth's box": 0.9809881011878158,
+   "both/cap, a new row as on fth's box": 0.9815239676491381,
+   "cap/ship, a new row as on dth's box": 0.9839234620989886,
+   "both/cap, a new row as on dth's box": 0.9844232025886779
+  }
+ },
+ "outcomes": [
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.97,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.98,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.984,
+   "HELD": 0.99925,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.00075
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 0.0333,
+   "FALSIFIED": 0.3392,
+   "UNTESTED": 0.6275
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.97,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.98,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.984,
+   "HELD": 0.95395,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.04605
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 0.0163,
+   "FALSIFIED": 0.1527,
+   "UNTESTED": 0.831
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99775,
+   "UNTESTED": 0.00225
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.97,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.98,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.984,
+   "HELD": 0.00105,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.99895
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 0.0,
+   "FALSIFIED": 0.3956,
+   "UNTESTED": 0.6044
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.97,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.98,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 0.99795,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.00205
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.984,
+   "HELD": 0.00815,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.99185
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 0.0,
+   "FALSIFIED": 0.2739,
+   "UNTESTED": 0.7261
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9989,
+   "UNTESTED": 0.0011
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.97,
+   "HELD": 0.99995,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 5e-05
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 0.9885,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0115
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 0.82305,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.17695
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.98,
+   "HELD": 0.719,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.281
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 0.44065,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.55935
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.984,
+   "HELD": 0.18495,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.81505
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 0.0044,
+   "FALSIFIED": 0.21125,
+   "UNTESTED": 0.78435
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.98685,
+   "UNTESTED": 0.01315
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.97,
+   "HELD": 0.9999,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0001
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 0.9872,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0128
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 0.8174,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.1826
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.98,
+   "HELD": 0.71795,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.28205
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 0.44295,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.55705
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.984,
+   "HELD": 0.1694,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.8306
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 0.0038,
+   "FALSIFIED": 0.1701,
+   "UNTESTED": 0.8261
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9566,
+   "UNTESTED": 0.0434
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.97,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.98,
+   "HELD": 0.8176,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.1824
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 0.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 1.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.984,
+   "HELD": 0.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 1.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 0.0,
+   "FALSIFIED": 0.442,
+   "UNTESTED": 0.558
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99995,
+   "UNTESTED": 5e-05
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.97,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 0.99805,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.00195
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.98,
+   "HELD": 0.74585,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.25415
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 0.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 1.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.984,
+   "HELD": 0.0,
+   "FALSIFIED": 5e-05,
+   "UNTESTED": 0.99995
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 0.0,
+   "FALSIFIED": 0.34455,
+   "UNTESTED": 0.65545
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99925,
+   "UNTESTED": 0.00075
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.97,
+   "HELD": 0.98325,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.01675
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 0.8053,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.1947
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 0.4067,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.5933
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.98,
+   "HELD": 0.30025,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.69975
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 0.13665,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.86335
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.984,
+   "HELD": 0.04075,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.95925
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 0.0001,
+   "FALSIFIED": 0.39515,
+   "UNTESTED": 0.60475
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99885,
+   "UNTESTED": 0.00115
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.97,
+   "HELD": 0.98475,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.01525
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 0.80055,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.19945
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 0.4062,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.5938
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.98,
+   "HELD": 0.29835,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.70165
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 0.1289,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.8711
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.984,
+   "HELD": 0.0379,
+   "FALSIFIED": 5e-05,
+   "UNTESTED": 0.96205
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 0.00045,
+   "FALSIFIED": 0.2895,
+   "UNTESTED": 0.71005
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99165,
+   "UNTESTED": 0.00835
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.989,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.02485,
+   "FALSIFIED": 0.297,
+   "UNTESTED": 0.67815
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.989,
+   "HELD": 0.98555,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.01445
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.01275,
+   "FALSIFIED": 0.13185,
+   "UNTESTED": 0.8554
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9999,
+   "UNTESTED": 0.0001
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "none",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.989,
+   "HELD": 0.11735,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.88265
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 0.37095,
+   "UNTESTED": 0.62905
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 0.988,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.012
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.989,
+   "HELD": 0.1939,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.8061
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 0.279,
+   "UNTESTED": 0.721
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99995,
+   "UNTESTED": 5e-05
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 0.99745,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.00255
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 0.96375,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.03625
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 0.77975,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.22025
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 0.36525,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.63475
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.989,
+   "HELD": 0.2395,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.7605
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.0054,
+   "FALSIFIED": 0.1771,
+   "UNTESTED": 0.8175
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99585,
+   "UNTESTED": 0.00415
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 0.99995,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 5e-05
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 0.99645,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.00355
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 0.962,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.038
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 0.77505,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.22495
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 0.37385,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.62615
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.989,
+   "HELD": 0.23585,
+   "FALSIFIED": 5e-05,
+   "UNTESTED": 0.7641
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.0045,
+   "FALSIFIED": 0.14045,
+   "UNTESTED": 0.85505
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 0.97575,
+   "UNTESTED": 0.02425
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 1.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.989,
+   "HELD": 0.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 1.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 0.43735,
+   "UNTESTED": 0.56265
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 5e-05,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.99995
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.989,
+   "HELD": 0.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 1.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 0.3228,
+   "UNTESTED": 0.6772
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 0.9937,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0063
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.979,
+   "HELD": 0.9367,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0633
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.982,
+   "HELD": 0.7643,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.2357
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.985,
+   "HELD": 0.45725,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.54275
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.988,
+   "HELD": 0.16905,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.83095
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.989,
+   "HELD": 0.10645,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.89355
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.00075,
+   "FALSIFIED": 0.34455,
+   "UNTESTED": 0.6547
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99975,
+   "UNTESTED": 0.00025
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 0.9944,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0056
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.979,
+   "HELD": 0.9298,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0702
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.982,
+   "HELD": 0.7646,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.2354
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.985,
+   "HELD": 0.45705,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.54295
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.988,
+   "HELD": 0.16785,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.83215
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.989,
+   "HELD": 0.10315,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.89685
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.00075,
+   "FALSIFIED": 0.2377,
+   "UNTESTED": 0.76155
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9961,
+   "UNTESTED": 0.0039
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "rows": 24,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 1,
+   "true": 0.998,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.00505,
+   "FALSIFIED": 0.1001,
+   "UNTESTED": 0.89485
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 1,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 1,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 5,
+   "true": 0.998,
+   "HELD": 0.99995,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 5e-05
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0057,
+   "FALSIFIED": 0.0976,
+   "UNTESTED": 0.8967
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 5,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "none",
+   "times": 5,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 0.998,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.00615,
+   "FALSIFIED": 0.09685,
+   "UNTESTED": 0.897
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 1,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 0.998,
+   "HELD": 0.9998,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0002
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0067,
+   "FALSIFIED": 0.10075,
+   "UNTESTED": 0.89255
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by row",
+   "times": 5,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.97255,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.02745
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 0.998,
+   "HELD": 0.4488,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.5512
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0053,
+   "FALSIFIED": 0.1076,
+   "UNTESTED": 0.8871
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 1,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.97345,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.02655
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 0.998,
+   "HELD": 0.45645,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.54355
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0053,
+   "FALSIFIED": 0.1051,
+   "UNTESTED": 0.8896
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99935,
+   "UNTESTED": 0.00065
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "fth, by run",
+   "times": 5,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 0.998,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.00455,
+   "FALSIFIED": 0.0958,
+   "UNTESTED": 0.89965
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 1,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 0.998,
+   "HELD": 0.99985,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.00015
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.0064,
+   "FALSIFIED": 0.09295,
+   "UNTESTED": 0.90065
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by row",
+   "times": 5,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.975,
+   "HELD": 0.99995,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 5e-05
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.99,
+   "HELD": 0.9135,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0865
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 0.998,
+   "HELD": 0.4003,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.5997
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 1.0,
+   "HELD": 0.0044,
+   "FALSIFIED": 0.1048,
+   "UNTESTED": 0.8908
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 1,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.975,
+   "HELD": 0.99995,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 5e-05
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.99,
+   "HELD": 0.91405,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.08595
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 0.998,
+   "HELD": 0.3917,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.6083
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 1.0,
+   "HELD": 0.00535,
+   "FALSIFIED": 0.1074,
+   "UNTESTED": 0.88725
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 1.002,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9999,
+   "UNTESTED": 0.0001
+  },
+  {
+   "bar": 1.0,
+   "rows": 12,
+   "price": "dth, by run",
+   "times": 5,
+   "true": 1.01,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  }
+ ],
+ "approved": [
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.97,
+   "HELD": 0.9892,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0108
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.975,
+   "HELD": 0.92425,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.07575
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.979,
+   "HELD": 0.7721,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.2279
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.98,
+   "HELD": 0.71565,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.28435
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.982,
+   "HELD": 0.58025,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.41975
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.984,
+   "HELD": 0.4127,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.5873
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.985,
+   "HELD": 0.01595,
+   "FALSIFIED": 0.29105,
+   "UNTESTED": 0.693
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9746,
+   "UNTESTED": 0.0254
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "price": "fth",
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.97,
+   "HELD": 0.9072,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0928
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.975,
+   "HELD": 0.7542,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.2458
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.979,
+   "HELD": 0.5696,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.4304
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.98,
+   "HELD": 0.5163,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.4837
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.982,
+   "HELD": 0.41235,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.58765
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.984,
+   "HELD": 0.2858,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.7142
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.985,
+   "HELD": 0.0029,
+   "FALSIFIED": 0.3913,
+   "UNTESTED": 0.6058
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.986,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9986,
+   "UNTESTED": 0.0014
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.988,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.985,
+   "price": "dth",
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 0.975,
+   "HELD": 0.9909,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0091
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 0.979,
+   "HELD": 0.9539,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0461
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 0.982,
+   "HELD": 0.8831,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.1169
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 0.985,
+   "HELD": 0.7474,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.2526
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 0.988,
+   "HELD": 0.55135,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.44865
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 0.989,
+   "HELD": 0.46385,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.53615
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 0.99,
+   "HELD": 0.01725,
+   "FALSIFIED": 0.27185,
+   "UNTESTED": 0.7109
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9828,
+   "UNTESTED": 0.0172
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "price": "fth",
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 0.975,
+   "HELD": 0.94115,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.05885
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 0.979,
+   "HELD": 0.85015,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.14985
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 0.982,
+   "HELD": 0.7337,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.2663
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 0.985,
+   "HELD": 0.5979,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.4021
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 0.988,
+   "HELD": 0.43925,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.56075
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 0.989,
+   "HELD": 0.39135,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.60865
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 0.99,
+   "HELD": 0.00555,
+   "FALSIFIED": 0.3664,
+   "UNTESTED": 0.62805
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 0.991,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9999,
+   "UNTESTED": 0.0001
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 0.993,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "bar": 0.99,
+   "price": "dth",
+   "true": 1.0,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  }
+ ]
+}
