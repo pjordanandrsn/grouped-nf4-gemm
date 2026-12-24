@@ -165,7 +165,7 @@ def test_the_caps_answer_does_not_read_both(tmp_path):
     (_set("loss", 2.5, arm="cap", tokens=4096, row=3), "f"), (_set("loss", 2.5, arm="cap", tokens=2048, row=3, time="new", **{"pass": range(3)}), "f"),
     (_check("loss", 9.0, arm="cap", row=1), "f"), (_check("cos", 0.9989, arm="cap", row=1), "f"), (_check("cos", T.COS_BAR, arm="cap"), "H"),
     (_set("loss", 2.5, arm="ship", tokens=4096, row=3, time="new", **{"pass": range(3)}), "-"),                       # ship does not repeat itself
-    (_check("cos", 0.9989, arm="ship", row=0, loss=1.5), "-"), (_check("cos", NAN, arm="cap"), "-"), (lambda d: d["checks"].pop(), "H"),
+    (_check("cos", 0.9989, arm="ship", row=0, cos=0.99995), "-"), (_check("cos", NAN, arm="cap"), "-"), (lambda d: d["checks"].pop(), "H"),
     (lambda d: d["checks"].pop(2), "-")])
 def test_the_same_answer(change, want, tmp_path):
     bars, licence = _short(_reduce(tmp_path, _changed(change)))

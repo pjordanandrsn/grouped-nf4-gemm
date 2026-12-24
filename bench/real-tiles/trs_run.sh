@@ -52,7 +52,7 @@ case "$card" in "2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090") ;; *) stop 12 "re
 ram=$(ram_gib); log "HOST RAM $ram GiB"; [ "$ram" -ge "$MIN_RAM_GIB" ] || stop 18 "$ram GiB of host memory, less than $MIN_RAM_GIB"
 { nvidia-smi --query-gpu=name,memory.total,driver_version,enforced.power.limit --format=csv,noheader; lscpu | grep -E "Model name|^CPU\(s\)"; grep MemTotal "$PROC/proc/meminfo"; } > forensics.txt
 timeout 180 python card_clock_timed.py burn --floor "$FLOOR_MHZ" --stock-watts "$STOCK_W" --out card_clock.json > logs/burn.log 2>&1; rc=$?
-grep -a "^CARD_CLOCK" logs/burn.log | cut -c1-600 | tee -a summary.txt
+grep -a "^CARD_CLOCK" logs/burn.log | cut -c1-2000 | tee -a summary.txt
 [ "$rc" = 0 ] || { [ -s card_clock.json ] || last logs/burn.log; stop 18 "the card's power limit or its clock under load is below the floor, or cannot be read"; }
 
 command -v git > /dev/null || stop 9 "no git: not the registered image"

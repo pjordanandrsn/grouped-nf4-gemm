@@ -103,6 +103,8 @@ def test_the_plan_names_the_kits_own_numbers():
                  f"at least {T.FLOOR_MHZ:,} MHz", "at least 575 W", "at least 72 GiB", f"uses {T.needed(lambda n: n):,} of them"):
         assert text in FLAT, text
     assert f"MIN_RAM_GIB=72; FLOOR_MHZ={T.FLOOR_MHZ}; STOCK_W=575" in run
+    assert T.ARMS == {"ship": {}, "cap": {"GNF4_PREFILL_TILE_MAX": "64"}, "both": {"GNF4_PREFILL_TILE_MAX": "64", "GNF4_DGRAD_TILE_RULE": "cost"}}
+    assert "| `cap` | `GNF4_PREFILL_TILE_MAX=64` |" in PAGE and "| `both` | the same, and `GNF4_DGRAD_TILE_RULE=cost` |" in PAGE
     rows = {n: len(T.ORDERS) * per for n, per in T.ROWS.items()}
     assert f"**{rows[4096]} rows of 4,096 tokens in six groups of four, and {rows[2048]} of 2,048 in six groups of two.**" in PAGE
 
