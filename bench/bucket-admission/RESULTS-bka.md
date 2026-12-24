@@ -50,6 +50,7 @@ by up to 0.005 and in both directions.
 
 ## What this does not say
 
+- **How much faster it is than today's loop.** The time was measured against the loop from before #623. [Lane OLN](../loop-node/RESULTS-oln.md) read the new one as faster with the same bits, so expect a smaller gain. Nobody has measured it.
 - **Which arm is nearer the exact gradient.** The bar measured agreement with the per-expert loop, not correctness. Nothing here says the loop
   is right and the buckets are wrong, or the reverse.
 - **Why they differ this much.** The plan expected rounding only, and called this bar a gross check. Rounding that changes later layers'
