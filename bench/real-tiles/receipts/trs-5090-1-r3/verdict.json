@@ -1,0 +1,135 @@
+{
+ "outcome": "STOPPED_AFTER_BF16",
+ "kernel_ratio": 0.8385726412972373,
+ "why": [
+  "bf16 C4: the card's clock during ship's steps: REFUSE",
+  "bf16 C4: the card's clock during cap's steps: REFUSE",
+  "bf16 C2: the card's clock during ship's steps: REFUSE",
+  "bf16 C2: the card's clock during cap's steps: REFUSE"
+ ],
+ "bars": {
+  "C4": "UNTESTED",
+  "C2": "UNTESTED",
+  "X": "UNTESTED",
+  "M": "UNTESTED"
+ },
+ "dtypes": {
+  "bf16": {
+   "loop": {
+    "body": "plain autograd, as before #623",
+    "sha256": "39bb2b47974003c4cb8f89e1d4fdef418a2abc7aeb51f305c33a1176ed3e24f0"
+   },
+   "says": {
+    "C4": "UNTESTED",
+    "C2": "UNTESTED",
+    "X": "HELD",
+    "M": "HELD"
+   },
+   "times": {},
+   "peak_rise": 9216,
+   "reported": {
+    "4096": {
+     "again_ms_median": {
+      "ship": 2117.2095926012844,
+      "cap": 2038.496579742059
+     },
+     "price": {
+      "rows": 12,
+      "sd": 5.813375762183936,
+      "halves": [
+       6.597355182748288,
+       5.346785648725927
+      ],
+      "gap_standard_error": 0.0016482892745399295
+     },
+     "heights": {
+      "ship": {
+       "forward": {
+        "16": 0,
+        "32": 0,
+        "64": 0,
+        "128": 5760
+       },
+       "backward": {
+        "16": 0,
+        "32": 2880,
+        "64": 0,
+        "128": 0
+       }
+      },
+      "cap": {
+       "forward": {
+        "16": 0,
+        "32": 0,
+        "64": 5760,
+        "128": 0
+       },
+       "backward": {
+        "16": 0,
+        "32": 2880,
+        "64": 0,
+        "128": 0
+       }
+      }
+     },
+     "loop_share": 0.028819444444444446,
+     "with_optimizer": {
+      "1 step in 1": 0.9631759505824298,
+      "1 step in 4": 0.9629894473965042
+     }
+    },
+    "2048": {
+     "again_ms_median": {
+      "ship": 1061.2127922941,
+      "cap": 982.4625155888498
+     },
+     "price": {
+      "rows": 12,
+      "sd": 0.9732902224553519,
+      "halves": [
+       0.35393558209761977,
+       0.8823728421702981
+      ],
+      "gap_standard_error": 0.0005202715594284263
+     },
+     "heights": {
+      "ship": {
+       "forward": {
+        "16": 0,
+        "32": 0,
+        "64": 0,
+        "128": 5760
+       },
+       "backward": {
+        "16": 0,
+        "32": 2880,
+        "64": 0,
+        "128": 0
+       }
+      },
+      "cap": {
+       "forward": {
+        "16": 0,
+        "32": 0,
+        "64": 5760,
+        "128": 0
+       },
+       "backward": {
+        "16": 0,
+        "32": 2880,
+        "64": 0,
+        "128": 0
+       }
+      }
+     },
+     "loop_share": 0.0,
+     "with_optimizer": {
+      "1 step in 1": 0.9268272348253569,
+      "1 step in 4": 0.9260874743939039
+     }
+    }
+   }
+  }
+ },
+ "licensed": false
+}

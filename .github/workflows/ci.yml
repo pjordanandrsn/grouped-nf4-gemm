@@ -259,6 +259,10 @@ jobs:
       - name: fwd-tiles kit (CPU)
         run: cd bench/fwd-tiles && PYTHONPATH=../../kernel python -m pytest test_fth.py test_fth_run.py test_fth_receipts.py -q
 
+      # The real-step tile lane's box script on a CPU, its verdict rule, and the numbers its plan quotes. No reading comes from here.
+      - name: real-tiles kit (CPU)
+        run: cd bench/real-tiles && PYTHONPATH=../../kernel python -m pytest test_trs.py test_trs_run.py test_trs_power.py -q
+
       # The static instruction counter (bench/sass_count): compiled for NVIDIA targets with triton's bundled ptxas, no
       # GPU. On this latest triton it checks STRUCTURE only: the MMA shape and count, no unroll, and weight loads
       # that vectorize under the JIT's divisibility hints and scalarize without them. The counts move with the
