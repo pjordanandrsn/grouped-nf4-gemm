@@ -1,0 +1,16 @@
+[20:39:19] CARD 2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090
+[20:39:19] HOST RAM 241 GiB
+CARD_CLOCK {"any_sample_bits_seen": [], "burn_seconds": 20.0, "busy_clean_fraction": 0.0, "busy_reliability_fraction": 0.0141, "busy_reliability_samples": 1, "busy_samples": 71, "busy_soft_clean_fraction": 0.0141, "busy_swpowercap_fraction": 0.9859, "busy_swpowercap_samples": 70, "dtype": "bfloat16", "floor_mhz": 2700.0, "hard_reasons_any_sample": ["Reliability"], "matmul_n": 8192, "mem_median": 13801, "mode": "clock", "pass": true, "per_sample": [[2400, "0x400"], [2467, "0x4"], [2865, "0x4"], [2812, "0x4"], [2797, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2782, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2790, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2797, "0x4"], [2805, "0x4"], [2790, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"], [2782, "0x4"]], "power": {"enforced.power.limit": 575.0, "power.default_limit": 575.0, "power.limit": 575.0}, "reasons_seen": ["SwPowerCap", "Reliability"], "reasons_seen_mask": "0x404", "refusal": null, "rule": "timed_steps", "sample_period_s": 0.25, "samples": 71, "sm_max": 2865, "sm_median": 2790, "sm_p10": 2782, "stock_watts": 575.0, "why": ""}
+[20:40:41] TESTS rc=0 42 passed in 9.76s
+[20:40:41] GATE: does a tile height change a bit?
+[20:41:10] GATE rc=0
+TRS_GATE {"outcome": "READ", "gate": "HELD", "kernel_ratio": 0.8385726412972373}
+TRS_CAUSE {"bf16": {"new_ms": -0.0, "emptied_ms": 0.1}, "fp32": {"new_ms": 3.6, "emptied_ms": 0.1}}
+[20:41:54] fetch Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[20:50:44] model, bf16 adapters
+[20:54:57] MODEL bf16 rc=0
+TRS_ROW {"tokens": 2048, "row": 11, "ms": [["ship", "first", 1068.9], ["ship", "again", 1066.7], ["cap", "again", 988.0], ["cap", "again", 989.6], ["ship", "again", 1067.7]]}
+TRS_CLOCK {"bf16/ship": ["REFUSE", 2872.0], "bf16/cap": ["REFUSE", 2865], "fp32/ship": ["UNREAD", null], "fp32/cap": ["UNREAD", null]}
+TRS_EARLY {"C4": "UNTESTED", "C2": "UNTESTED", "X": "HELD", "M": "HELD"}
+[20:55:00] ENDED AFTER BF16, as the plan says; fp32 not run
+[20:55:00] REFUSED: a bar was left without an answer with bf16 adapters

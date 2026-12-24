@@ -1,0 +1,76 @@
+{
+ "bf16/ship": {
+  "rule": "timed_steps",
+  "floor_mhz": 2700,
+  "min_samples": 20,
+  "samples": 62,
+  "busy_samples": 62,
+  "sm_median": 2872.0,
+  "sm_p10": 2865,
+  "sm_max": 2887,
+  "mem_median": 13801.0,
+  "reasons_seen": [
+   "Reliability"
+  ],
+  "reasons_seen_mask": "0x400",
+  "busy_clean_fraction": 0.0,
+  "busy_soft_clean_fraction": 1.0,
+  "hard_reasons_any_sample": [
+   "Reliability"
+  ],
+  "busy_swpowercap_samples": 0,
+  "busy_reliability_samples": 62,
+  "busy_swpowercap_fraction": 0.0,
+  "busy_reliability_fraction": 1.0,
+  "any_sample_bits_seen": [],
+  "timed_seconds": 94.9,
+  "stretches": 31,
+  "whole_log_sm_median": 2865.0,
+  "verdict": "REFUSE",
+  "why": "Reliability on 62 of 62 busy samples (>= 95%: persistent)"
+ },
+ "bf16/cap": {
+  "rule": "timed_steps",
+  "floor_mhz": 2700,
+  "min_samples": 20,
+  "samples": 57,
+  "busy_samples": 57,
+  "sm_median": 2865,
+  "sm_p10": 2865,
+  "sm_max": 2880,
+  "mem_median": 13801,
+  "reasons_seen": [
+   "Reliability"
+  ],
+  "reasons_seen_mask": "0x400",
+  "busy_clean_fraction": 0.0,
+  "busy_soft_clean_fraction": 1.0,
+  "hard_reasons_any_sample": [
+   "Reliability"
+  ],
+  "busy_swpowercap_samples": 0,
+  "busy_reliability_samples": 57,
+  "busy_swpowercap_fraction": 0.0,
+  "busy_reliability_fraction": 1.0,
+  "any_sample_bits_seen": [],
+  "timed_seconds": 90.3,
+  "stretches": 30,
+  "whole_log_sm_median": 2865.0,
+  "verdict": "REFUSE",
+  "why": "Reliability on 57 of 57 busy samples (>= 95%: persistent)"
+ },
+ "fp32/ship": {
+  "rule": "timed_steps",
+  "floor_mhz": 2700,
+  "min_samples": 20,
+  "verdict": "UNREAD",
+  "why": "0 stamps for 0 steps (need one before each step and one after the last)"
+ },
+ "fp32/cap": {
+  "rule": "timed_steps",
+  "floor_mhz": 2700,
+  "min_samples": 20,
+  "verdict": "UNREAD",
+  "why": "0 stamps for 0 steps (need one before each step and one after the last)"
+ }
+}
