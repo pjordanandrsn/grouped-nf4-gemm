@@ -1098,8 +1098,8 @@ class _LoopDelta(torch.autograd.Function):
       issues ``mm`` on the operand layouts ``MmBackward0`` uses; it copies a gradient that is not row-major, as autograd's
       slice assignment did; it goes from the last group to the first, the order in which autograd sums the gradients of an
       expert id that comes more than once; and it adds into zeros when there is more than one group and copies when there is
-      one, which is what autograd leaves of a negative zero. Adapters that are transposed views, and widths of 1, were found
-      to differ in the last bit; no caller has either.
+      one, which is what autograd leaves of a negative zero. Transposed views of the adapters or of ``a_cat``, and widths of 1,
+      were found to differ in the last bit; no caller has any of them.
     - The products run in the dtype the first one comes out in. That is the adapters', except under ``torch.autocast``.
     - What the autograd body allowed and this raises on: ``create_graph=True``; a saved tensor changed in place before the
       backward, where the autograd body had a copy (``a_cat``, when its dtype is not the adapters'); ``torch.func``

@@ -3,6 +3,7 @@ and past every bar and with every kind of damage. oln_rehearse.py runs the step 
 import copy
 import hashlib
 import json
+import os
 import pathlib
 import re
 import sys
@@ -40,11 +41,12 @@ def _calls(ms=0.5, peak=0, old=(True,) * 4, same=(True,) * 4):
 NAMES = ["layer.0.A", "layer.0.B"]
 
 
-def _strict(new=("g", "h"), again=("g", "h"), loss=1.5, loop=50):
-    """The deterministic mode's file: every adapter's gradient, by name."""
+def _strict(new=("g", "h"), again=("g", "h"), loss=1.5, loop=50, third=None):
+    """The deterministic mode's file: every adapter's gradient, by name. ``third`` is what ``old`` gives when it runs once more after ``new``."""
+    runs = [("old", ("g", "h")), ("old", again), ("new", new)] + ([("old", third)] if third else [])
     return {"smoke": False, "names": NAMES, "steps": [
-        {"tokens": t, "arm": arm, "loss": loss if arm == "new" and i == 2 else 1.5, "grads": list(g), "calls": {"loop": loop, "padded_bucketed": 46}}
-        for t in X.TOKENS for i, (arm, g) in enumerate(zip(X.STRICT, (("g", "h"), again, new)))]}
+        {"tokens": t, "arm": arm, "loss": loss if arm == "new" else 1.5, "grads": list(g), "calls": {"loop": loop, "padded_bucketed": 46}}
+        for t in X.TOKENS for arm, g in runs]}
 
 
 def _steps(ratio=None, loop=48, padded=0, refused=None, peak=0, grads=("g", "g")):
@@ -53,23 +55,23 @@ def _steps(ratio=None, loop=48, padded=0, refused=None, peak=0, grads=("g", "g")
 
     def rec(t, i, arm):
         x = ratio[t][i] if isinstance(ratio[t], (list, tuple)) else ratio[t]
-        return one | {"tokens": t, "block": i, "arm": arm, "loop": "lm4", "wall_s": 30.0 * (x if arm == "new" else 1), "grads": [grads[arm == "new"]],
+        return one | {"tokens": t, "block": i, "arm": arm, "loop": "lm4", "wall_s": 30.0 * (x if arm == "new" else 1), "grads": [grads[arm == "new"]] * 2,
                       "peak_requested": 9000 * MIB + (int(peak * MIB) if arm == "new" else 0)}
     steps = []
     for t in X.TOKENS:
         steps += [rec(t, i, arm) for i in range(X.STEP_BLOCKS) for arm in X.ORDERS[i % 2]]
-        steps += [one | {"tokens": t, "block": None, "arm": "new", "loop": "lm1", "wall_s": 13.0, "grads": ["h"], "peak_requested": 8000 * MIB}] * 2
-    warm = [{"tokens": t, "loop": loop_, "arm": arm, "peak_requested": 1} for t in X.TOKENS for arm, loop_ in (("old", "lm4"), ("new", "lm4"), ("new", "lm1"))]
-    return {"smoke": False, "warm": warm, "steps": steps}
+        steps += [one | {"tokens": t, "block": None, "arm": "new", "loop": "lm1", "wall_s": 13.0, "grads": ["h"] * 2, "peak_requested": 8000 * MIB}] * 2
+    warm = [{"tokens": t, "loop": loop_, "arm": arm, "peak_requested": X.OFP_PEAK[t]} for t in X.TOKENS for arm, loop_ in (("old", "lm4"), ("new", "lm4"), ("new", "lm1"))]
+    return {"smoke": False, "names": NAMES, "warm": warm, "steps": steps}
 
 
-def _reduce(tmp_path, calls, steps, strict="whole", tests="450 passed in 60.00s\n"):
-    for name, doc in (("calls", calls), ("steps", steps), ("strict", _strict() if strict == "whole" else strict)):
+def _reduce(tmp_path, calls, steps, strict="whole", tests="450 passed in 60.00s\n", tests_rc=0, tiny=None):
+    for name, doc in (("calls", calls), ("steps", steps), ("strict", _strict() if strict == "whole" else strict), ("tiny", tiny)):
         (tmp_path / f"{name}.json").unlink(missing_ok=True)
         if doc is not None:
             (tmp_path / f"{name}.json").write_text(doc if isinstance(doc, str) else json.dumps(doc))
     (tmp_path / "tests.log").write_text(tests)
-    rc = X.main(["reduce", "--out", str(tmp_path), "--tests", str(tmp_path / "tests.log")])
+    rc = X.main(["reduce", "--out", str(tmp_path), "--tests", str(tmp_path / "tests.log"), "--tests-rc", str(tests_rc)])
     return rc, json.loads((tmp_path / "verdict.json").read_text())
 
 
@@ -82,7 +84,8 @@ def test_a_whole_run_in_which_every_bar_holds(tmp_path):
     assert v["steps"]["4096"]["gradients"] == "the same bits" and v["changed"] == []
     assert v["not_repeated"] == [] and v["changed_in_tests"] == 0 and v["strict"]["4096"] == {
         "tensors": 3, "changed": [], "not_repeated": [], "loop_calls": [50, 50, 50]}
-    assert v["steps"]["2048"]["peak_with_update"] == {"lm4-old": 1, "lm4-new": 1, "lm1-new": 1}
+    assert set(v["steps"]["2048"]["peak_with_update"]) == {"lm4-old", "lm4-new", "lm1-new"}
+    assert [v["steps"][t]["old_peak_over_ofp"] for t in ("2048", "4096")] == [1.0, 1.0] and v["tests_passed"]
 
 
 @pytest.mark.parametrize("calls,steps,bar,want", [
@@ -115,7 +118,7 @@ def test_one_changed_bit_falsifies_and_needs_no_steps(tmp_path, which):
     doc = _calls()
     doc["cells"][5]["same"][which] = False
     rc, v = _reduce(tmp_path, doc, None, strict=None)
-    assert rc == 0 and v["BITS"] == "FALSIFIED" and not v["may_merge"] and v["changed"] == [f"bf16 131072 0.7 down: {X.TENSORS[which]}"]
+    assert rc == 40 and v["BITS"] == "FALSIFIED" and not v["may_merge"] and v["changed"] == [f"bf16 131072 0.7 down: {X.TENSORS[which]}"]
 
 
 def test_an_old_body_that_does_not_repeat_itself_says_nothing_about_bits(tmp_path):
@@ -132,7 +135,39 @@ def test_a_changed_tensor_counts_whatever_else_does_not_repeat(tmp_path, cell, w
     doc["cells"][0].update(old_repeats=[True, False, True, True], same=[True, False, True, True])
     doc["cells"][cell]["same"][which] = False
     rc, v = _reduce(tmp_path, doc, None, strict=None)
-    assert rc == 0 and v["BITS"] == "FALSIFIED" and len(v["changed"]) == 1
+    assert rc == 40 and v["BITS"] == "FALSIFIED" and len(v["changed"]) == 1
+
+
+@pytest.mark.parametrize("cells", [3, 9, 15])
+def test_a_changed_bit_counts_from_a_file_that_a_crash_left(tmp_path, cells):
+    """The last cell has its comparisons and no time yet. Without the change the same file says nothing, because cells are missing."""
+    for bad in (True, False):
+        doc = _calls()
+        doc["cells"] = doc["cells"][:cells]
+        doc["cells"][-1]["timed"] = []
+        doc["cells"][2]["same"][1] = not bad
+        rc, v = _reduce(tmp_path, doc, None, strict=None)
+        assert (rc, v["BITS"]) == ((40, "FALSIFIED") if bad else (41, "UNTESTED")) and v["CALLS"] == v["PEAK"] == "UNTESTED"
+
+
+@pytest.mark.parametrize("field", ["old_repeats", "timed", "adapters"])
+def test_a_changed_bit_counts_whatever_another_cell_lacks(tmp_path, field):
+    doc = _calls()
+    doc["cells"][3]["same"][0] = False
+    del doc["cells"][14][field]
+    rc, v = _reduce(tmp_path, doc, None, strict=None)
+    assert rc == 40 and v["BITS"] == "FALSIFIED" and v["changed"] == ["bf16 65536 0.9 down: out"] and "calls_defect" in v
+
+
+@pytest.mark.parametrize("repeats,same,third,want", [
+    ([1, 1], [1, 0], [1, 1], [1, 1]), ([1, 1], [1, 0], [1, 0], [1, 0]), ([0, 1], [0, 0], [1, 1], [0, 1]), ([1, 1], [1, 1], None, [1, 1]), ([0, 1], [0, 1], None, [0, 1])])
+def test_old_runs_once_more_only_when_a_tensor_changed(repeats, same, third, want):
+    """``None``: it must not run then."""
+    def again():
+        assert third is not None
+        return [bool(x) for x in third]
+    repeats, same = ([bool(x) for x in v] for v in (repeats, same))
+    assert X.confirmed(repeats, same, again) == [bool(x) for x in want]
 
 
 @pytest.mark.parametrize("repeats,same,want", [
@@ -148,6 +183,9 @@ def test_a_negative_zero_is_another_bit():
 
 
 LOG = """
+..
+BITS CHANGED: ['d_a']
+F
     def _same(run):
 >       assert not changed, f"BITS CHANGED: {changed}"
 E       AssertionError: BITS CHANGED: ['d_a']
@@ -155,24 +193,52 @@ E       assert not ['d_a']
 FAILED test_lora_delta_loop.py::test_x - AssertionError: BITS CHANGED: ['d_a']
 1 failed, 449 passed in 60.00s
 """
+KILLED = LOG[:LOG.index("F\n")]                                  # pytest reports a failure at the end, which a run out of time never reaches
+MEMORY = """
+F
+>       assert new[0] <= old[0] + room and new[1] <= old[1] and new[2] <= old[2], (old, new)
+E       AssertionError: ((1, 2, 3), (9, 2, 3))
+E       assert (9 <= (1 + 0))
+FAILED test_lora_delta_loop.py::test_no_peak_rises_and_nothing_more_is_held - AssertionError: ((1, 2, 3), (9, 2, 3))
+1 failed, 449 passed in 60.00s
+"""
 
 
-@pytest.mark.parametrize("log,count", [(LOG, 1), (LOG * 2, 2), ("E       Failed: the old body does not repeat its own ['d_a'] here\n1 failed\n", 0)])
-def test_a_bit_that_the_cards_tests_found_changed_falsifies(tmp_path, log, count):
-    """With the single calls whole, damaged or gone: wherever it was found. A test that fails for another reason leaves BITS as the calls read it."""
-    for calls, bits in ((_calls(), "HELD"), (_damage(_calls(), "comparison"), "UNTESTED"), (None, "UNTESTED")):
-        rc, v = _reduce(tmp_path, calls, None, strict=None, tests=log)
-        assert v["changed_in_tests"] == count and v["BITS"] == ("FALSIFIED" if count else bits) and rc == (0 if count else 41) and not v["may_merge"]
+@pytest.mark.parametrize("log,count", [
+    (LOG, 1), (LOG * 2, 2), (KILLED, 1), (MEMORY, 0), ("..", 0), ("E       Failed: the old body does not repeat its own ['d_a'] here\n1 failed\n", 0), ("449 passed, 1 skipped\n", 0)])
+def test_the_cards_tests_are_half_of_the_bar_for_bits(tmp_path, log, count):
+    """With the single calls whole, damaged or gone, a changed bit counts wherever it was found. Tests that did not all pass and show none leave the
+    bar without an answer, whatever the calls say, and the whole steps are read all the same."""
+    for calls in (_calls(), _damage(_calls(), "comparison"), None):
+        rc, v = _reduce(tmp_path, calls, _steps(), tests=log, tests_rc=1)
+        assert v["changed_in_tests"] == count and not v["tests_passed"] and not v["may_merge"] and v["GRADS"] == v["STEP_4096"] == "HELD"
+        assert (v["BITS"], rc) == (("FALSIFIED", 40) if count else ("UNTESTED", 41))
+
+
+def test_a_change_in_the_calls_stands_beside_tests_that_failed(tmp_path):
+    doc = _calls()
+    doc["cells"][5]["same"][0] = False
+    assert _reduce(tmp_path, doc, None, strict=None, tests=MEMORY, tests_rc=1)[1]["BITS"] == "FALSIFIED"
 
 
 def test_the_words_the_reducer_counts_are_the_tests_own():
     text = (pathlib.Path(Q.__file__).parent / "test_lora_delta_loop.py").read_text()
-    assert text.count('assert not changed, f"BITS CHANGED: {changed}"') == 1
+    assert text.count('print(f"\\nBITS CHANGED: {changed}", flush=True)') == 1
+
+
+@pytest.mark.parametrize("tiny,want,rc", [(None, "HELD", 0), ({}, "HELD", 0), ({"new": ("g", "x")}, "FALSIFIED", 40), ({"again": ("x", "x")}, "HELD", 0)])
+def test_the_tiny_model_can_falsify_and_never_answers_for_the_registered_one(tmp_path, tiny, want, rc):
+    got, v = _reduce(tmp_path, _calls(), _steps(), tiny=None if tiny is None else _strict(**tiny))
+    assert v["GRADS"] == want and got == rc and v["may_merge"] == (want == "HELD")
+    got, v = _reduce(tmp_path, _calls(), None, strict=None, tiny=None if tiny is None else _strict(**tiny))
+    assert v["GRADS"] == ("FALSIFIED" if want == "FALSIFIED" else "UNTESTED") and not v["may_merge"]
 
 
 @pytest.mark.parametrize("strict,want,rc", [
-    ({"new": ("g", "x")}, "FALSIFIED", 0), ({"loss": 1.5000001}, "FALSIFIED", 0), ({"again": ("g", "x"), "new": ("g", "x")}, "UNTESTED", 41),
-    ({"again": ("g", "x"), "new": ("x", "h")}, "FALSIFIED", 0), ({"loop": 0}, "UNTESTED", 41), ({"new": ("g", None)}, "UNTESTED", 41),
+    ({"new": ("g", "x")}, "FALSIFIED", 40), ({"loss": 1.5000001}, "FALSIFIED", 40), ({"again": ("g", "x"), "new": ("g", "x")}, "UNTESTED", 41),
+    ({"new": ("g", "x"), "third": ("g", "h")}, "FALSIFIED", 40), ({"new": ("g", "x"), "third": ("g", "y")}, "UNTESTED", 41),
+    ({"new": ("g", "x"), "third": ("y", "h")}, "FALSIFIED", 40), ({"new": ("g", "x"), "third": ("g",)}, "UNTESTED", 41),
+    ({"again": ("g", "x"), "new": ("x", "h")}, "FALSIFIED", 40), ({"loop": 0}, "UNTESTED", 41), ({"new": ("g", None)}, "UNTESTED", 41),
     ({"new": ("g",)}, "UNTESTED", 41), ({"loss": float("nan")}, "UNTESTED", 41)])
 def test_the_gradients_of_the_deterministic_mode(tmp_path, strict, want, rc):
     got, v = _reduce(tmp_path, _calls(), _steps(), strict=_strict(**strict))
@@ -194,11 +260,15 @@ def test_a_damaged_strict_file_reads_nothing(tmp_path, how):
     assert rc == 41 and v["GRADS"] == "UNTESTED" and not v["may_merge"] and v["STEP_TIME"] == "HELD"
 
 
-def test_a_changed_gradient_at_the_first_length_stands_when_the_second_is_missing(tmp_path):
+@pytest.mark.parametrize("how", ["missing", "no field"])
+def test_a_changed_gradient_at_the_first_length_stands_whatever_the_second_lacks(tmp_path, how):
     doc = _strict(new=("x", "h"))
-    doc["steps"] = doc["steps"][:3]
+    if how == "missing":
+        doc["steps"] = doc["steps"][:3]
+    else:
+        del doc["steps"][5]["loss"]
     rc, v = _reduce(tmp_path, _calls(), None, strict=doc)
-    assert rc == 0 and v["GRADS"] == "FALSIFIED" and v["strict"]["2048"]["changed"] == ["layer.0.A"]
+    assert rc == 40 and v["GRADS"] == "FALSIFIED" and v["strict"]["2048"]["changed"] == ["layer.0.A"]
 
 
 def test_a_failed_group_counts_beside_an_undecided_one(tmp_path):
@@ -238,7 +308,7 @@ def test_other_gradient_bits_in_a_whole_step_block_the_merge(tmp_path):
     assert not v["may_merge"] and v["steps"]["2048"]["gradients"] == "other bits" and v["GRADS"] == "FALSIFIED"
     doc = _steps(grads=("g", "h"))
     for t in X.TOKENS:
-        next(r for r in doc["steps"] if r["arm"] == "old" and r["tokens"] == t)["grads"] = ["k"]
+        next(r for r in doc["steps"] if r["arm"] == "old" and r["tokens"] == t)["grads"] = ["k"] * 2
     _, v = _reduce(tmp_path, _calls(), doc)
     assert {s["gradients"] for s in v["steps"].values()} == {"the old body does not repeat itself"} and v["GRADS"] == "HELD" and v["may_merge"]
 
@@ -273,7 +343,9 @@ def _damage(doc, how):
     elif how == "no grads":
         recs[0]["grads"] = None
     elif how == "a null grad":
-        recs[0]["grads"] = [None]
+        recs[0]["grads"] = ["g", None]
+    elif how == "a grad short":
+        recs[0]["grads"] = ["g"]
     elif how == "no field":
         del recs[0]["calls"]
     elif how == "no flags":
@@ -293,17 +365,17 @@ def test_damaged_calls_read_nothing(tmp_path, how):
     doc = {"file": None, "text": "{", "list": "[]"}.get(how, _damage(_calls(), how))
     rc, v = _reduce(tmp_path, doc, _steps())
     assert rc == 41 and v["CALLS"] == v["PEAK"] == "UNTESTED" and not v["may_merge"] and v["STEP_4096"] == "HELD"
-    assert v["BITS"] == ("HELD" if how in ("missing", "twice", "order", "nan", "zero", "peak", "path", "reason", "extra") else "UNTESTED")
+    assert v["BITS"] == ("HELD" if how in ("missing", "twice", "order", "nan", "zero", "peak", "path", "reason", "extra", "no field") else "UNTESTED")
 
 
-@pytest.mark.parametrize("how", ["missing", "twice", "order", "nan", "zero", "peak", "loss", "extra", "no grads", "a null grad", "no field", "no warm", "smoke",
+@pytest.mark.parametrize("how", ["missing", "twice", "order", "nan", "zero", "peak", "loss", "extra", "no grads", "a null grad", "a grad short", "no field", "no warm", "smoke",
                                  "no smoke", "file", "text", "list"])
 def test_damaged_steps_leave_the_calls_standing(tmp_path, how):
     doc = {"file": None, "text": "{", "list": "[]"}.get(how, _damage(_steps(), how))
     rc, v = _reduce(tmp_path, _calls(), doc)
     assert rc == 41 and v["STEP_2048"] == v["STEP_PEAK"] == v["STEP_TIME"] == "UNTESTED" and not v["may_merge"]
     assert v["BITS"] == v["GRADS"] == v["PEAK"] == v["CALLS"] == "HELD"
-    one = ("missing", "twice", "order", "nan", "zero", "peak", "loss", "extra", "no grads", "a null grad")           # these spoil one length only
+    one = ("missing", "twice", "order", "nan", "zero", "peak", "loss", "extra", "no grads", "a null grad", "a grad short")           # these spoil one length only
     assert v["STEP_4096"] == v["LOOP"] == ("HELD" if how in one else "UNTESTED")
 
 
@@ -363,16 +435,19 @@ def test_the_calls_stage_writes_what_the_reducer_reads(tmp_path, monkeypatch):
     doc = json.loads((tmp_path / "calls.json").read_text())
     for r in (r for c in doc["cells"] for r in c["timed"]):
         r["peak_over_start"] = 1
-    v = X.read_calls(doc)
+    v = X.read_bits(doc) | X.read_calls(doc)
     assert v["BITS"] == v["PEAK"] == "HELD" and "calls_defect" not in v and len(v["call_ratio"]) == 4
     half, whole = torch.bfloat16, torch.float32
     assert list(dict.fromkeys(seen)) == [(half, ad, ad, rows, 128, 128, 128, 16, K, N, 1.0)
                                          for ad in (half, whole) for rows in (65536, 131072) for K, N in ((2048, 1536), (768, 2048))]
 
 
+LOSS = {"chunked_calls": 100}                                     # experts4bit-qlora's running total of losses taken in chunks
+
+
 class _Lane(types.ModuleType):
     """A stand-in for lane OFP's ofp_common.py that records what the step stages ask of it. A step's gradient is the arm's number and the update
-    count, so the arm, the order and the weights all show."""
+    count, so the arm, the order and the weights all show. ``nudge`` adds to one arm's gradient of one tensor; None makes that one never repeat."""
 
     def __init__(self, levers=()):
         super().__init__("ofp_common")
@@ -380,7 +455,7 @@ class _Lane(types.ModuleType):
         self.model = torch.nn.ParameterDict({"a": torch.nn.Parameter(torch.zeros(2)), "b": torch.nn.Parameter(torch.zeros(3)),
                                              "frozen": torch.nn.Parameter(torch.zeros(4), requires_grad=False)})
         self.P = types.SimpleNamespace(ACCUM=4, encode=lambda tok, ex: ("enc", ex), pad=lambda mb, pad_id, dev: ("pad", mb, pad_id, dev))
-        self.nudge = {}
+        self.nudge, self.chunked, self.stop_at = {}, 1, None
 
     def refuse_levers(self):
         return self.levers
@@ -391,6 +466,7 @@ class _Lane(types.ModuleType):
 
     def load_offloaded(self, model, smoke):
         self.log.append(("load", model, smoke))
+        self.seen = {k: v for k, v in os.environ.items() if v and k in ("E4B_CHUNKED_LM_LOSS", "NF4_QLORA_PAD_BYTES_LIMIT")}
         return "tok", 7, self.model, ["h0", "h1"]
 
     def optimizer(self, params, smoke):
@@ -407,14 +483,17 @@ class _Lane(types.ModuleType):
         self.log.append(("clean", handles))
 
     def step(self, model, batches, loop, handles, opt, update):
-        import os
+        if batches[0][1][0] * 2 == self.stop_at:
+            raise RuntimeError("stopped")
         arm = "new" if Q._lora_delta_grouped_loop is X.put.new else "old"
         self.updates += update
         self.log.append(("step", [b[1] for b in batches], {b[2:] for b in batches}, loop, arm, update, os.environ.get("E4B_TRAIN_DETERMINISTIC")))
+        LOSS["chunked_calls"] += self.chunked
         Q.LORA_PATH_STATS["loop"] += 5
         Q.BUCKET_ADMISSION_STATS["byte_refused"] += 5
         for i, p in enumerate(p for p in model.values() if p.requires_grad):
-            p.grad = torch.full_like(p, self.updates + self.nudge.get((arm, i), 0))
+            more = self.nudge.get((arm, i), 0)
+            p.grad = torch.full_like(p, self.updates + (len(self.log) if more is None else more))
         return {"wall_s": 1.0, "loss": 1.5, "peak_requested": 1, "arm": loop}
 
 
@@ -424,7 +503,10 @@ def _lane(monkeypatch, tmp_path, stage, lane, *more):
     det.enable_training_determinism = lambda: lane.log.append(("strict",))
     for name in ("experts4bit_qlora", "experts4bit_qlora.engines"):
         monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
-    monkeypatch.setitem(sys.modules, det.__name__, det)
+    loss = types.ModuleType("experts4bit_qlora.engines.chunked_lm_loss")
+    loss.CHUNKED_LM_LOSS_STATS = LOSS
+    for mod in (det, loss):
+        monkeypatch.setitem(sys.modules, mod.__name__, mod)
     monkeypatch.setenv("E4B_TRAIN_DETERMINISTIC", "")                      # so that monkeypatch takes away what the stage sets
     monkeypatch.setattr(sys, "path", list(sys.path))
     X.put("new")
@@ -439,7 +521,8 @@ def test_the_timed_steps_are_the_registered_ones(monkeypatch, tmp_path):
     lane = _Lane()
     assert _lane(monkeypatch, tmp_path, "step", lane) == 0
     assert lane.log[:2] == [("rows", "D", "S"), ("load", "M", False)]
-    want = [(t, loop, arm, True) for t in (2048, 4096) for arm, loop in (("old", "lm4"), ("new", "lm4"), ("new", "lm1"))]
+    want = [(2048, "lm4", "new", True)]                                      # the optimizer's state, before any peak that is kept
+    want += [(t, loop, arm, True) for t in (2048, 4096) for arm, loop in (("old", "lm4"), ("new", "lm4"), ("new", "lm1"))]
     for t in (2048, 4096):
         want += [(t, "lm4", arm, False) for i in range(3) for arm in X.ORDERS[i % 2]] + [(t, "lm1", "new", False)] * 2
     got = lane.log[2:]
@@ -448,7 +531,7 @@ def test_the_timed_steps_are_the_registered_ones(monkeypatch, tmp_path):
     doc = json.loads((tmp_path / "steps.json").read_text())
     assert len(doc["warm"]) == 6 and all("grads" not in r for r in doc["warm"]) and doc["names"] == ["a", "b"] and doc["versions"] == {"revision": "V"}
     assert all(r["calls"] == {"loop": 5, "adm_byte_refused": 5} for r in doc["warm"] + doc["steps"])         # a step's own, not the running total
-    each = [hashlib.sha256(torch.full((n,), 6.0).numpy().tobytes()).hexdigest()[:32] for n in (2, 3)]
+    each = [hashlib.sha256(torch.full((n,), 7.0).numpy().tobytes()).hexdigest()[:32] for n in (2, 3)]
     assert all(r["grads"] == each for r in doc["steps"])                      # every adapter's gradient, and no update after the warm-up
     v = X.read_steps(doc)
     assert "steps_defect" not in v and v["STEP_PEAK"] == v["LOOP"] == v["STEP_TIME"] == "HELD"
@@ -460,16 +543,42 @@ def test_the_strict_steps_compare_from_the_same_weights(monkeypatch, tmp_path, n
     lane.nudge = nudge
     assert _lane(monkeypatch, tmp_path, "strict", lane) == code
     kinds = [x[0] for x in lane.log if x[0] != "clean"]
-    assert kinds == ["rows", "load", "strict"] + ["step"] * 7                # the mode comes on before any step
+    lengths = (2048,) if nudge else (2048, 4096)                             # it ends at the first length with a change, after old has run once more
+    want = [(t, arm) for t in lengths for arm in ("old", "old", "new", *(["old"] if nudge else []))]
+    assert kinds == ["rows", "load", "strict"] + ["step"] * (1 + len(want))  # the mode comes on before any step
     steps = [x for x in lane.log if x[0] == "step"]
     assert [(x[1], x[3], x[4], x[5]) for x in steps] == [(_mbs(2048), "lm4", "new", True)] + [
-        (_mbs(t), "lm4", arm, False) for t in (2048, 4096) for arm in ("old", "old", "new")]
+        (_mbs(t), "lm4", arm, False) for t, arm in want]
     assert all(x[6] == "1" for x in steps)
     v = X.read_strict(json.loads((tmp_path / "strict.json").read_text()))
     assert v["GRADS"] == verdict and all(s["changed"] == (["b"] if nudge else []) for s in v["strict"].values())
 
 
-@pytest.mark.parametrize("stage", ["step", "strict"])
+def test_a_crash_at_the_second_length_keeps_the_strict_steps_of_the_first(monkeypatch, tmp_path):
+    lane = _Lane()
+    lane.stop_at = 4096
+    with pytest.raises(RuntimeError, match="stopped"):
+        _lane(monkeypatch, tmp_path, "strict", lane)
+    assert [r["tokens"] for r in json.loads((tmp_path / "strict.json").read_text())["steps"]] == [2048] * 3
+
+
+@pytest.mark.parametrize("nudge,chunked,code", [({}, 1, 0), ({("new", 1): 1}, 1, 40), ({("old", 0): None}, 1, 41), ({}, 0, 41)])
+def test_the_tiny_stage_takes_the_registered_path_and_says_whether_to_fetch(monkeypatch, tmp_path, nudge, chunked, code):
+    """The loss in chunks and the loop, which the registered lengths take by their size. 41 when the mode, or the path, says nothing about bits."""
+    lane, made = _Lane(), []
+    lane.nudge, lane.chunked = nudge, chunked
+    rehearse = types.ModuleType("bka_rehearse")
+    rehearse.tiny_checkpoint = made.append
+    monkeypatch.setitem(sys.modules, "bka_rehearse", rehearse)
+    for name in ("E4B_CHUNKED_LM_LOSS", "NF4_QLORA_PAD_BYTES_LIMIT"):
+        monkeypatch.setenv(name, "")
+    model = str(tmp_path / "tiny")
+    assert _lane(monkeypatch, tmp_path, "tiny", lane, "--model", model) == code
+    assert made == [model] and lane.log[1] == ("load", model, False) and lane.seen == {"E4B_CHUNKED_LM_LOSS": "1", "NF4_QLORA_PAD_BYTES_LIMIT": "1"}
+    assert (tmp_path / "tiny.json").exists() and not (tmp_path / "strict.json").exists()
+
+
+@pytest.mark.parametrize("stage", ["step", "strict", "tiny"])
 def test_the_step_stages_refuse_a_lever(monkeypatch, tmp_path, stage):
     lane = _Lane(levers=["E4B_FUSED_ROPE"])
     with pytest.raises(SystemExit, match="E4B_FUSED_ROPE"):
@@ -484,6 +593,7 @@ def test_the_plan_names_the_constants():
                  "at most **1.00** at both lengths", "**Three blocks** of four steps at 2,048 and at 4,096 tokens"):
         assert text in plan, text
     assert (X.E, X.R, X.ROWS, X.HOT, X.BLOCKS, X.PROJ) == (128, 16, (65536, 131072), (0.7, 0.9), 12, (("gate_up", 2048, 1536), ("down", 768, 2048)))
+    assert X.OFP_PEAK == {2048: 9.968e9, 4096: 13.567e9} and "OFP read 9.968 GB at 2,048 tokens and 13.567 GB at 4,096" in plan
     assert (X.TOKENS, X.STEP_BLOCKS, X.STRICT) == ((2048, 4096), 3, ("old", "old", "new"))
     assert (X.BAR_CALLS, X.BAR_STEP, X.BAR_TIME, X.BAR_LOOP, X.BAR_PEAK) == (1.0, {4096: 0.6, 2048: 0.8}, 1.0, 0.9, 32 * 2 ** 20)
     row = next(line for line in (pathlib.Path(__file__).parent / "PREREG-oln.md").read_text().splitlines() if "may merge as it is" in line)
@@ -498,27 +608,36 @@ def test_every_registered_call_is_past_the_shipped_limit():
             assert all(X.E * widest * (K + N) * 2 > Q._pad_bytes_limit() for _, K, N in X.PROJ)
 
 
-def test_a_crash_keeps_the_finished_cells_and_names_what_was_running(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("fault", [None, "new", "first cell"])
+def test_a_crash_in_the_timing_loses_no_bit_and_names_what_was_running(tmp_path, monkeypatch, capsys, fault):
+    """The comparisons are on the disk before the first timed call of their cell. A change in the first cell alone still ends the stage 40."""
     monkeypatch.setenv("NF4_QLORA_PAD_BYTES_LIMIT", "1")
     monkeypatch.setattr(X, "ROWS", (65536,))
     monkeypatch.setattr(X, "HOT", (0.9,))
-    real, seen = X.timed, []
+    real, seen, crash = X.timed, [], fault != "first cell"
+    if fault:
+        X.put.new = lambda *a: NEW(*a) * (1.05 if fault == "new" or a[1].dtype == torch.bfloat16 and a[2].shape[1] == 1536 // 8 else 1)
 
     def timed(fn):
         seen.append(1)
-        if len(seen) == 12 + 2:                              # a cell times twelve units here; this is the second of the next cell
+        if crash and len(seen) == 12 + 2:                    # a cell times twelve units here; this is the second of the next cell
             raise RuntimeError("stopped")
         return real(fn)
     monkeypatch.setattr(X, "timed", timed)
+    args = ["calls", "--out", str(tmp_path), "--smoke"]
+    if not crash:
+        assert X.main(args) == 40
+        cells = json.loads((tmp_path / "calls.json").read_text())["cells"]
+        assert [c["same"][0] for c in cells] == [False, True, True, True]
+        return
     with pytest.raises(RuntimeError, match="stopped"):
-        X.main(["calls", "--out", str(tmp_path), "--smoke"])
+        X.main(args)
     cells = json.loads((tmp_path / "calls.json").read_text())["cells"]
-    assert [(c["adapters"], c["proj"], len(c["timed"])) for c in cells] == [("bf16", "gate_up", 8)]
+    assert [(c["adapters"], c["proj"], len(c["timed"]), c["same"][0]) for c in cells] == [("bf16", "gate_up", 8, not fault), ("bf16", "down", 0, not fault)]
     last = [line for line in capsys.readouterr().out.splitlines() if line.startswith("OLN_AT")][-1]
     assert last == f"OLN_AT time bf16 65536 0.9 down block -1 {X.ORDERS[-1][1]}"
 
 
 def test_without_the_steps_nothing_merges(tmp_path):
-    """What the runner leaves when the tests fail on the card: the single calls alone."""
     rc, v = _reduce(tmp_path, _calls(), None, strict=None)
     assert rc == 41 and v["BITS"] == "HELD" and v["GRADS"] == v["STEP_PEAK"] == "UNTESTED" and not v["may_merge"]

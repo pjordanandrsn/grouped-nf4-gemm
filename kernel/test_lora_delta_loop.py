@@ -3,7 +3,7 @@
 The bar is the BITS, not ``torch.equal``: a negative zero counts as different. The old body stays in the module as
 ``_lora_delta_loop_reference``. What the node is for is tested too: its backward writes a whole block a fixed number of times,
 where the old one did so once per expert, and it holds no more between forward and backward and peaks no higher. Times need a GPU and are
-not read here. A changed bit fails with the words ``BITS CHANGED``, which ``bench/loop-node/oln_box.py`` counts in this file's log.
+not read here. A changed bit prints a line that starts with ``BITS CHANGED``, which ``bench/loop-node/oln_box.py`` counts in this file's log.
 """
 import pytest
 import torch
@@ -44,6 +44,8 @@ def _same(run):
     if other:
         again = run(_lora_delta_loop_reference)
         changed = [NAMES[i] for i in other if _equal(again[i], want[i])]
+        if changed:
+            print(f"\nBITS CHANGED: {changed}", flush=True)      # now, because pytest reports failures at the end, and a run may be stopped before it
         assert not changed, f"BITS CHANGED: {changed}"
         pytest.fail(f"the old body does not repeat its own {[NAMES[i] for i in other]} here")
     return got
@@ -153,6 +155,25 @@ def test_under_autocast(dev, ad_dtype):
 
 
 @pytest.mark.parametrize("dev", DEVICES)
+@pytest.mark.parametrize("rows,grad,read", [(1e-6, 1e3, 1), (1.0, 1e-5, 0)], ids=["rows", "gradient"])
+def test_under_autocast_with_three_dtypes(dev, rows, grad, read):
+    """Small rows, or a small gradient of them, pass through ``lora_A``'s dtype on the way: fp16 keeps a few bits of what the others hold whole."""
+    sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
+    a, A, B, gout = _inputs(dev, sizes, eids, torch.float32, torch.float32)
+    inputs = a * rows, A.half(), B, (gout * grad).bfloat16()
+
+    def run(body):
+        xs = [t.clone().requires_grad_(True) for t in inputs[:3]]
+        with torch.autocast(dev, dtype=torch.bfloat16):
+            out = body(*xs, sizes, eids, 2.0)
+        assert out.dtype == torch.bfloat16
+        out.backward(inputs[3])
+        assert xs[read].grad.any()
+        return out.detach(), *(x.grad for x in xs)
+    _same(run)
+
+
+@pytest.mark.parametrize("dev", DEVICES)
 @pytest.mark.parametrize("reentrant", [True, False])
 def test_under_checkpointing(dev, reentrant):
     sizes, eids = [5, 0, 1, 7], [2, 0, 3, 1]
@@ -196,7 +217,8 @@ def test_a_graph_of_the_backward_is_refused(dev, act_dtype, ad_dtype, loss, aske
     ``backward()`` of a loss that is not linear in the output, and lets a wrong number through for a linear one and for ``autograd.grad``."""
     sizes, eids = [5, 1, 7], [2, 0, 1]
     leaves = [t.detach().clone().requires_grad_(True) for t in _inputs(dev, sizes, eids, act_dtype, ad_dtype)[:3]]
-    with pytest.raises(RuntimeError, match="create_graph=True is not supported by the per-expert loop.*PAD_BYTES_LIMIT.*depends on the batch"):
+    with pytest.raises(RuntimeError, match="create_graph=True is not supported by the per-expert loop.*PAD_BYTES_LIMIT.*depends on the batch.*"
+                       "NF4_QLORA_COMPACT_BUCKETS=0 and either raise NF4_QLORA_PAD_BYTES_LIMIT or set NF4_QLORA_BUCKET_ADMISSION=1"):
         torch.autograd.grad(loss(_lora_delta_grouped_loop(*leaves, sizes, eids, 1.0)), leaves[asked], create_graph=True)
     first, = torch.autograd.grad(loss(_lora_delta_loop_reference(*leaves, sizes, eids, 1.0)), leaves[asked], create_graph=True)
     assert torch.autograd.grad(first.float().square().sum(), leaves[(asked + 1) % 3])[0].any()       # the old body has one

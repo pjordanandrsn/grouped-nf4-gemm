@@ -2,22 +2,30 @@
 # Lane OLN: the per-expert loop as one autograd node, BOX side; the bars are in PREREG-oln.md. Speaks experts4bit-qlora's bench/tc1/tc1_drive.sh
 # contract (the nonce handshake, summary.txt, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce>), as that driver's TC1_RUNNER with this
 # file and data.json staged. Everything else runs from the two clones, at $GNF4_SHA and $E4B_SHA. After bka_run.sh and lane FTH's runner.
-# Order: the tests on the card, single calls (the bits, then time and peak), and only then the checkpoint, the training steps in the deterministic mode
-# (the bits) and as shipped (time and peak); the reducer.
-# A changed bit is a result wherever it is found: what is left is not run, and the run ends 0. A bar without an answer ends it 19, after everything has
-# run. So do tests that fail for another reason, after the single calls and the reducer and without the checkpoint.
+# Launch: that driver exports its OWN commit and an old kernel unless told, so both must be set:
+#   E4B_SHA=5a33e45f599bf93c31d3d7efb13b821bde44b426 GNF4_SHA=<the registered commit, still on a branch of origin> HF_TOKEN_FILE=/dev/null \
+#   TC1_RUNNER=oln_run.sh TC1_EXTRA_STAGE="<this file> <data.json>" bash bench/tc1/tc1_drive.sh
+# Order: the tests on the card; single calls (the bits, then time and peak); a tiny model's training steps in the deterministic mode; and only then the
+# checkpoint, its training steps in that mode (the bits) and as shipped (time and peak); the reducer, always.
+# A changed bit is the result wherever it is found: no later stage starts except the single calls and the reducer, and the run ends 0, whatever else failed.
+# Otherwise a crash ends it 29, a failed fetch 15, and tests that did not all pass or a bar without an answer 19, each after the reducer.
 # Codes are ones tc1_drive.sh passes on: 9 a lever, git, the wrong commit or package, or the install; 12 the card or torch; 13 disk or host memory;
 # 15 the checkpoint fetch; 18 CUDA; 19 the tests did not all pass on the card, or no answer; 29 a stage or the reducer crashed; 78 the data slice;
-# 130 interrupted. Every stage has its own time limit, and none runs past the driver's deadline. No token is needed: HF_TOKEN_FILE=/dev/null.
+# 130 interrupted. Every stage has its own time limit, and none runs past the driver's deadline.
 set -uo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 ROOT=${OLN_ROOT:-/root}; W=$ROOT/tc1; cd "$W" || exit 9          # OLN_ROOT is for test_oln_run.py
 NONCE=${TC1_RUN_NONCE:?}; printf '%s\n' "$NONCE" > TC1_RUN_NONCE
-SRC=$ROOT/oln-src; E4B=$ROOT/oln-e4b                       # outside $W: the driver copies $W back
-finish(){ local rc=$1; rm -rf "$SRC" "$E4B"; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONCE"; [ "$rc" = 0 ] && : > "TC1_SUCCESS.$NONCE"; : > "TP_DONE.$NONCE"; exit "$rc"; }
+SRC=$ROOT/oln-src; E4B=$ROOT/oln-e4b; TINY=$ROOT/oln-tiny       # outside $W: the driver copies $W back
+finish(){ local rc=$1; rm -rf "$SRC" "$E4B" "$TINY"; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONCE"; [ "$rc" = 0 ] && : > "TC1_SUCCESS.$NONCE"; : > "TP_DONE.$NONCE"; exit "$rc"; }
 trap 'finish 130' INT TERM
 : > summary.txt; mkdir -p logs
 log(){ echo "[$(date -u +%T)] $*" | tee -a summary.txt; }
+retry(){ local end=$(($(date +%s) + $1)) k n; shift             # up to three attempts, all inside the one limit
+  for k in 1 2 3; do
+    n=$(lim $((end - $(date +%s)))); timeout "$n" "$@" && return 0
+    log "attempt $k of 3 failed: $(echo "$*" | tr '\n' ' ' | cut -c1-90)"; [ "$k" != 3 ] && [ $(($(date +%s) + 30)) -lt "$end" ] || return 1; sleep 30
+  done; }
 stop(){ local rc=$1; shift; log "REFUSED: $*"; echo "$*" > REFUSAL; finish "$rc"; }
 lim(){ local n=$1 left                                    # a stage's seconds: its limit, or what is left before the deadline
   case "${TC1_DEADLINE_EPOCH:-}" in ''|*[!0-9]*) echo "$n"; return;; esac
@@ -41,13 +49,14 @@ cap=$(cat "${OLN_CGROUP:-/sys/fs/cgroup/memory.max}" 2> /dev/null); case "$cap" 
 [ "$ram" -ge 60 ] || stop 13 "$ram GiB of host memory, less than 60"
 { nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader; lscpu | grep -E "Model name|^CPU\(s\)"; echo "ram_gib $ram"; } > forensics.txt
 
-command -v git > /dev/null || stop 9 "no git: not the registered image"
-{ timeout "$(lim 300)" git clone -q https://github.com/pjordanandrsn/grouped-nf4-gemm.git "$SRC" && git -C "$SRC" checkout -q "$GNF4_SHA" \
-  && timeout "$(lim 300)" git clone -q https://github.com/pjordanandrsn/experts4bit-qlora.git "$E4B" && git -C "$E4B" checkout -q "$E4B_SHA"; } > logs/clone.log 2>&1 || { log "CLONE FAILED"; finish 9; }
+command -v git > /dev/null || retry 300 sh -c 'apt-get update -qq && apt-get install -y -qq git' > logs/apt.log 2>&1      # the image does not promise it
+command -v git > /dev/null || stop 9 "no git, and it could not be installed"
+clone(){ retry 300 sh -c 'rm -rf "$2" && git clone -q "https://github.com/pjordanandrsn/$1.git" "$2"' clone "$1" "$2" && git -C "$2" checkout -q "$3"; }
+{ clone grouped-nf4-gemm "$SRC" "$GNF4_SHA" && clone experts4bit-qlora "$E4B" "$E4B_SHA"; } > logs/clone.log 2>&1 || { log "CLONE FAILED"; finish 9; }
 cmp -s "$SELF" "$SRC/bench/loop-node/oln_run.sh" || stop 9 "$GNF4_SHA does not hold this runner"
 got=$(git -C "$E4B" rev-parse HEAD:experts4bit_qlora 2>> logs/clone.log); [ "$got" = "$PKG_TREE" ] || stop 9 "the package tree is ${got:-unread}, registered $PKG_TREE"
 echo "torch==2.8.0" > constraints.txt
-timeout "$(lim 900)" python -m pip install -q --no-input --prefer-binary -c constraints.txt "$SRC" "$E4B" "triton==3.4.0" "transformers==5.18.0" "bitsandbytes==0.50.2" \
+retry 900 python -m pip install -q --no-input --prefer-binary -c constraints.txt "$SRC" "$E4B" "triton==3.4.0" "transformers==5.18.0" "bitsandbytes==0.50.2" \
   accelerate safetensors sentencepiece "huggingface_hub>=0.23,<2" pytest numpy > logs/pip.log 2>&1 || { tail -5 logs/pip.log; log "PIP FAILED"; finish 9; }
 pip freeze | grep -i -E "^(torch|triton|transformers|bitsandbytes|numpy|accelerate|safetensors|huggingface.hub|grouped-nf4-gemm|experts4bit-qlora)[= @]" > versions.txt
 log "AT gnf4=$GNF4_SHA kernel=$(git -C "$SRC" rev-parse HEAD:kernel) e4b=$E4B_SHA package=$got"
@@ -55,41 +64,55 @@ log "AT gnf4=$GNF4_SHA kernel=$(git -C "$SRC" rev-parse HEAD:kernel) e4b=$E4B_SH
 # Only the card's cases, and there must be some: pytest ends 5 if none is selected. The host's own CPU is not in question here.
 (cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_lora_delta_loop.py -k cuda -q -rs -s -p no:cacheprovider) > logs/tests.log 2>&1; rc=$?
 log "TESTS rc=$rc $(tail -1 logs/tests.log)"
-# Tests that fail do not end the run here: the single calls must still say which bits changed. No checkpoint is fetched then.
-TESTS=0
+# Tests that fail do not end the run: only a changed bit keeps the checkpoint from being fetched. The others leave BITS without an answer.
+TESTS=0; CHANGED=0; CRASH=
 [ "$rc" = 0 ] && ! grep -q -E "^SKIPPED|[0-9]+ skipped" logs/tests.log || { TESTS=1; grep -E "^(FAILED|SKIPPED)" logs/tests.log | cut -c1-300 | tee -a summary.txt; }
+if grep -q "^BITS CHANGED: " logs/tests.log; then CHANGED=1; log "TESTS: A BIT CHANGED; no checkpoint is fetched"; fi
 running(){ log "RUNNING WHEN IT STOPPED: $(grep -a "^OLN_AT" "$1" | tail -1 | cut -c1-200)"; }
+crash(){ tail -5 "logs/$1.log" | cut -c1-300 | tee -a summary.txt; running "logs/$1.log"; log "CRASHED: $2"; CRASH=${CRASH:-$2}; }
 
 BOX=$SRC/bench/loop-node/oln_box.py
+steps(){ timeout "$(lim "$3")" python "$BOX" "$1" --out "$W" --model "$2" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --e4b "$E4B" > "logs/$1.log" 2>&1; }
 log "single calls"
-timeout "$(lim 900)" python "$BOX" calls --out "$W" > logs/calls.log 2>&1; CALLS=$?
+timeout "$(lim 900)" python "$BOX" calls --out "$W" > logs/calls.log 2>&1; rc=$?
 grep -a "^OLN_CALL" logs/calls.log | cut -c1-300 >> summary.txt
-case $CALLS in 0) log "CALLS done";; 40) log "CALLS: A BIT CHANGED; no checkpoint is fetched";; *) tail -5 logs/calls.log | cut -c1-300 | tee -a summary.txt; running logs/calls.log; stop 29 "the single calls failed, rc=$CALLS";; esac
-STRICT=0; STEP=0
-if [ $CALLS = 0 ] && [ $TESTS = 0 ]; then
+case $rc in 0) log "CALLS done";; 40) CHANGED=1; log "CALLS: A BIT CHANGED; no checkpoint is fetched";; *) crash calls "the single calls failed, rc=$rc";; esac
+ready(){ [ $CHANGED = 0 ] && [ -z "$CRASH" ]; }
+MODE=0; FETCH=0
+if ready; then
+  log "a tiny model's steps, deterministic mode"
+  steps tiny "$TINY" 600; rc=$?
+  grep -a "^OLN_STRICT" logs/tiny.log | cut -c1-600 | tee -a summary.txt
+  case $rc in 0) ;; 40) CHANGED=1; log "TINY: A BIT CHANGED; no checkpoint is fetched";; 41) MODE=1; log "TINY: the deterministic mode says nothing about bits here; no checkpoint is fetched";;
+    *) crash tiny "the tiny model's steps failed, rc=$rc; no checkpoint is fetched";; esac
+fi
+if ready && [ $MODE = 0 ]; then
   log "fetch $QWEN@$QWEN_REV"
-  snap=$(timeout "$(lim 2400)" python -c "
+  retry 2400 python -c "
 from huggingface_hub import snapshot_download
-print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json', '*.safetensors', 'tokenizer*', '*.txt'], max_workers=8))" 2> logs/fetch.log | tail -1) || snap=      # a fetch that failed or ran out of time is no snapshot, whatever it printed
-  [ -d "$snap" ] || { tail -5 logs/fetch.log | cut -c1-300 | tee -a summary.txt; stop 15 "the checkpoint fetch failed"; }
-  steps(){ timeout "$(lim "$2")" python "$BOX" "$1" --out "$W" --model "$snap" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --e4b "$E4B" > "logs/$1.log" 2>&1; }
-  log "training steps, deterministic mode"
-  steps strict 900; STRICT=$?
-  grep -a "^OLN_STRICT" logs/strict.log | cut -c1-600 | tee -a summary.txt
-  case $STRICT in 0) ;; 40) log "STRICT: A BIT CHANGED; the steps are not timed";;
-    *) tail -5 logs/strict.log | cut -c1-300 | tee -a summary.txt; running logs/strict.log; log "THE STRICT STEPS FAILED, rc=$STRICT; the steps as shipped still run";; esac
-  if [ $STRICT != 40 ]; then
-    log "training steps, as shipped"
-    steps step 1800; STEP=$?
-    grep -a "^OLN_STEPS" logs/step.log | tee -a summary.txt
-    [ $STEP = 0 ] || { tail -5 logs/step.log | cut -c1-300 | tee -a summary.txt; running logs/step.log; log "THE STEPS FAILED, rc=$STEP; the reducer still reads the rest"; }
+print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json', '*.safetensors', 'tokenizer*', '*.txt'], max_workers=8))" > snapshot.txt 2> logs/fetch.log || FETCH=1
+  snap=$(tail -1 snapshot.txt)                             # read only after a fetch that succeeded: a failed one may have printed a folder too
+  [ $FETCH = 0 ] && [ -d "$snap" ] || { FETCH=1; tail -5 logs/fetch.log | cut -c1-300 | tee -a summary.txt; }
+  if [ $FETCH = 0 ]; then
+    log "training steps, deterministic mode"
+    steps strict "$snap" 900; rc=$?
+    grep -a "^OLN_STRICT" logs/strict.log | cut -c1-600 | tee -a summary.txt
+    case $rc in 0) ;; 40) CHANGED=1; log "STRICT: A BIT CHANGED; the steps are not timed";; *) crash strict "the strict steps failed, rc=$rc"; log "the steps as shipped still run";; esac
+    if [ $CHANGED = 0 ]; then
+      log "training steps, as shipped"
+      steps step "$snap" 1800; rc=$?
+      grep -a "^OLN_STEPS" logs/step.log | tee -a summary.txt
+      [ $rc = 0 ] || crash step "the training steps failed, rc=$rc"
+    fi
   fi
 fi
-timeout 120 python "$BOX" reduce --out "$W" --tests logs/tests.log > logs/reduce.log 2>&1; rc=$?
+timeout 120 python "$BOX" reduce --out "$W" --tests logs/tests.log --tests-rc $TESTS > logs/reduce.log 2>&1; rc=$?
 tee -a summary.txt < logs/reduce.log
 [ -s verdict.json ] || stop 29 "the reducer wrote no verdict, rc=$rc"
-case $STRICT in 0|40) ;; *) stop 29 "the strict steps failed, rc=$STRICT";; esac
-[ $STEP = 0 ] || stop 29 "the training steps failed, rc=$STEP"
-case $rc in 0) finish 0;; 41) ;; *) stop 29 "the reducer failed, rc=$rc";; esac
+[ $rc != 40 ] || { log "A BIT CHANGED: that is the result"; finish 0; }
+case $rc in 0|41) ;; *) stop 29 "the reducer failed, rc=$rc";; esac
+[ -z "$CRASH" ] || stop 29 "$CRASH"
+[ $FETCH = 0 ] || stop 15 "the checkpoint fetch failed"
 [ $TESTS = 0 ] || stop 19 "the loop's tests did not all pass on this card, and no bit is known to have changed"
+[ $rc = 0 ] && finish 0
 stop 19 "a bar was left without an answer"

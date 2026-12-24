@@ -1,17 +1,11 @@
-### The per-expert loop of the LoRA delta runs as one autograd node: same bits, and its backward no longer copies the whole block once per expert
+### The LoRA delta's per-expert loop no longer copies the whole block for every expert
 
-A call whose padded block would pass `NF4_QLORA_PAD_BYTES_LIMIT` runs `_lora_delta_grouped_loop`. As plain autograd, its backward copied the whole output block, and zeroed and added the
-whole input block, once for every expert, so its cost was rows times experts. `_LoopDelta` does the same products with a hand-written backward that writes each expert's rows once.
-The output and the gradients of the activations and both adapters are the same **bits** as before on a CPU: ranks 1, 2, 3, 4, 8, 16 and 32, bf16 and fp32, empty and repeated experts, one expert only,
-ids in any order, rows past the last group, any subset of the three trained, a gradient that arrives column by column, autocast and checkpointing (`kernel/test_lora_delta_loop.py`). It adds no
-setting, and which calls take the loop does not change.
-By the CPU allocator's trace (8,192 rows in 32 even groups, widths 2,048 and 1,536, rank 16) the backward's peak falls from 116.7 to 60.8 MiB with bf16 adapters and from 248.5 to 90.5 MiB with fp32
-ones, and the forward's from 25.8 to 25.0 and from 115.5 to 50.5 MiB. With uneven groups the forward can peak higher than before, by rows x rank values at most. **Not run on a GPU yet**: no speed or
-device-memory figure is claimed. The old body stays as `_lora_delta_loop_reference`: the tests' oracle, and what a call with a tensor `scaling` still runs.
-**What no longer works:** a gradient of this path's gradient. The old body gave one. Now `create_graph=True` raises when a call takes the loop, which depends on the batch: only a call whose padded
-block would pass `NF4_QLORA_PAD_BYTES_LIMIT` takes it. The message names the way out: `NF4_QLORA_COMPACT_BUCKETS=0` with a higher limit or with `NF4_QLORA_BUCKET_ADMISSION=1`. (The compact
-bucketed node, which such a call would take otherwise, refuses `create_graph=True` as well, and did before.) These raise too, where the old body went on: a backward after `a_cat` was changed in place
-when `a_cat` and the adapters differ in dtype, `torch.func` transforms, forward-mode gradients, and calling `out.grad_fn` by hand. Adapters that are transposed views, and widths of 1, can differ in the
-last bit; no caller here has either.
-Lane BEX's kit (`bench/bucket-admission/exact_box.py`) now takes the old body by its own name for its loop arm, so that a later run of it compares the buckets with the loop it was registered for.
-The registered card check is `bench/loop-node/PREREG-oln.md` (lane OLN, not run).
+A call whose padded block would pass `NF4_QLORA_PAD_BYTES_LIMIT` runs one expert at a time. Its backward copied the whole block once per expert; it is now one autograd node that
+writes each expert's rows once. The output and all three gradients are the same **bits** as before on a CPU (`kernel/test_lora_delta_loop.py`). No new setting, and the same calls take the loop.
+The backward's peak on a CPU falls from 116.7 to 60.8 MiB with bf16 adapters and from 248.5 to 90.5 MiB with fp32 ones (8,192 rows, 32 even groups, rank 16).
+**Not run on a GPU yet:** the card check, `bench/loop-node/PREREG-oln.md`, is a draft.
+
+- **What no longer works on this path:** `create_graph=True` raises, and the message names the way out. So do `torch.func` transforms, forward-mode gradients, calling `out.grad_fn` by hand, and a
+  backward after `a_cat` was changed in place when it and the adapters differ in dtype. Only calls too big to pad take the loop, so whether you meet this depends on the batch.
+- **Can differ:** with uneven groups the forward can peak higher, by rows x rank values at most. Transposed views (of the adapters or of `a_cat`) and widths of 1 can differ in the last bit.
+- The old body stays as `_lora_delta_loop_reference`: the tests' oracle, what a tensor `scaling` still runs, and the loop arm of lane BEX's kit.
