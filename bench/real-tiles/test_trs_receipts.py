@@ -93,7 +93,7 @@ def test_the_outcome_table_read_a_second_way():
         assert len(both) == 12
         ratios = [_trimmed([(m["cap"] + add["cap"]) / (m["ship"] + add["ship"]) for m in both]) for add in (dict.fromkeys(T.ARMS, 0), dict.fromkeys(T.ARMS, price), own)]
         ms = _step(n, ad)
-        want = [f"{T.BARS[BAR[n]][1]:.3f}".replace("1.000", "1.00"), *(f"{x:.3f}" for x in ratios), f"{own['ship']:.1f} / {own['cap']:.1f} ms", f"{ms['ship']:,.0f} / {ms['cap']:,.0f} ms"]
+        want = [f"{T.BARS[BAR[n]][1]:.3f}".replace("1.000", "1.00"), *(f"{x:.3f}" for x in ratios), f"{price:.1f}; {own['ship']:.1f} / {own['cap']:.1f} ms", f"{ms['ship']:,.0f} / {ms['cap']:,.0f} ms"]
         assert got[1:8] == [ad, *want] and got[8] == ("HELD" if ad == "bf16" else ""), (n, ad)
         t = _json("verdict.json")["dtypes"][ad]["times"][BAR[n]]
         assert ratios == pytest.approx([t["again"]["middle"], t["new"]["middle"], t["new_at_own_prices"]], abs=1e-9)
@@ -102,6 +102,9 @@ def test_the_outcome_table_read_a_second_way():
 def test_what_is_said_under_it():
     v = _json("verdict.json")["dtypes"]
     assert round(v["fp32"]["times"]["C4"]["gap"], 3) == 0.005 and max(abs(v[ad]["times"][BAR[n]]["gap"]) for n, ad in CELLS if (n, ad) != (4096, "fp32")) < 0.0005
+    first = {arm: [r[0]["ms"] - _repeats(r, arm) for r in _rows(4096, "fp32") if r[0]["arm"] == arm] for arm in T.ARMS}
+    more = _trimmed(first["cap"]) - _trimmed(first["ship"])
+    assert round(more) == 12 and round(more / math.sqrt(sum(statistics.variance(x) / len(x) for x in first.values())), 1) == 1.9
     worst = [_repeats(r, "cap") / _repeats(r, "ship") for n, ad in CELLS for r in _rows(n, ad) if len(r) == 5]
     assert len(worst) == 48 and f"{max(worst):.3f}" == "0.968"
     assert all(len({p["loss"] for p in r}) == 1 for n, ad in CELLS for r in _rows(n, ad))
@@ -109,6 +112,11 @@ def test_what_is_said_under_it():
     assert len(cos) == 4 and math.floor(min(cos) * 1e5) / 1e5 == 0.99993
     assert max(v[ad]["peak_rise"] for ad in T.DTYPES) == 9 * 1024
     assert {(c["verdict"], c["sm_median"]) for c in _json("clock.json").values()} == {("PASS", 2887)} and "DRIVER 595.91.07" in (READ / "summary.txt").read_text()
+    for n, ad in CELLS:                                                     # the calls that took the loop: as many in every run of a row, so in both arms
+        rows = [[p["delta"] for p in r] for r in _rows(n, ad)]
+        calls = [sum(p.get(k, 0) for r in rows for p in r) for k in ("loop", "padded_bucketed", "padded")]
+        assert all(len({p.get("loop", 0) for p in r}) == 1 for r in rows) and f"{calls[0] / sum(calls):.3f}" == ("0.029" if n == 4096 else "0.000"), (n, ad)
+        assert n == 4096 or calls[0] == 0
     assert {v[ad]["loop"]["body"] for ad in T.DTYPES} == {"plain autograd, as before #623"}
 
 
