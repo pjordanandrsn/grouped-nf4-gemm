@@ -39,6 +39,12 @@ class _Nudge(torch.autograd.Function):
         return g, None
 
 
+def loop_body(kernel):
+    """The loop lane BEX compared the buckets with: plain autograd. Since #623 the shipped name is another body, so a later run of this kit takes
+    the reference by its own name. A kernel before #623 has it under the shipped name only."""
+    return getattr(kernel, "_lora_delta_loop_reference", kernel._lora_delta_grouped_loop)
+
+
 def refused_call(arm, real, seen, layer=lambda: None):
     """What an arm runs in place of ``nf4_qlora._lora_delta_grouped_loop``. ``seen`` gets each call's layer, output width and group sizes. The
     buckets never come here."""
@@ -107,7 +113,9 @@ def model_stage(a):
     out = {"smoke": a.smoke, "adapters": a.adapters, "stored_in": sorted({str(p.dtype) for ps in params for p in ps}), "layers": n_fast,
            "tensors": names[0] if all(n == names[0] for n in names) else names, "trainable": sum(p.numel() for ps in params for p in ps),
            "torch": torch.__version__, "gpu": torch.cuda.get_device_name(0) if K.CUDA else "cpu", "presentations": []}
-    real = nf4_qlora._lora_delta_grouped_loop
+    shipped = nf4_qlora._lora_delta_grouped_loop
+    real = loop_body(nf4_qlora)
+    out["loop_body"] = real.__name__
 
     def present(shape, i, arm):
         seen, forward = [], []
@@ -151,7 +159,7 @@ def model_stage(a):
                         print("EXACT_ROW " + json.dumps({"shape": shape, "row": i, "arm": arm, "to_exact": round(far, 6), "routing_parts_at": first,
                                                          "replaced": rec["replaced"], "loss": rec["loss"]}), flush=True)
     finally:
-        nf4_qlora._lora_delta_grouped_loop = real
+        nf4_qlora._lora_delta_grouped_loop = shipped
         os.environ.pop(K.FLAG, None)
     K.dump(a.out, f"exact-{a.adapters}.json", out)
     return 0

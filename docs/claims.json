@@ -1199,6 +1199,29 @@
     "docs/STATUS.md"
    ],
    "notes": "Lane k34-5090-2 cost $0.074, teardown proven (k34-5090-1 was refused before any rental, $0). Predictions: the instrument held; a 10-25 % gain at 64 rows held for o (20.6 %) and missed for qkv; the guessed winner shape (8 warps, smaller split-K) missed; the predicted CANDIDATE at 64 rows missed (NONE). SELECT medians at qkv read 14-18 % below the re-timed medians (o agrees within 0.2 %); the verdict uses the re-timed medians only. Registered consequence: the shipped plan stays; o/64's cell is about 1 % of the served 64-row step, so no confirmatory read on its own."
+  },
+  {
+   "id": "gnf4.kernel.loop-one-node.step.5090.2026-12-24",
+   "area": "kernel",
+   "claim": "OLN (pre-registered 2026-12-24, #623): on one RTX 5090, with the adapter delta's per-expert loop written as one autograd node, a pooled Qwen3-30B-A3B QLoRA step (offloaded experts, rank-16 bf16 adapters, four micro-batches pooled) takes 0.456x the time it took with the old loop at 4,096 tokens a micro-batch (27.94 -> 12.36 s; all 192 adapter calls take the loop) and 0.752x at 2,048 (7.92 -> 6.02 s; 56 of 192), with the same loss, the same 192 adapter gradients bit for bit in the deterministic mode, and the same peak. It repairs a slowdown: one micro-batch at a time is still faster on these rows (9.46 and 9.81 s at 4,096; 5.74 and 5.57 s at 2,048) and peaks lower. All nine registered bars HELD.",
+   "value": 0.456,
+   "unit": "new / old, wall time of a pooled training step at 4,096 tokens a micro-batch, median of three blocks (bar 0.60; 0.752 at 2,048, bar 0.80)",
+   "status": "measured",
+   "model": "Qwen/Qwen3-30B-A3B",
+   "hardware": "RTX 5090 (sm_120, driver 595.112.07), torch 2.8.0+cu128 / triton 3.4.0",
+   "conditions": "grouped-nf4-gemm f1a9e52e (#623; both bodies in one kernel), experts4bit-qlora 5a33e45f; both arms in one process, order reversed each block, two steps an arm and block; 16 single calls at 65,536 and 131,072 rows on made-up group sizes read 0.554 / 0.330 (bf16 adapters) and 0.464 / 0.272 (fp32); 326 kernel tests passed on the card",
+   "measured_on": "2026-12-24",
+   "evidence": [
+    "bench/loop-node/RESULTS-oln.md",
+    "bench/loop-node/PREREG-oln.md",
+    "bench/loop-node/receipts/oln-5090-1-r1/verdict.json",
+    "bench/loop-node/receipts/oln-5090-1-r1/summary.txt",
+    "bench/loop-node/oln_box.py"
+   ],
+   "quoted_in": [
+    "docs/STATUS.md#training"
+   ],
+   "notes": "The two steps at each length without pooling were not interleaved with the others and no bar reads them. As shipped, a step does not repeat its own gradients with the old loop, so the bits are shown in the deterministic mode only. Forecast at 2,048 tokens: 55 % of the calls past the byte limit and a step ratio of about 0.6; read: 29 % and 0.752. Lanes BKA and BEX compared bucketing with the old loop."
   }
  ]
 }

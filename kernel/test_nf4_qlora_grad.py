@@ -204,7 +204,7 @@ def test_backward_holds_one_decoded_expert_at_a_time():
 
 # --- lora_delta_grouped: batched padded-bmm vs the per-expert loop it replaced ---
 #
-# The loop is kept as `_lora_delta_grouped_loop` and is the oracle here. These run on
+# The loop is kept as `_lora_delta_loop_reference` and is the oracle here. These run on
 # CPU: the delta is pure torch, so CI exercises them without a GPU.
 
 def _lora_params(n_exp=E, out=N, k=K, r=R, seed=3):
@@ -232,12 +232,12 @@ def _delta_fwd_bwd(fn, a_cat, A, B, sizes, eids, scaling):
 def test_batched_lora_delta_matches_the_per_expert_loop(sizes, eids):
     """Forward AND all three gradients. A delta that is right in the forward and wrong
     in dL/dA still trains — it just trains something else."""
-    from nf4_qlora import _lora_delta_grouped_loop, lora_delta_grouped
+    from nf4_qlora import _lora_delta_loop_reference, lora_delta_grouped
 
     torch.manual_seed(4)
     a_cat = torch.randn(sum(sizes), K, dtype=torch.float32)
     A, B = _lora_params()
-    ref = _delta_fwd_bwd(_lora_delta_grouped_loop, a_cat, A, B, sizes, eids, 2.0)
+    ref = _delta_fwd_bwd(_lora_delta_loop_reference, a_cat, A, B, sizes, eids, 2.0)
     got = _delta_fwd_bwd(lora_delta_grouped, a_cat, A, B, sizes, eids, 2.0)
     for name, r, g in zip(("out", "dL/da", "dL/dA", "dL/dB"), ref, got):
         assert torch.allclose(g, r, rtol=1e-4, atol=1e-5), (
@@ -247,7 +247,7 @@ def test_batched_lora_delta_matches_the_per_expert_loop(sizes, eids):
 def test_batched_lora_delta_keeps_the_scaling():
     """alpha/r shipping as 1.0 once already made every update half-size and cost a
     48-layer parity gate to catch (see the docstring). Pin it on the batched path."""
-    from nf4_qlora import _lora_delta_grouped_loop, lora_delta_grouped
+    from nf4_qlora import _lora_delta_loop_reference, lora_delta_grouped
 
     torch.manual_seed(5)
     sizes, eids = [2, 2, 2, 2], [0, 1, 2, 3]
@@ -256,7 +256,7 @@ def test_batched_lora_delta_keeps_the_scaling():
     one = lora_delta_grouped(a_cat, A, B, sizes, eids, 1.0)
     two = lora_delta_grouped(a_cat, A, B, sizes, eids, 2.0)
     assert torch.allclose(two, 2.0 * one, rtol=1e-5, atol=1e-6)
-    assert torch.allclose(one, _lora_delta_grouped_loop(a_cat, A, B, sizes, eids, 1.0),
+    assert torch.allclose(one, _lora_delta_loop_reference(a_cat, A, B, sizes, eids, 1.0),
                           rtol=1e-4, atol=1e-5)
 
 
@@ -266,7 +266,7 @@ def test_pathological_skew_pads_when_it_fits_and_loops_when_it_would_not(monkeyp
     launch-bound, the wasted flops are rank-r) and the loop is used only past the padded-bytes limit, or past
     the flop-waste ratio when NF4_QLORA_PAD_WASTE_LIMIT is explicitly set. The route changes, never the result."""
     import nf4_qlora as q
-    from nf4_qlora import _PAD_WASTE_LIMIT, lora_delta_grouped, _lora_delta_grouped_loop
+    from nf4_qlora import _PAD_WASTE_LIMIT, lora_delta_grouped, _lora_delta_loop_reference
 
     n_exp = 8
     sizes, eids = [200] + [1] * (n_exp - 1), list(range(n_exp))   # 1600 padded for 207 real: waste 7.7x
@@ -274,7 +274,7 @@ def test_pathological_skew_pads_when_it_fits_and_loops_when_it_would_not(monkeyp
     torch.manual_seed(6)
     a_cat = torch.randn(sum(sizes), K, dtype=torch.float32)
     A, B = _lora_params(n_exp=n_exp)
-    want = _lora_delta_grouped_loop(a_cat, A, B, sizes, eids, 1.5)
+    want = _lora_delta_loop_reference(a_cat, A, B, sizes, eids, 1.5)
     monkeypatch.delenv("NF4_QLORA_PAD_WASTE_LIMIT", raising=False)
     monkeypatch.delenv("NF4_QLORA_PAD_BYTES_LIMIT", raising=False)
     monkeypatch.setenv("NF4_QLORA_LORA_PATH", "auto")
@@ -456,7 +456,7 @@ def _p46_case(seed=0, E=6, r=4, K=16, N=12):
 def test_p46_path_env_selects_and_counts(monkeypatch):
     import nf4_qlora as q
     a, A, B, sizes, eids = _p46_case()
-    ref = q._lora_delta_grouped_loop(a, A, B, sizes, eids, 2.0)
+    ref = q._lora_delta_loop_reference(a, A, B, sizes, eids, 2.0)
     for path, key in (("loop", "loop"), ("padded", "padded"), ("auto", "padded")):
         monkeypatch.setenv("NF4_QLORA_LORA_PATH", path)
         before = dict(q.LORA_PATH_STATS)
@@ -487,7 +487,7 @@ def test_p46_grouped_mm_refuses_on_cpu_and_matches_on_cuda(monkeypatch):
     if not CUDA:
         pytest.skip("grouped_mm parity needs a CUDA device")
     a, A, B = a.cuda().bfloat16(), A.cuda().bfloat16(), B.cuda().bfloat16()
-    ref = q._lora_delta_grouped_loop(a, A, B, sizes, eids, 2.0)
+    ref = q._lora_delta_loop_reference(a, A, B, sizes, eids, 2.0)
     try:
         got = q.lora_delta_grouped(a, A, B, sizes, eids, 2.0)
     except RuntimeError as e:

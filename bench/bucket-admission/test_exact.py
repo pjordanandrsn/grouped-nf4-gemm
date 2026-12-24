@@ -2,6 +2,9 @@
 import copy
 import json
 import math
+import os
+import sys
+import types
 
 import pytest
 import torch
@@ -22,7 +25,7 @@ def _call(dtype, dev="cpu", seed=0):
 
 def _run(arm, dtype, seen=None, dev="cpu"):
     x, A, B = _call(dtype, dev)
-    fn = X.refused_call(arm, Q._lora_delta_grouped_loop, [] if seen is None else seen)
+    fn = X.refused_call(arm, X.loop_body(Q), [] if seen is None else seen)
     out = fn(x, A, B, SIZES, [0, 1, 2, 3], 1.0)
     out.backward(torch.ones_like(out))
     return out.detach(), x.grad, A.grad, B.grad
@@ -50,11 +53,94 @@ def test_jitter_moves_every_value_one_place_and_leaves_the_gradient_rule(dtype, 
     step = jit[0].view(whole).long() - loop[0].view(whole).long()
     assert set(step.unique().tolist()) == {-1, 1}
     assert all(torch.equal(a, b) for a, b in zip(loop[1:], jit[1:]))        # the output's gradient is given, so only later layers can differ
-    fn = X.refused_call("jitter", Q._lora_delta_grouped_loop, [])
+    fn = X.refused_call("jitter", X.loop_body(Q), [])
     x, A, B = _call(dtype, dev)
     assert torch.equal(fn(x, A, B, SIZES, [0, 1, 2, 3]), fn(x, A, B, SIZES, [0, 1, 2, 3]))   # the recompute moves them the same way
     zero = X._Nudge.apply(torch.zeros(2, dtype=dtype), torch.tensor([-1, 1], dtype=torch.int8))
     assert zero.tolist() == [0.0, 0.0]
+
+
+def test_the_loop_arm_is_the_plain_autograd_body():
+    """Not the node that #623 put under the shipped name, or a later run would compare the buckets with another loop."""
+    assert X.loop_body(Q) is Q._lora_delta_loop_reference is not Q._lora_delta_grouped_loop
+    before = types.SimpleNamespace(_lora_delta_grouped_loop=print)
+    assert X.loop_body(before) is print
+
+
+class _Experts(torch.nn.Module):
+    """One layer of four experts with one adapter pair, on the kernel's own delta."""
+
+    def __init__(self):
+        super().__init__()
+        self.lora_A = torch.nn.Parameter(torch.randn(4, 3, 8) / 8)
+        self.lora_B = torch.nn.Parameter(torch.zeros(4, 8, 3))
+
+    def forward(self, x, routes):
+        top, order = routes[:, 0].sort(stable=True)
+        sizes = torch.bincount(top, minlength=4).tolist()
+        return x.index_add(0, order, Q.lora_delta_grouped(x[order], self.lora_A, self.lora_B, sizes, list(range(4)), 1.0).to(x.dtype))
+
+
+class _Model(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.config = types.SimpleNamespace(use_cache=True)
+        self.layers = torch.nn.ModuleList([_Experts(), _Experts()])
+        self.register_buffer("table", torch.randn(32, 8))
+
+    def gradient_checkpointing_enable(self, **_):
+        pass
+
+    def forward(self, input_ids, labels):
+        x = self.table[input_ids.reshape(-1)]
+        at = torch.arange(len(x)).view(-1, 1)
+        for m in self.layers:
+            x = m(x, torch.where(at < 40, 0, 1 + at % 3))                    # 40 rows, and three groups of 8
+        return types.SimpleNamespace(loss=x.float().square().mean())
+
+
+@pytest.mark.parametrize("stops", [False, True])
+def test_the_model_stage_runs_the_reference_and_puts_the_shipped_body_back(stops, tmp_path, monkeypatch):
+    """The whole stage, on two stand-in layers: every refused call of every arm goes through the plain autograd body, never through the node that
+    ships, and the file says which body it was. A stage that stops half-way leaves the kernel as it found it."""
+    ran, real = [], Q._lora_delta_loop_reference
+
+    def _lora_delta_loop_reference(*a):
+        ran.append(a[0].dtype)
+        if stops and len(ran) == 5:
+            raise RuntimeError("stopped")
+        return real(*a)
+
+    def node(*a):
+        raise AssertionError("the shipped node ran")
+    monkeypatch.setattr(Q, "_lora_delta_loop_reference", _lora_delta_loop_reference)
+    monkeypatch.setattr(Q, "_lora_delta_grouped_loop", node)
+    torch.manual_seed(0)
+    model = _Model()
+    tok = types.SimpleNamespace(from_pretrained=lambda path: lambda text: {"input_ids": [ord(c) % 31 for c in text]})
+    for name, more in {"experts4bit_qlora": {}, "experts4bit_qlora.engines": {}, "experts4bit_qlora.engines.fast": {"enable_fast_train": lambda m, dgrad: 2},
+                       "experts4bit_qlora.loader": {"load_moe_4bit_streaming": lambda *a, **k: (model, None)}, "experts4bit_qlora.lora": {"ExpertsLoRA": _Experts},
+                       "transformers": {"AutoTokenizer": tok}}.items():
+        mod = types.ModuleType(name)
+        mod.__dict__.update(more)
+        monkeypatch.setitem(sys.modules, name, mod)
+    monkeypatch.setattr(K, "token_rows", lambda t, path, n, width: torch.arange(n * width).view(n, width) * 7 % 31)
+    monkeypatch.setattr(K, "ROWS", 2)
+    for k, v in {K.FLAG: "0", "NF4_QLORA_PAD_BYTES_LIMIT": "8000", "NF4_QLORA_PAD_BUCKETS_MIN_ROWS": "1"}.items():
+        monkeypatch.setenv(k, v)
+    a = types.SimpleNamespace(model="m", data="d", adapters="fp32", smoke=True, out=str(tmp_path))
+    if stops:
+        with pytest.raises(RuntimeError, match="stopped"):
+            X.model_stage(a)
+        assert Q._lora_delta_grouped_loop is node and K.FLAG not in os.environ
+        return
+    assert X.model_stage(a) == 0 and Q._lora_delta_grouped_loop is node
+    doc = json.loads((tmp_path / "exact-fp32.json").read_text())
+    arms = {arm: [p for p in doc["presentations"] if p["arm"] == arm] for arm in X.ARMS}
+    assert doc["loop_body"] == "_lora_delta_loop_reference" and all(len(v) == 4 for v in arms.values())
+    assert all(p["replaced"] == 2 and p["calls"]["loop"] == 2 for arm in ("exact", "loop", "jitter", "loop2") for p in arms[arm])
+    assert not any(p["replaced"] or "loop" in p["calls"] for p in arms["buckets"])                  # 10,240 bytes as one block, 4,096 in buckets
+    assert ran.count(torch.float64) == 8 and ran.count(torch.float32) == 24                        # exact in float64, three arms as shipped
 
 
 def test_the_calls_are_kept_with_their_sizes():
@@ -67,7 +153,7 @@ def test_the_calls_are_kept_with_their_sizes():
 def test_a_refused_call_reaches_the_arm_and_the_buckets_do_not(arm, flag, calls, monkeypatch):
     x, A, B = (t.detach() for t in _call(torch.bfloat16))
     seen = []
-    monkeypatch.setattr(Q, "_lora_delta_grouped_loop", X.refused_call(arm, Q._lora_delta_grouped_loop, seen))
+    monkeypatch.setattr(Q, "_lora_delta_grouped_loop", X.refused_call(arm, X.loop_body(Q), seen))
     for k, v in {K.FLAG: flag, "NF4_QLORA_PAD_BYTES_LIMIT": str(4 * 9 * (12 + 7) * 2 - 1), "NF4_QLORA_PAD_BUCKETS_MIN_ROWS": "1"}.items():
         monkeypatch.setenv(k, v)
     assert Q.lora_delta_grouped(x, A, B, SIZES, [0, 1, 2, 3], 1.0).shape == (17, 7) and len(seen) == calls
