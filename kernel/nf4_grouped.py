@@ -1849,23 +1849,34 @@ def _prefill_tile_rule() -> str:
     return v
 
 
+def _prefill_tile_max() -> int:
+    """The tallest M-tile the ``cost`` rule may take: ``GNF4_PREFILL_TILE_MAX``, 128 (no cap) unless set. A speed choice for one card at a
+    time: in July 2026's sweeps a 128-row tile costs an RTX 5090 1.9 to 2.1 times a 64-row one, and a B200 or an H200 1.1 to 1.4 times.
+    So 64 may pay on the first and loses on the others (``bench/fwd-tiles/PREREG-fth.md``)."""
+    v = os.environ.get("GNF4_PREFILL_TILE_MAX", "128").strip()
+    if v not in ("16", "32", "64", "128"):
+        raise ValueError(f"GNF4_PREFILL_TILE_MAX={v!r}: expected 16 | 32 | 64 | 128")
+    return int(v)
+
+
 _BLOCK_M_FAST = _ValueMemo(4)
 
 
 def _prefill_block_m_cost(sizes, d: float | None = None) -> int:
     """The M-tile height in (16, 32, 64, 128) minimising ``sum(ceil(rows / BLOCK_M)) x (D + BLOCK_M)``: each tile pays a
     fixed decode of its expert's weight slice (``D`` rows' worth) plus its rows' MMA, padding included. Ties go to the
-    taller tile. One pass over ``sizes`` (host ints), about 13 us for 128 groups."""
+    taller tile. One pass over ``sizes`` (host ints), about 13 us for 128 groups. :func:`_prefill_tile_max` may cap it."""
     if d is None:
         v = os.environ.get("GNF4_PREFILL_TILE_D")
         d = float(v) if v else _TILE_D_DEFAULT
+    top = _prefill_tile_max()
     if _PREBIND and type(sizes) is list:       # GNF4_TRITON_PREBIND: one grouping's gate_up and down calls share the answer
-        hit = _BLOCK_M_FAST.get((sizes,), d)
-        return hit if hit is not None else _BLOCK_M_FAST.put((sizes,), d, _block_m_cost(sizes, d))
-    return _block_m_cost(sizes, d)
+        hit = _BLOCK_M_FAST.get((sizes,), (d, top))
+        return hit if hit is not None else _BLOCK_M_FAST.put((sizes,), (d, top), _block_m_cost(sizes, d, top))
+    return _block_m_cost(sizes, d, top)
 
 
-def _block_m_cost(sizes, d: float) -> int:
+def _block_m_cost(sizes, d: float, top: int = 128) -> int:
     t16 = t32 = t64 = t128 = 0
     for r in sizes:
         r = int(r)
@@ -1874,7 +1885,7 @@ def _block_m_cost(sizes, d: float) -> int:
         t64 += (r + 63) >> 6
         t128 += (r + 127) >> 7
     cands = ((16, t16), (32, t32), (64, t64), (128, t128))
-    return min(cands, key=lambda c: (c[1] * (d + c[0]), -c[0]))[0]
+    return min((c for c in cands if c[0] <= top), key=lambda c: (c[1] * (d + c[0]), -c[0]))[0]
 
 
 # The expert-id dtypes the grouped NF4 kernels read as they are: every one loads its id and widens it to int64
