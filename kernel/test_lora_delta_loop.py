@@ -378,11 +378,11 @@ def _memory(fn, dev, sizes, ad_dtype, wants=(1, 1, 1), K=2048, N=1536, R=16):
 @pytest.mark.parametrize("sizes", [[256] * 32, [6000] + [70] * 31], ids=["even", "hot"])
 def test_no_peak_rises_and_nothing_more_is_held(dev, ad_dtype, wants, sizes):
     """The rank-wide block is whole from the first group on, where the old body's pieces added up. So the forward may peak that block higher when
-    the widest group is not the last, or when nothing would have kept the pieces, and no higher when the groups are even and all trains."""
+    the widest group is not the last, and no higher when the groups are even."""
     old, new = (_memory(fn, dev, sizes, ad_dtype, wants) for fn in (_lora_delta_loop_reference, _lora_delta_grouped_loop))
     print(f"\n{dev} {ad_dtype} {wants} {max(sizes)}: forward peak, held, backward peak: old {old}, new {new}")
     block = sum(sizes) * 16 * ad_dtype.itemsize
-    room = 0 if wants == (1, 1, 1) and len(set(sizes)) == 1 else block
+    room = 0 if len(set(sizes)) == 1 else block
     assert new[0] <= old[0] + room and new[1] <= old[1] and new[2] <= old[2], (old, new)
 
 
