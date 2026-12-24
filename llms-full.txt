@@ -45,12 +45,14 @@ GPU kernels need **Linux, an NVIDIA sm_80+ GPU, torch ≥ 2.8 and Triton ≥ 3.4
 CI tests Python 3.11. CPU pack/decode and provenance tools work without CUDA;
 macOS and Windows are not exercised by CI. ROCm and XPU are port targets.
 
-**New in 0.52.0:** `build_group_tiles` keys its twin memo on the device and the current CUDA stream, and a graph
-capture neither reads nor fills it (#602): a caller that built tiles for the same sizes on two streams without
-ordering them could read a table before its upload landed. The grouped NF4 and MXFP4 GEMMs reach it when given host
-(list) group sizes on CUDA; tile values are unchanged, and the same-stream gate_up -> down twin still reuses its table.
-Also: `ColdTier` page-ins now equal misses, and the bucketed compact delta's backward frees its padded output grad
-before the block is rebuilt. No speed or memory number is claimed in this package.
+**New in 0.54.0,** measured on one RTX 5090 each, forward and backward without the optimizer update:
+
+- An adapter call too big to pad no longer copies its whole block for every expert. A pooled Qwen3-30B-A3B step takes
+  0.456 of its time at 4,096 tokens a micro-batch and 0.752 at 2,048; one micro-batch at a time is still faster there.
+- On that card the forward now cuts tiles of at most 64 rows, at this model's expert shapes. A step takes 0.958 of its
+  time at 4,096 tokens and 0.921 at 2,048 with bf16 adapters. `GNF4_PREFILL_TILE_MAX=128` turns it off.
+
+0.53.0 was never published on PyPI; its changes are in this release too.
 Release notes <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/CHANGELOG.md>
 
 ## Try it on your GPU
@@ -1702,7 +1704,7 @@ Register: [`claims.json`](../claims.json). Confirmed: claim `gnf4.mxfp4.train-9.
 
 # Status — what this kernel does, what changed, what is open
 
-**As of 2026-12-22, `grouped-nf4-gemm` version 0.53.0.** This page states the current position in each area, with
+**As of 2026-12-24, `grouped-nf4-gemm` version 0.54.0.** This page states the current position in each area, with
 the claim id behind each number; [`docs/claims.json`](claims.json) holds every claim's full text and evidence. The
 dated narrative behind these positions, with the readings they replaced and why, is
 [`STATUS-RECORD.md`](STATUS-RECORD.md).
