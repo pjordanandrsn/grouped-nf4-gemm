@@ -4,7 +4,7 @@
 
 `old` is the loop as plain autograd, `new` the one of #623. Every ratio is `new` over `old`.
 
-**Whole training steps:** Qwen3-30B-A3B, offloaded experts, rank-16 bf16 adapters, four micro-batches pooled.
+**Training steps:** Qwen3-30B-A3B, offloaded experts, rank-16 bf16 adapters, four micro-batches pooled. **The timed steps are forward and backward, without an optimizer update.**
 
 | tokens a micro-batch | bar | the three blocks | **ratio** | a step, `old` → `new` | adapter calls that took the loop |
 |---|---|---|---|---|---|
@@ -43,6 +43,7 @@ At 2,048 tokens about half as many calls took the loop as forecast from another 
 
 ## What this does not say
 
+- **The time of a step with its optimizer update.** The update is the same work with either body, so that ratio should be a little nearer to 1.
 - **The bits of a step as shipped.** There `old` does not repeat its own gradients, so nothing can be said about `new`'s.
 - **Anything about another card, model, rank or pool size,** or fp32 adapters in a whole step.
 - **Anything about bucketing against this loop.** Lanes BKA and BEX compared it with the old one.

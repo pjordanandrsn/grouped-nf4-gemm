@@ -1787,8 +1787,9 @@ it has never measured less accurate than dequantise-to-bf16-then-GEMM in any reg
   compact autograd node (0.43.0); shorter calls, TC1's field recipe among them, keep the single padded block. Read on
   Qwen3-30B-A3B and one RTX 5090 under torch 2.12 and 2.8 (`e4b.train.pad-buckets.torch28.qwen3.5090.2026-10-06`).
 - **A delta call too big to pad** (its block would pass 2 GiB) runs one expert at a time, as one autograd node since #623, with
-  the old loop's bits. On one RTX 5090 a pooled Qwen3-30B-A3B step took 0.456 of its time at 4,096 tokens a micro-batch and
-  0.752 at 2,048. One micro-batch at a time is still faster there (`gnf4.kernel.loop-one-node.step.5090.2026-12-24`).
+  the old loop's bits. On one RTX 5090 a pooled Qwen3-30B-A3B step, without its optimizer update, took 0.456 of its time
+  at 4,096 tokens a micro-batch and 0.752 at 2,048. One micro-batch at a time is still faster there
+  (`gnf4.kernel.loop-one-node.step.5090.2026-12-24`).
 - **The single-block ladder is on by default for fp32 adapters.** `NF4_QLORA_SINGLE_LADDER` (#513, #514) puts the single
   block on ladder rungs so cuBLAS stops paying a new-shape host cost on nearly every call. Unset is `auto`: the ladder
   exactly when the adapters are fp32. With fp32 adapters it stepped 0.797 of the time on a host-bound box and 1.031 on a
@@ -2498,7 +2499,7 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - gnf4.kernel.k32-splitk-r-term.a4000.2026-10-05 [measured]: K32 (pre-registered 2026-10-05, #484): on one rented RTX A4000 (48 SMs, sm_86), K30's instrument and rule read int4_b32._plan's split-K R term OFF by its worst cell -- over the 24 cells at R >= 16 of the 48-cell sk_sweep.py grid (the served two-launch path, CUDA-graph replay, two passes) the R-aware pick's summed time …
 - gnf4.kernel.k33-nf4-decode-gemv-bw.5090.2026-10-07 [measured]: K33 (pre-registered 2026-10-07, #501): on the RTX 5090, the bandwidth-targeted NF4 single-row decode GEMV (GNF4_GEMV_BW=1, _gemv_nf4_bw with the prmt32 byte-permute codebook decode, #500) runs Qwen3-30B-A3B's expert projections over all 48 layers (8 rows, top-8 experts, one CUDA graph per projection) at 0.341x the …
 - gnf4.kernel.k34-k16-wide-plan-census.5090.2026-10-09 [measured]: K34 (pre-registered 2026-10-09, #525; exploratory): on the RTX 5090, a census of 48 K16 plans (BLOCK_N x KC x split-K x warps) for gemm_int4_b32_smallm's 32- and 64-row tiles (#522) at Qwen3-30B-A3B's fused qkv (5120 x 2048) and o (2048 x 4096) projections over 48 layers keeps the shipped plan (64, 128, 4, 4, 2): it is …
-- gnf4.kernel.loop-one-node.step.5090.2026-12-24 [measured]: OLN (pre-registered 2026-12-24, #623): on one RTX 5090, with the adapter delta's per-expert loop written as one autograd node, a pooled Qwen3-30B-A3B QLoRA step (offloaded experts, rank-16 bf16 adapters, four micro-batches pooled) takes 0.456x the time it took with the old loop at 4,096 tokens a micro-batch (27.94 -> …
+- gnf4.kernel.loop-one-node.step.5090.2026-12-24 [measured]: OLN (pre-registered 2026-12-24, #623): on one RTX 5090, with the adapter delta's per-expert loop written as one autograd node, a pooled Qwen3-30B-A3B QLoRA step (offloaded experts, rank-16 bf16 adapters, four micro-batches pooled …
 
 Open items (no evidence either way):
 
