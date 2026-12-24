@@ -34,8 +34,10 @@ case "$me" in
         bad tests && { echo "FAILED test_x"; echo "1 failed, 70 passed in 3s"; exit 1; }; echo "71 passed, 1 warning in 3s"; exit 0 ;;
       *"fwd_ab.py gate"*) bad gate-crash && exit 1; bad gate-unsound && exit 41; bad bits && exit 40; exit 0 ;;
       *"trs_box.py gate"*) bad stop-crash && exit 1; echo 'TRS_GATE {}'; bad bits || bad slow && { bad no-verdict || echo '{}' > verdict.json; exit 40; }; exit 0 ;;
+      *" cause "*) bad cause && { echo Traceback; exit 1; }; echo 'TRS_CAUSE {}' ;;
+      *" early "*) bad early-crash && exit 1; echo 'TRS_EARLY {}'; bad early-fails && { bad no-verdict || echo '{}' > verdict.json; exit 40; }; bad early-void && { echo '{}' > verdict.json; exit 41; }; exit 0 ;;
       *snapshot_download*) bad fetch && exit 1; mkdir -p "$TRS_ROOT/snap"; echo "$TRS_ROOT/snap" ;;
-      *" model "*) ad=$(arg --adapters "$@"); bad "sleep" && sleep 2; echo 'TRS_PASS {}'; bad "model-$ad" && { echo '{}' > "model-$ad.json"; exit 1; }; bad "file-$ad" || echo '{}' > "model-$ad.json"; exit 0 ;;
+      *" model "*) ad=$(arg --adapters "$@"); bad "sleep" && sleep 2; echo 'TRS_ROW {}'; bad "model-$ad" && { echo '{}' > "model-$ad.json"; exit 1; }; bad "file-$ad" || echo '{}' > "model-$ad.json"; exit 0 ;;
       *" clock "*) bad clock && exit 1; echo '{}' > clock.json; echo 'TRS_CLOCK {}' ;;
       *" reduce "*) bad reduce && exit 1; bad no-verdict || echo '{}' > verdict.json; echo 'TRS_VERDICT {}'; bad void && exit 41; exit 0 ;;
     esac ;;
@@ -67,8 +69,9 @@ def _run(tmp_path, fail="", mem=(128, "max"), **env):
 def test_a_good_run_does_everything_in_order(tmp_path):
     rc, calls, _ = _run(tmp_path)
     at = [calls.index(s) for s in ("sha256sum", " burn --floor 2700 --stock-watts 575 ", "clone", "-m pip", "test_prefill_tile_rule.py", "fwd_ab.py gate",
-                                   "trs_box.py gate", "snapshot_download", "--adapters bf16", "--adapters fp32", " clock ", " reduce ")]
+                                   "trs_box.py gate", " cause ", "snapshot_download", "--adapters bf16", " clock ", " early ", "--adapters fp32", " reduce ")]
     assert rc == 0 and at == sorted(at)
+    assert calls.rindex(" clock ") > at[-2] and (calls.count("trs_box.py clock"), calls.count(" early ")) == (4, 2)     # timeout's line and python's: the clock twice
     assert f"fwd_ab.py gate --out {tmp_path}/tc1/gate\n" in calls
 
 
@@ -76,7 +79,8 @@ def test_a_good_run_does_everything_in_order(tmp_path):
     ("staged", 78, "get_device_name"), ("cuda", 18, " burn "), ("card", 12, " burn "), ("laptop", 12, " burn "), ("disk", 13, " burn "), ("burn", 18, "clone"), ("burn-crash", 18, "clone"),
     ("clone", 9, "-m pip"), ("old-commit", 9, "-m pip"), ("other-runner", 9, "-m pip"), ("other-kernels", 9, "-m pip"), ("other-script", 9, "-m pip"), ("install", 9, "-m pytest"),
     ("tests", 19, " gate "), ("skipped", 19, " gate "), ("gate-crash", 29, "trs_box.py gate"), ("gate-unsound", 29, "trs_box.py gate"),
-    ("stop-crash", 29, "snapshot"), ("fetch", 15, " model "), ("model-bf16", 29, "--adapters fp32"), ("file-bf16", 29, "--adapters fp32"), ("model-fp32", 29, " reduce "), ("clock", 29, " reduce ")])
+    ("stop-crash", 29, "snapshot"), ("fetch", 15, " model "), ("model-bf16", 29, "--adapters fp32"), ("file-bf16", 29, "--adapters fp32"), ("clock", 29, " early "), ("early-crash", 29, "--adapters fp32"),
+    ("model-fp32", 29, " reduce ")])
 def test_a_failure_ends_the_run(fail, code, never, tmp_path):
     rc, calls, _ = _run(tmp_path, fail)
     assert rc == code and never not in calls
@@ -90,8 +94,20 @@ def test_the_gate_can_end_the_run_as_a_result(fail, tmp_path):
     assert rc == 0 and "trs_box.py gate" in calls and "snapshot_download" not in calls and "ENDED AT THE GATE" in summary
 
 
-def test_an_end_at_the_gate_needs_its_verdict(tmp_path):
-    assert _run(tmp_path, "slow no-verdict")[0] == 29
+@pytest.mark.parametrize("fail", ["slow", "early-fails"])
+def test_an_early_end_needs_its_verdict(fail, tmp_path):
+    assert _run(tmp_path, f"{fail} no-verdict")[0] == 29
+
+
+@pytest.mark.parametrize("fail,code", [("early-fails", 0), ("early-void", 19)])
+def test_a_bar_that_does_not_hold_with_bf16_ends_the_run_before_fp32(fail, code, tmp_path):
+    rc, calls, summary = _run(tmp_path, fail)
+    assert rc == code and "--adapters bf16" in calls and "--adapters fp32" not in calls and " reduce " not in calls and "ENDED AFTER BF16" in summary
+
+
+def test_the_one_minute_check_can_fail_without_ending_the_run(tmp_path):
+    rc, calls, summary = _run(tmp_path, "cause")
+    assert rc == 0 and " reduce " in calls and "CAUSE not read, rc=1" in summary
 
 
 @pytest.mark.parametrize("fail,code", [("void", 19), ("reduce", 29), ("no-verdict", 29)])
@@ -114,14 +130,14 @@ def test_the_clock_is_sampled_while_the_model_runs_and_not_after(tmp_path):
     assert [f.read_text() for f in logs] == was
 
 
-LIMITS = {"300", "600", "1500", "1800", "4500"}
+LIMITS = {"240", "300", "600", "1500", "1800", "2400"}
 
 
 @pytest.mark.parametrize("deadline,limits", [("", LIMITS), ("x", LIMITS), (10_000, LIMITS), (0, {"1"})])
 def test_no_stage_runs_past_the_deadline(deadline, limits, tmp_path):
     epoch = str(int(time.time()) + deadline) if isinstance(deadline, int) else deadline
     rc, calls, _ = _run(tmp_path, TC1_DEADLINE_EPOCH=epoch)
-    given = {line.split()[1] for line in calls.splitlines() if re.match(r"timeout \d+ (git|python -m|python \S+(fwd_ab.py gate|trs_box.py model) |python -c $)", line)}
+    given = {line.split()[1] for line in calls.splitlines() if re.match(r"timeout \d+ (git|python -m|python \S+(fwd_ab.py gate|trs_box.py (model|cause)) |python -c $)", line)}
     given |= {m for m in re.findall(r"timeout (\d+) python -c \nfrom huggingface_hub", calls)}
     assert rc == 0 and given == limits
 

@@ -2,16 +2,16 @@
 # Lane TRS: 64-row tiles in a real training step on one card, BOX side; the bars are in PREREG-trs.md. Speaks experts4bit-qlora's
 # bench/tc1/tc1_drive.sh contract (the nonce handshake, summary.txt, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce>), as that driver's
 # TC1_RUNNER with four files staged: this one, ds_alpaca.json, card_clock.py and card_clock_timed.py. Everything else runs from the clone at $GNF4_SHA.
-# Order, cheap first: the host and the card's clock, the install, the cap's tests, the gate (does a height change a bit?), the stop rule, and only
-# then the checkpoint and the model stage with each adapter dtype. Then each arm's clock, and the reducer.
-# A changed bit and the stop rule are results: the run ends 0 with its verdict. A bar without an answer ends it 19. Any failure ends it at once and leaves no
-# success marker. Codes are ones tc1_drive.sh passes on: 9 a lever, git, the wrong commit or the install; 12 the card or torch; 13 disk; 15 the checkpoint;
+# Order, cheap first: the host and the card's clock, the install, the cap's tests, the gate (does a height change a bit?), the stop rule, a one-minute look at
+# what makes a row new, and only then the checkpoint and the model stage with bf16 adapters, its clock and its bars, and the same with fp32. Then the reducer.
+# A changed bit, the stop rule and a bar that fails with bf16 are results: the run ends 0 with its verdict. A bar without an answer ends it 19. Any failure
+# ends it at once and leaves no success marker. Codes are ones tc1_drive.sh passes on: 9 a lever, git, the wrong commit or the install; 12 the card or torch; 13 disk; 15 the checkpoint;
 # 18 CUDA, host memory, the power limit or the clock (the launcher looks for another machine on 13 and 18); 19 the tests failed on the card, or no answer;
 # 29 a stage crashed; 78 a staged file; 130 interrupted.
 # Every stage has its own time limit, and none runs past the driver's deadline. No token is needed: launch with HF_TOKEN_FILE=/dev/null.
 # KIT is git's own names for the registered commit's kernel/ and the five scripts of PINNED, which import one another: another commit is refused. STAGED is sha256.
 PINNED="kernel bench/real-tiles/trs_box.py bench/bucket-admission/bka_box.py bench/fwd-tiles/fwd_ab.py bench/dgrad-tiles/tiles_ab.py bench/device-routes/layer_ab.py"
-KIT="d59556eee0e319039ec11fa7b01d38acbab256b1 bd19e9b0b22441958fa0df76ea0fe546f5a76e55 6f25172972e6788217a0d6dc7164dee4119f9a45 a0ce67e7c93aa3c642acdc323332bb2271f6040b a6d2d012e883060e2fea2ea903330d1e9ceeb1cc fa8b7d9029c3566c16203add4e246f915a02f8a2"
+KIT="d59556eee0e319039ec11fa7b01d38acbab256b1 bc4d835887e9d67de3975eb277c6eef3cb2618fd 6f25172972e6788217a0d6dc7164dee4119f9a45 a0ce67e7c93aa3c642acdc323332bb2271f6040b a6d2d012e883060e2fea2ea903330d1e9ceeb1cc fa8b7d9029c3566c16203add4e246f915a02f8a2"
 STAGED="5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb  ds_alpaca.json
 14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8  card_clock.py
 b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4  card_clock_timed.py"
@@ -82,6 +82,10 @@ case $rc in 0) ;;
     log "ENDED AT THE GATE, as the plan says; no checkpoint fetched"; finish 0;;
   *) stop 29 "the gate cannot be read, rc=$rc";; esac
 
+# Reported only, so its failure ends nothing: does an emptied allocator cache bring the cost of a new row back?
+timeout "$(lim 240)" python "$BOX" cause --out "$W" > logs/cause.log 2>&1; rc=$?
+grep -a "^TRS_CAUSE" logs/cause.log | tee -a summary.txt; [ "$rc" = 0 ] || { last logs/cause.log; log "CAUSE not read, rc=$rc"; }
+
 log "fetch $QWEN@$QWEN_REV"
 snap=$(timeout "$(lim 1800)" python -c "
 from huggingface_hub import snapshot_download
@@ -90,14 +94,21 @@ print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json',
 for ad in bf16 fp32; do
   log "model, $ad adapters"
   sample > "gpuclk-$ad.txt" 2> /dev/null & SAMPLER=$!
-  timeout "$(lim 4500)" python "$BOX" model --out "$W" --model "$snap" --data ds_alpaca.json --adapters $ad > "logs/model-$ad.log" 2>&1; rc=$?
+  timeout "$(lim 2400)" python "$BOX" model --out "$W" --model "$snap" --data ds_alpaca.json --adapters $ad > "logs/model-$ad.log" 2>&1; rc=$?
   kill "$SAMPLER" 2> /dev/null; wait "$SAMPLER" 2> /dev/null; SAMPLER=
-  log "MODEL $ad rc=$rc"; grep -a "^TRS_PASS" "logs/model-$ad.log" | tail -1 | tee -a summary.txt
+  log "MODEL $ad rc=$rc"; grep -a "^TRS_ROW" "logs/model-$ad.log" | tail -1 | tee -a summary.txt
   [ "$rc" = 0 ] && [ -s "model-$ad.json" ] || { last "logs/model-$ad.log"; [ ! -e "model-$ad.json" ] || mv "model-$ad.json" "failed-$ad.json"; stop 29 "the model stage failed with $ad adapters, rc=$rc"; }
+  timeout 120 python "$BOX" clock --out "$W" --rule "$W/card_clock_timed.py" > logs/clock.log 2>&1; rc=$?
+  grep -a "^TRS_CLOCK" logs/clock.log | tee -a summary.txt
+  [ "$rc" = 0 ] && [ -s clock.json ] || { last logs/clock.log; stop 29 "the clock check failed, rc=$rc"; }
+  [ "$ad" = bf16 ] || continue
+  timeout 120 python "$BOX" early --out "$W" > logs/early.log 2>&1; rc=$?
+  last logs/early.log
+  case $rc in 0) ;;
+    40|41) [ -s verdict.json ] || stop 29 "the run ended after bf16 without a verdict"
+      log "ENDED AFTER BF16, as the plan says; fp32 not run"; [ "$rc" = 40 ] && finish 0; stop 19 "a bar was left without an answer with bf16 adapters";;
+    *) stop 29 "the bars after bf16 cannot be read, rc=$rc";; esac
 done
-timeout 120 python "$BOX" clock --out "$W" --rule "$W/card_clock_timed.py" > logs/clock.log 2>&1; rc=$?
-grep -a "^TRS_CLOCK" logs/clock.log | tee -a summary.txt
-[ "$rc" = 0 ] && [ -s clock.json ] || { last logs/clock.log; stop 29 "the clock check failed, rc=$rc"; }
 timeout 120 python "$BOX" reduce --out "$W" > logs/reduce.log 2>&1; rc=$?
 tee -a summary.txt < logs/reduce.log
 [ -s verdict.json ] || stop 29 "the reducer wrote no verdict, rc=$rc"

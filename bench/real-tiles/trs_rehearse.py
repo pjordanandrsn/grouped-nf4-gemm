@@ -64,16 +64,18 @@ def main(d, rule, data=None):
     os.makedirs(os.path.join(d, "gate"), exist_ok=True)
     with open(os.path.join(d, "gate", "gate.json"), "w") as f:
         json.dump({"lengths": {"4096": [{"height": h, "ms": ms} for h, ms in ((64, 0.85), (128, 1.0))]}}, f)
-    os.environ["NF4_QLORA_PAD_BYTES_LIMIT"] = str(PADDED * 3 * B.HID * 4)    # some delta calls take the per-expert loop. A smoke run is fp32 throughout.
     took = {}
-    for ad in T.DTYPES:
+    for ad in T.DTYPES:                                                     # so few bytes that some delta calls take the per-expert loop, whatever the dtype
+        os.environ["NF4_QLORA_PAD_BYTES_LIMIT"] = str(PADDED * 3 * B.HID * T.DTYPE[ad].itemsize)
         t = time.time()
         DECODED.clear()                                                     # another load may reuse the first one's addresses
         T.main(["model", "--out", d, "--model", ck, "--data", data, "--adapters", ad, "--smoke"])
         took[ad] = time.time() - t
         with open(os.path.join(d, f"gpuclk-{ad}.txt"), "w") as f:           # a made-up card at 2,850 MHz
             f.writelines(f"{s} 2850, 14001, 60, 0x4 | |\n" for s in range(int(t), int(time.time()) + 2))
-    T.main(["clock", "--out", d, "--rule", rule])
+        T.main(["clock", "--out", d, "--rule", rule])
+        if ad == "bf16":
+            assert T.main(["early", "--out", d]) == 41                      # a smoke file is no reading
     T.main(["reduce", "--out", d])
     with open(os.path.join(d, "verdict.json")) as f:
         assert set(json.load(f)["bars"].values()) == {"UNTESTED"}           # a smoke file is no reading
@@ -85,21 +87,23 @@ def main(d, rule, data=None):
             m = json.load(f)
         assert m["smoke"] is True and m["layers"] == 2 and all(p["peak"] == 0 for p in m["runs"]) and len(m["optimizer_ms"]) == T.OPT_STEPS - 1
         m["smoke"] = False
-        for p in m["runs"]:
+        assert m["adapter_dtypes"] == [str(T.DTYPE[ad])] and m["smallest_lora_B"] > 0
+        for p in m["runs"] + m["checks"]:
             p["peak"] = 1
         for n in T.LENGTHS:
             bad = T.defects([p for p in m["runs"] if p["tokens"] == n], ad, n, 2)
             assert not bad, (ad, n, bad)
         assert T.same_answer(m) == "HELD"                                   # the stand-in's output has no tiles, so the arms must agree
-        seen[ad] = {n: {k: v for k, v in x.items() if k in ("heights", "new_row", "loop_share")} for n, x in T.report(m).items()}
+        seen[ad] = {n: {k: v for k, v in x.items() if k in ("heights", "price", "loop_share")} for n, x in T.report(m).items()}
         assert 0 < seen[ad]["4096"]["loop_share"] < 1 and m["loop"]["body"]
         with open(os.path.join(d, f"model-{ad}.json"), "w") as f:
             json.dump(m, f)
     with open(os.path.join(d, "clock.json"), "w") as f:
         json.dump({f"{ad}/{arm}": {"verdict": "PASS"} for ad in T.DTYPES for arm in T.ARMS}, f)
     T.main(["reduce", "--out", d])
-    with open(os.path.join(d, "verdict.json")) as f:
+    with open(os.path.join(d, "verdict.json")) as f:                        # whatever the times say here, every reading has to be there
         v = json.load(f)
+    assert all(set(one["times"]) == set(T.BARS) for one in v["dtypes"].values())
     assert not v["why"] and v["bars"]["X"] == v["bars"]["M"] == "HELD"
     shutil.rmtree(ck)
     print("TRS_REHEARSED", json.dumps({"seconds": {k: round(x) for k, x in took.items()}, "seen": seen, "bars": v["bars"]}))
