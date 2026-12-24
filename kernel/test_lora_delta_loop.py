@@ -392,8 +392,8 @@ def test_the_node_saves_only_what_the_gradients_asked_for_need(wants):
     a = torch.randn(6, 8, requires_grad=bool(wants[0]))
     A, B = (torch.randn(2, *shape, requires_grad=bool(w)) for shape, w in (((4, 8), wants[1]), ((4, 5), wants[2])))
     B = B.detach().transpose(1, 2).contiguous().requires_grad_(bool(wants[2]))
-    saved = _lora_delta_grouped_loop(a, A, B, [2, 4], [0, 1]).grad_fn.saved_tensors
-    assert [t is not None for t in saved] == [bool(wants[1]), bool(wants[0]), bool(wants[0] or wants[1]), bool(wants[2])]
+    out = _lora_delta_grouped_loop(a, A, B, [2, 4], [0, 1])                 # kept: torch 2.8 frees what is saved with the output
+    assert [t is not None for t in out.grad_fn.saved_tensors] == [bool(wants[1]), bool(wants[0]), bool(wants[0] or wants[1]), bool(wants[2])]
 
 
 @pytest.mark.parametrize("ad_dtype", [torch.float32, torch.bfloat16])
