@@ -249,7 +249,7 @@ jobs:
 
       # The tile-height lane's box script on a CPU, its verdict rule and its instruction counts (#596). No reading comes from here.
       - name: dgrad-tiles kit (CPU)
-        run: cd bench/dgrad-tiles && PYTHONPATH=../../kernel python -m pytest test_dth.py test_dth_run.py test_tile_cost.py -q
+        run: cd bench/dgrad-tiles && PYTHONPATH=../../kernel python -m pytest test_dth.py test_dth_run.py test_tile_cost.py test_dth_receipts.py -q
 
       # The static instruction counter (bench/sass_count): compiled for NVIDIA targets with triton's bundled ptxas, no
       # GPU. On this latest triton it checks STRUCTURE only: the MMA shape and count, no unroll, and weight loads

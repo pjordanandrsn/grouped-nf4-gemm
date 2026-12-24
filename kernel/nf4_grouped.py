@@ -2307,7 +2307,8 @@ _DGRAD_DEFAULT = (32, 64, 64, 2)  # BLOCK_M, BLOCK_N, BLOCK_K, num_warps
 
 #: What one M-tile of the input-gradient kernel costs, by BLOCK_M, for ``GNF4_DGRAD_TILE_RULE=cost``: the instructions its two warps
 #: issue in the compiled code (sm_120, triton 3.4.0, Qwen3-30B-A3B's gate_up; ``down`` and sm_86 have the same ratio within 2 %). A
-#: count, not a timing: ``bench/dgrad-tiles/tile_cost.py`` makes it and says why 128 rows and other warp counts are not here.
+#: count, not a timing: ``bench/dgrad-tiles/tile_cost.py`` makes it and says why 128 rows and other warp counts are not here. Timed on an
+#: RTX 5090, a 64-row tile costs 1.52 to 1.60 of a 32-row one, not 1.36 (lane DTH, whose bar at 4,096 tokens failed: the rule stays off).
 _DGRAD_TILE_COST = {32: 36374, 64: 49646}
 #: Input-gradient launches by the M-tile height they took.
 DGRAD_BM_STATS = {32: 0, 64: 0}

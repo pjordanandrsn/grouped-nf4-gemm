@@ -1,0 +1,580 @@
+[14:00:46] CARD 2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090
+[14:01:03] TESTS rc=0 75 passed, 1 warning in 11.27s
+[14:01:03] GATE: does a tile height change a bit of the gradient?
+DTH_GATE {"smoke": false, "lengths": {"4096": {"finite": true, "configs": [{"config": [32, 64, 64, 2], "equal": true, "ms": 5.010168595860402, "calls": 30}, {"config": [64, 64, 64, 2], "equal": true, "ms": 4.101496220876773, "calls": 30}, {"config": [128, 64, 64, 2], "equal": true, "ms": 3.9242601953446865, "calls": 30}, {"config": [128, 64, 64, 8], "equal": true, "ms": 4.352834230909745, "calls": 30}, {"config": [64, 64, 64, 4], "equal": true, "ms": 4.757408735652764, "calls": 30}, {"config": [64, 128, 64, 4], "equal": true, "ms": 4.772709713627894, "calls": 30}, {"config": [128, 128, 64, 4], "equal": true, "ms": 4.45657866075635, "calls": 30}]}, "2048": {"finite": true, "configs": [{"config": [32, 64, 64, 2], "equal": true, "ms": 2.721402266373237, "calls": 30}, {"config": [64, 64, 64, 2], "equal": true, "ms": 2.3894485707084336, "calls": 30}, {"config": [128, 64, 64, 2], "equal": true, "ms": 2.2024909344812236, "calls": 30}, {"config": [128, 64, 64, 8], "equal": true, "ms": 2.458237297832966, "calls": 30}, {"config": [64, 64, 64, 4], "equal": true, "ms": 2.7714944444596767, "calls": 30}, {"config": [64, 128, 64, 4], "equal": true, "ms": 2.4503045715391636, "calls": 30}, {"config": [128, 128, 64, 4], "equal": true, "ms": 2.5048049787680307, "calls": 30}]}, "1024": {"finite": true, "configs": [{"config": [32, 64, 64, 2], "equal": true, "ms": 1.552456586311261, "calls": 30}, {"config": [64, 64, 64, 2], "equal": true, "ms": 1.3769113769133885, "calls": 30}, {"config": [128, 64, 64, 2], "equal": true, "ms": 1.6199464909732342, "calls": 30}, {"config": [128, 64, 64, 8], "equal": true, "ms": 1.8837422442932923, "calls": 30}, {"config": [64, 64, 64, 4], "equal": true, "ms": 1.5640213154256344, "calls": 30}, {"config": [64, 128, 64, 4], "equal": true, "ms": 1.3539539650082588, "calls": 30}, {"config": [128, 128, 64, 4], "equal": true, "ms": 1.7973392891387145, "calls": 30}]}, "512": {"finite": true, "configs": [{"config": [32, 64, 64, 2], "equal": true, "ms": 0.9527343014876047, "calls": 30}, {"config": [64, 64, 64, 2], "equal": true, "ms": 1.0995876664916675, "calls": 30}, {"config": [128, 64, 64, 2], "equal": true, "ms": 1.5936908622582753, "calls": 30}, {"config": [128, 64, 64, 8], "equal": true, "ms": 1.847289688885212, "calls": 30}, {"config": [64, 64, 64, 4], "equal": true, "ms": 1.2912893357376258, "calls": 30}, {"config": [64, 128, 64, 4], "equal": true, "ms": 1.0956973147888978, "calls": 30}, {"config": [128, 128, 64, 4], "equal": true, "ms": 1.7204567479590576, "calls": 30}]}}}
+[14:01:51] GATE: no gated height changed a bit
+[14:01:51] A/B, 4096 tokens
+DTH_BLOCK {"tokens": 4096, "adapters": "fp32", "block": 19, "ms": {"reuse": [357.1, 369.6], "reuse_dgrad": [403.6, 346.7], "reuse_tiles": [322.0, 321.9], "reuse_both": [311.4, 311.0], "device_read": [294.9, 295.1]}}
+[14:05:31] A/B, 2048 tokens
+DTH_BLOCK {"tokens": 2048, "adapters": "fp32", "block": 19, "ms": {"reuse": [170.5, 170.6], "reuse_dgrad": [166.5, 166.5], "reuse_tiles": [170.1, 170.2], "reuse_both": [166.0, 166.2], "device_read": [163.8, 163.9]}}
+[14:07:19] A/B, 1024 tokens
+DTH_BLOCK {"tokens": 1024, "adapters": "fp32", "block": 19, "ms": {"reuse": [111.2, 111.0], "reuse_dgrad": [108.7, 108.8], "reuse_tiles": [91.3, 91.3], "reuse_both": [89.0, 89.1], "device_read": [95.2, 95.3]}}
+[14:08:30] A/B, 512 tokens
+DTH_BLOCK {"tokens": 512, "adapters": "fp32", "block": 19, "ms": {"reuse": [73.5, 73.9], "reuse_dgrad": [73.5, 74.1], "reuse_tiles": [64.6, 65.4], "reuse_both": [65.0, 65.3], "device_read": [69.2, 71.3]}}
+DTH_VERDICT {
+ "gate": "HELD",
+ "rule": {
+  "4096": "FALSIFIED",
+  "2048": "HELD",
+  "1024": "HELD",
+  "512": "UNTESTED"
+ },
+ "rule_from_tokens": null,
+ "delta": "FALSIFIED",
+ "void": [],
+ "cells": {
+  "4096": {
+   "bf16": {
+    "defects": [],
+    "wrong": [],
+    "self_pair": {
+     "reuse": 0.9989856376183704,
+     "reuse_dgrad": 1.0017502660228654,
+     "reuse_tiles": 1.0003297867636767,
+     "reuse_both": 0.997333924197269,
+     "device_read": 1.0002396841604764
+    },
+    "rule": {
+     "median": 0.9540744187965443,
+     "quartiles": [
+      0.9523405959557819,
+      0.958110696119227
+     ],
+     "peak_rise": -12288
+    },
+    "tiles_on_top": {
+     "median": 1.0234762105835002,
+     "quartiles": [
+      1.0195507283693042,
+      1.0249916517989315
+     ],
+     "peak_rise": -19670016
+    },
+    "reported": {
+     "tiles_alone": {
+      "median": 1.0217300694169138,
+      "quartiles": [
+       1.018646114645983,
+       1.0255053302282162
+      ],
+      "peak_rise": -19663872
+     },
+     "both": {
+      "median": 0.9760486561619526,
+      "quartiles": [
+       0.9750127525634767,
+       0.9778180384849733
+      ],
+      "peak_rise": -19682304
+     },
+     "prototype": {
+      "median": 0.9137583804133873,
+      "quartiles": [
+       0.9121915286255907,
+       0.9161197056879508
+      ],
+      "peak_rise": 9869824
+     },
+     "worst_diff": {
+      "reuse": 0.0,
+      "reuse_dgrad": 0.0010116477634986559,
+      "reuse_tiles": 0.007019503609807626,
+      "reuse_both": 0.007019498377898444,
+      "device_read": 0.007019534801816677
+     },
+     "ms_median": {
+      "reuse": 256.901946850121,
+      "reuse_dgrad": 245.2721237204969,
+      "reuse_tiles": 262.731964699924,
+      "reuse_both": 250.9479415602982,
+      "device_read": 234.92823773995042
+     },
+     "share_of_64_row_launches": 1.0
+    }
+   },
+   "fp32": {
+    "defects": [],
+    "wrong": [],
+    "self_pair": {
+     "reuse": 1.0043614332067679,
+     "reuse_dgrad": 0.9927779816323377,
+     "reuse_tiles": 1.000774331494993,
+     "reuse_both": 0.9984354800283683,
+     "device_read": 1.000011891429516
+    },
+    "rule": {
+     "median": 0.9824599542658878,
+     "quartiles": [
+      0.9121923934095361,
+      1.106084948201907
+     ],
+     "peak_rise": -18432
+    },
+    "tiles_on_top": {
+     "median": 0.7631418783031867,
+     "quartiles": [
+      0.703612592829212,
+      0.8280917465877755
+     ],
+     "peak_rise": -105884160
+    },
+    "reported": {
+     "tiles_alone": {
+      "median": 0.7756614005704274,
+      "quartiles": [
+       0.6967131621705233,
+       0.8471550016426046
+      ],
+      "peak_rise": -105884160
+     },
+     "both": {
+      "median": 0.7523626792893756,
+      "quartiles": [
+       0.672188930748428,
+       0.8152123701040507
+      ],
+      "peak_rise": -105902592
+     },
+     "prototype": {
+      "median": 0.7128312339035334,
+      "quartiles": [
+       0.6390915799028203,
+       0.7758447119336482
+      ],
+      "peak_rise": -60235776
+     },
+     "worst_diff": {
+      "reuse": 0.0,
+      "reuse_dgrad": 0.001760957209782874,
+      "reuse_tiles": 0.00020305747828248857,
+      "reuse_both": 0.0008805535789597474,
+      "device_read": 0.0008094727280365723
+     },
+     "ms_median": {
+      "reuse": 400.13375505805016,
+      "reuse_dgrad": 396.83067752048373,
+      "reuse_tiles": 321.35111652314663,
+      "reuse_both": 310.2340451441705,
+      "device_read": 295.04874302074313
+     },
+     "share_of_64_row_launches": 1.0
+    }
+   }
+  },
+  "2048": {
+   "bf16": {
+    "defects": [],
+    "wrong": [],
+    "self_pair": {
+     "reuse": 0.9999558476593569,
+     "reuse_dgrad": 0.9999100844831167,
+     "reuse_tiles": 0.9998653261697741,
+     "reuse_both": 1.0001640298492556,
+     "device_read": 0.999852429082873
+    },
+    "rule": {
+     "median": 0.9695747927642222,
+     "quartiles": [
+      0.9680991978797371,
+      0.9705708270214735
+     ],
+     "peak_rise": -6144
+    },
+    "tiles_on_top": {
+     "median": 1.0296111914952468,
+     "quartiles": [
+      1.0289102945554247,
+      1.0303325529524259
+     ],
+     "peak_rise": 16835072
+    },
+    "reported": {
+     "tiles_alone": {
+      "median": 1.028794989541164,
+      "quartiles": [
+       1.028495328773742,
+       1.0297703228307207
+      ],
+      "peak_rise": 16838144
+     },
+     "both": {
+      "median": 0.9977689255977954,
+      "quartiles": [
+       0.9964020019630756,
+       0.9997639323762109
+      ],
+      "peak_rise": 16828928
+     },
+     "prototype": {
+      "median": 0.9560145155204425,
+      "quartiles": [
+       0.9548723006852065,
+       0.9572523062097935
+      ],
+      "peak_rise": 45796864
+     },
+     "worst_diff": {
+      "reuse": 0.0,
+      "reuse_dgrad": 0.003120352185190837,
+      "reuse_tiles": 0.006907606165378869,
+      "reuse_both": 0.006907906932834154,
+      "device_read": 0.0069080882876598314
+     },
+     "ms_median": {
+      "reuse": 136.1860721372068,
+      "reuse_dgrad": 132.022843696177,
+      "reuse_tiles": 140.1494676247239,
+      "reuse_both": 135.86056139320135,
+      "device_read": 130.19462954252958
+     },
+     "share_of_64_row_launches": 1.0
+    }
+   },
+   "fp32": {
+    "defects": [],
+    "wrong": [],
+    "self_pair": {
+     "reuse": 0.9996698203694541,
+     "reuse_dgrad": 0.9999689596112099,
+     "reuse_tiles": 1.0001194276846457,
+     "reuse_both": 1.0000125520102563,
+     "device_read": 1.0000529623229726
+    },
+    "rule": {
+     "median": 0.975761623408248,
+     "quartiles": [
+      0.9752290434844062,
+      0.9765149906250312
+     ],
+     "peak_rise": -9216
+    },
+    "tiles_on_top": {
+     "median": 0.9950676136682937,
+     "quartiles": [
+      0.9938527634053722,
+      0.9961027362457976
+     ],
+     "peak_rise": -54880256
+    },
+    "reported": {
+     "tiles_alone": {
+      "median": 0.9954825358109622,
+      "quartiles": [
+       0.9940903505428296,
+       0.9966762979609406
+      ],
+      "peak_rise": -54880256
+     },
+     "both": {
+      "median": 0.9710529471397016,
+      "quartiles": [
+       0.9695109608973886,
+       0.9717610220197849
+      ],
+      "peak_rise": -54889472
+     },
+     "prototype": {
+      "median": 0.9557121356985263,
+      "quartiles": [
+       0.9547353931716783,
+       0.9588335982909435
+      ],
+      "peak_rise": -13350912
+     },
+     "worst_diff": {
+      "reuse": 0.0,
+      "reuse_dgrad": 0.0034361073679978005,
+      "reuse_tiles": 0.003395823293682446,
+      "reuse_both": 0.0023686763276390094,
+      "device_read": 0.0015476510912642333
+     },
+     "ms_median": {
+      "reuse": 171.03467229753733,
+      "reuse_dgrad": 166.898338124156,
+      "reuse_tiles": 170.20502872765064,
+      "reuse_both": 166.0751854069531,
+      "device_read": 163.57446229085326
+     },
+     "share_of_64_row_launches": 1.0
+    }
+   }
+  },
+  "1024": {
+   "bf16": {
+    "defects": [],
+    "wrong": [],
+    "self_pair": {
+     "reuse": 0.9940069391970914,
+     "reuse_dgrad": 0.9909434315860572,
+     "reuse_tiles": 0.9898657315994404,
+     "reuse_both": 0.9874087873878308,
+     "device_read": 0.9971153660104082
+    },
+    "rule": {
+     "median": 0.9657004537403999,
+     "quartiles": [
+      0.9629541070847474,
+      0.9698615053080143
+     ],
+     "peak_rise": 0
+    },
+    "tiles_on_top": {
+     "median": 0.9452507754007369,
+     "quartiles": [
+      0.927903622384115,
+      0.9560821113677221
+     ],
+     "peak_rise": -348520960
+    },
+    "reported": {
+     "tiles_alone": {
+      "median": 0.9451581581185653,
+      "quartiles": [
+       0.9282916739088601,
+       0.9545244768025752
+      ],
+      "peak_rise": -348521984
+     },
+     "both": {
+      "median": 0.9130315021586569,
+      "quartiles": [
+       0.8969165359045965,
+       0.9219945799065122
+      ],
+      "peak_rise": -348526592
+     },
+     "prototype": {
+      "median": 0.9404759429826961,
+      "quartiles": [
+       0.9208258146174576,
+       0.9503253509801196
+      ],
+      "peak_rise": -311243264
+     },
+     "worst_diff": {
+      "reuse": 0.0,
+      "reuse_dgrad": 0.004181856616228924,
+      "reuse_tiles": 0.005005372069053604,
+      "reuse_both": 0.004667285128784027,
+      "device_read": 0.0048205152106737285
+     },
+     "ms_median": {
+      "reuse": 82.40633551031351,
+      "reuse_dgrad": 79.58902977406979,
+      "reuse_tiles": 78.0894011259079,
+      "reuse_both": 75.3556271083653,
+      "device_read": 77.58865505456924
+     },
+     "share_of_64_row_launches": 1.0
+    }
+   },
+   "fp32": {
+    "defects": [],
+    "wrong": [],
+    "self_pair": {
+     "reuse": 0.9998696677738439,
+     "reuse_dgrad": 0.9993297691685219,
+     "reuse_tiles": 0.9994555074835492,
+     "reuse_both": 1.000085665910743,
+     "device_read": 0.9998165367664565
+    },
+    "rule": {
+     "median": 0.978988349254901,
+     "quartiles": [
+      0.9772993801356473,
+      0.9798899824601509
+     ],
+     "peak_rise": 0
+    },
+    "tiles_on_top": {
+     "median": 0.8222267571622253,
+     "quartiles": [
+      0.8153187427845988,
+      0.839755810237137
+     ],
+     "peak_rise": -754467840
+    },
+    "reported": {
+     "tiles_alone": {
+      "median": 0.8279514497994577,
+      "quartiles": [
+       0.8159619211694094,
+       0.8511429347680732
+      ],
+      "peak_rise": -754461696
+     },
+     "both": {
+      "median": 0.8057188894481282,
+      "quartiles": [
+       0.7956231716871572,
+       0.8290702789044572
+      ],
+      "peak_rise": -754467840
+     },
+     "prototype": {
+      "median": 0.8592268155853341,
+      "quartiles": [
+       0.8478347576671509,
+       0.8885340933410446
+      ],
+      "peak_rise": -704970752
+     },
+     "worst_diff": {
+      "reuse": 0.0,
+      "reuse_dgrad": 0.003781307243403326,
+      "reuse_tiles": 0.003938153135265749,
+      "reuse_both": 0.003960363280856126,
+      "device_read": 0.004067515514697456
+     },
+     "ms_median": {
+      "reuse": 110.73296098038554,
+      "reuse_dgrad": 108.40959707275033,
+      "reuse_tiles": 91.51891013607383,
+      "reuse_both": 89.16926337406039,
+      "device_read": 95.21328657865524
+     },
+     "share_of_64_row_launches": 1.0
+    }
+   }
+  },
+  "512": {
+   "bf16": {
+    "defects": [],
+    "wrong": [],
+    "self_pair": {
+     "reuse": 0.9958334222532257,
+     "reuse_dgrad": 0.9957611503750339,
+     "reuse_tiles": 0.9960916889258131,
+     "reuse_both": 0.9970567415766785,
+     "device_read": 0.9869548329266025
+    },
+    "rule": {
+     "median": 1.0040327508410438,
+     "quartiles": [
+      0.9972716070732751,
+      1.009820457076881
+     ],
+     "peak_rise": 0
+    },
+    "tiles_on_top": {
+     "median": 0.9241680215659889,
+     "quartiles": [
+      0.9177470909802392,
+      0.9330169053871445
+     ],
+     "peak_rise": -170216448
+    },
+    "reported": {
+     "tiles_alone": {
+      "median": 0.9249070568124795,
+      "quartiles": [
+       0.920673476603679,
+       0.9347520496008552
+      ],
+      "peak_rise": -170216448
+     },
+     "both": {
+      "median": 0.9273109824821626,
+      "quartiles": [
+       0.9208734714492883,
+       0.9337239503751222
+      ],
+      "peak_rise": -170216448
+     },
+     "prototype": {
+      "median": 0.9101839745532114,
+      "quartiles": [
+       0.9043214080211486,
+       0.9160852844037455
+      ],
+      "peak_rise": -145064960
+     },
+     "worst_diff": {
+      "reuse": 0.0,
+      "reuse_dgrad": 0.004555986218809093,
+      "reuse_tiles": 0.004775466450115394,
+      "reuse_both": 0.004769659363257975,
+      "device_read": 0.004934465506015599
+     },
+     "ms_median": {
+      "reuse": 71.59442035481334,
+      "reuse_dgrad": 71.733005810529,
+      "reuse_tiles": 66.1944686435163,
+      "reuse_both": 66.31350284442306,
+      "device_read": 64.85684448853135
+     },
+     "share_of_64_row_launches": 0.0625
+    }
+   },
+   "fp32": {
+    "defects": [],
+    "wrong": [],
+    "self_pair": {
+     "reuse": 0.9920866841842848,
+     "reuse_dgrad": 0.9876091268503521,
+     "reuse_tiles": 0.9888059181860762,
+     "reuse_both": 0.9922909047714649,
+     "device_read": 0.9834310557547543
+    },
+    "rule": {
+     "median": 0.9953510237848773,
+     "quartiles": [
+      0.9905007473583557,
+      1.010731956650689
+     ],
+     "peak_rise": 0
+    },
+    "tiles_on_top": {
+     "median": 0.9080727925509944,
+     "quartiles": [
+      0.9001190382633961,
+      0.9199063022855629
+     ],
+     "peak_rise": -341829120
+    },
+    "reported": {
+     "tiles_alone": {
+      "median": 0.9046707893563787,
+      "quartiles": [
+       0.8885696096786675,
+       0.9200777409524687
+      ],
+      "peak_rise": -341829120
+     },
+     "both": {
+      "median": 0.9018404080250859,
+      "quartiles": [
+       0.892215971334761,
+       0.9176727534361209
+      ],
+      "peak_rise": -341829120
+     },
+     "prototype": {
+      "median": 0.9765543018760506,
+      "quartiles": [
+       0.961534458795918,
+       0.9973918535920225
+      ],
+      "peak_rise": -309830656
+     },
+     "worst_diff": {
+      "reuse": 0.0,
+      "reuse_dgrad": 0.004234969153486304,
+      "reuse_tiles": 0.004383980626952305,
+      "reuse_both": 0.004153015778845612,
+      "device_read": 0.00437066602968875
+     },
+     "ms_median": {
+      "reuse": 71.43571553751826,
+      "reuse_dgrad": 71.11465511843562,
+      "reuse_tiles": 64.51075803488493,
+      "reuse_both": 64.6546515636146,
+      "device_read": 69.801090285182
+     },
+     "share_of_64_row_launches": 0.05
+    }
+   }
+  }
+ }
+}
+[14:09:27] REFUSED: a bar was left without an answer

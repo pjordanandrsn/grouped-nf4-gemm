@@ -1,7 +1,8 @@
 # DTH: is a training step faster when the frozen input gradient's tile height follows the group sizes? (#596)
 
-**Status: DRAFT, not registered. Nothing here has run on a card.** The registration will be experts4bit-qlora's copy, with the commit it names and a
-closing section with the run's ids.
+**Status: run, see [RESULTS-dth.md](RESULTS-dth.md).** This is the draft. The registration is
+[experts4bit-qlora's copy](https://github.com/pjordanandrsn/experts4bit-qlora/blob/a66122154f315cb41584a35d376a8e4141f47664/bench/dth/DTH-PREREG.md), which differs only in
+its status, its links, the commit it names and a closing section with the ceiling and the run's ids.
 
 ## Why
 
