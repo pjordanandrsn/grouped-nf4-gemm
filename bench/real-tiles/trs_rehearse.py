@@ -43,9 +43,14 @@ class CountingStandIn(B.FrozenStandIn):
         return B.FrozenStandIn.backward(ctx, g)
 
 
+def frozen(a, packed, absmax, sizes, expert_ids, weights_fn=None, dgrad_kernel=True):
+    """The real function's signature: ``apply`` of torch 2.8 takes no keyword."""
+    return CountingStandIn.apply(a, packed, absmax, sizes, expert_ids, weights_fn, dgrad_kernel)
+
+
 def main(d, rule, data=None):
     import nf4_qlora
-    nf4_qlora.gemm_4bit_grouped_train = CountingStandIn.apply
+    nf4_qlora.gemm_4bit_grouped_train = frozen
     B.FrozenStandIn.weight = staticmethod(once)
     os.environ.update(E4B_FUSED_ROPE="0", E4B_FUSED_RMSNORM="0", E4B_TRAIN_FUSE_QKV="0", E4B_CHUNKED_LM_LOSS="0", NF4_QLORA_PAD_BUCKETS_MIN_ROWS="1")
     ck = os.path.join(d, "ckpt")
