@@ -148,10 +148,40 @@ def test_a_graph_of_the_backward_is_refused(dev, act_dtype, ad_dtype, loss, aske
     ``backward()`` of a loss that is not linear in the output, and lets a wrong number through for a linear one and for ``autograd.grad``."""
     sizes, eids = [5, 1, 7], [2, 0, 1]
     leaves = [t.detach().clone().requires_grad_(True) for t in _inputs(dev, sizes, eids, act_dtype, ad_dtype)[:3]]
-    with pytest.raises(RuntimeError, match="no second gradient"):
+    with pytest.raises(RuntimeError, match="create_graph=True is not supported by the per-expert loop.*PAD_BYTES_LIMIT.*depends on the batch"):
         torch.autograd.grad(loss(_lora_delta_grouped_loop(*leaves, sizes, eids, 1.0)), leaves[asked], create_graph=True)
     first, = torch.autograd.grad(loss(_lora_delta_loop_reference(*leaves, sizes, eids, 1.0)), leaves[asked], create_graph=True)
     assert torch.autograd.grad(first.float().square().sum(), leaves[(asked + 1) % 3])[0].any()       # the old body has one
+
+
+@pytest.mark.parametrize("dev", DEVICES)
+@pytest.mark.parametrize("act_dtype,ad_dtype", DTYPES)
+@pytest.mark.parametrize("way", [{"NF4_QLORA_PAD_BYTES_LIMIT": "1e12"}, {"NF4_QLORA_BUCKET_ADMISSION": "1"}], ids=["limit", "admission"])
+def test_the_ways_out_that_the_message_names(monkeypatch, dev, act_dtype, ad_dtype, way):
+    """Each gives the second gradient the old loop had, through the dispatcher. Without ``COMPACT_BUCKETS=0`` neither does: such a call is
+    long enough to be bucketed, and the compact bucketed node refuses a graph of its backward too."""
+    sizes, eids = [40, 1, 2, 3, 5, 1, 2, 3], [3, 0, 1, 2, 4, 5, 6, 7]
+    a, A, B, gout = _inputs(dev, sizes, eids, act_dtype, ad_dtype)
+    leaves = [t.detach().clone().requires_grad_(True) for t in (a, A, B)]
+
+    def second(fn):
+        out = fn(*leaves, sizes, eids, 1.0)
+        first = torch.autograd.grad((out * gout).sum(), leaves, create_graph=True)
+        return torch.autograd.grad(sum(g.float().square().sum() for g in first), leaves)
+    monkeypatch.setenv("NF4_QLORA_PAD_BYTES_LIMIT", "100000")                  # past it as one block of 8 x 40 rows, within it in buckets
+    monkeypatch.setenv("NF4_QLORA_PAD_BUCKETS_MIN_ROWS", "1")                  # a real call past the limit has over 16,384 rows
+    with pytest.raises(RuntimeError, match="per-expert loop"):
+        second(lora_delta_grouped)
+    for k, v in way.items():
+        monkeypatch.setenv(k, v)
+    with pytest.raises(RuntimeError):
+        second(lora_delta_grouped)
+    monkeypatch.setenv("NF4_QLORA_COMPACT_BUCKETS", "0")
+    n = dict(nf4_qlora.LORA_PATH_STATS)
+    got = second(lora_delta_grouped)
+    assert nf4_qlora.LORA_PATH_STATS["padded_bucketed"] == n["padded_bucketed"] + 1
+    for x, y in zip(got, second(_lora_delta_loop_reference)):
+        assert (x.double() - y.double()).norm() < 0.03 * y.double().norm()
 
 
 @pytest.mark.parametrize("dev", DEVICES)

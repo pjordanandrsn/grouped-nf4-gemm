@@ -1123,7 +1123,10 @@ class _LoopDelta(torch.autograd.Function):
     @staticmethod
     def backward(ctx, grad_out):
         if torch.is_grad_enabled():              # create_graph=True. once_differentiable would let some wrong second gradients through
-            raise RuntimeError("the per-expert loop of the LoRA delta has no second gradient: create_graph=True needs _lora_delta_loop_reference")
+            raise RuntimeError(
+                "create_graph=True is not supported by the per-expert loop of lora_delta_grouped (NF4 adapters). An adapter call takes the loop "
+                "when its padded block would pass NF4_QLORA_PAD_BYTES_LIMIT (2 GiB), so whether you see this depends on the batch. For a graph of "
+                "the gradient, set NF4_QLORA_COMPACT_BUCKETS=0 and either raise NF4_QLORA_PAD_BYTES_LIMIT or set NF4_QLORA_BUCKET_ADMISSION=1.")
         a_cat, lora_A, lora_B, h = ctx.saved_tensors
         want_a, want_A, want_B = ctx.needs_input_grad[:3]
         grad_a = torch.zeros_like(a_cat) if want_a else None
