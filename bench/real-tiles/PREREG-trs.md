@@ -1,6 +1,7 @@
 # TRS: do 64-row tiles make a real Qwen3-30B-A3B training step faster on an RTX 5090? (#625)
 
-**Status: DRAFT, nothing registered, nothing run.** The registration will be experts4bit-qlora's copy, pushed before the box starts. Where the two differ, it counts.
+**Status: run, see [RESULTS-trs.md](RESULTS-trs.md).** This is the draft. The registration is [experts4bit-qlora's copy](https://github.com/pjordanandrsn/experts4bit-qlora/blob/601edaf953f6be1c2be0cd9a9ed4489261e5674b/bench/trs/TRS-PREREG.md), with
+[Amendment 1](https://github.com/pjordanandrsn/experts4bit-qlora/blob/601edaf953f6be1c2be0cd9a9ed4489261e5674b/bench/trs/TRS-PREREG-AMENDMENT-1.md). Where the two differ, the registration counts.
 
 `GNF4_PREFILL_TILE_MAX=64` keeps the fused forward from cutting tiles taller than 64 rows. The shipped rule takes 128 from about 1,280 tokens up. The output is the same bit for bit.
 [Lane FTH](../fwd-tiles/RESULTS-fth.md) read the cap on eight stand-in layers with made-up routing: a step of 4,096 tokens took 0.948 of the time with bf16 adapters and 0.965 with fp32. **What is left of that in a whole step of the real model?**

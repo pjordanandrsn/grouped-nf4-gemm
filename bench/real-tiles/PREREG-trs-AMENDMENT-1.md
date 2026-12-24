@@ -1,6 +1,6 @@
 # TRS pre-registration, Amendment 1: a second box, and none with driver 615 or newer (#625)
 
-**Status: DRAFT.** Written after `trs-5090-1-r3` ended and before `trs-5090-2` exists. `PREREG-trs.md` is not edited.
+**Status: run, see [RESULTS-trs.md](RESULTS-trs.md).** This is the draft of [the registered text](https://github.com/pjordanandrsn/experts4bit-qlora/blob/601edaf953f6be1c2be0cd9a9ed4489261e5674b/bench/trs/TRS-PREREG-AMENDMENT-1.md), written after `trs-5090-1-r3` ended and before `trs-5090-2` existed. `PREREG-trs.md` is not edited.
 
 ## What happened
 
