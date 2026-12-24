@@ -82,6 +82,9 @@ def test_the_commands_are_the_registered_ones(tmp_path):
                  f"python {box} strict {steps}", f"python {box} step {steps}", f"python {box} reduce --out {tmp_path / 'tc1'} --tests logs/tests.log"):
         assert line in calls.splitlines(), line
     assert (tmp_path / "tc1" / "constraints.txt").read_text() == "torch==2.8.0\n"
+    for limit, command in ((300, "git clone -q https://github.com/pjordanandrsn/g"), (300, "git clone -q https://github.com/pjordanandrsn/e"), (900, "python -m pip"),
+                           (600, "python -m pytest"), (900, f"python {box} calls"), (2400, "python -c"), (900, f"python {box} strict"), (1800, f"python {box} step"), (120, f"python {box} reduce")):
+        assert any(line.startswith(f"timeout {limit} {command}") for line in calls.splitlines()), (limit, command)
 
 
 def test_another_commit_of_experts4bit_is_refused(tmp_path):
