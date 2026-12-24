@@ -1097,6 +1097,9 @@ class _LoopDelta(torch.autograd.Function):
       autograd sums the gradients of an expert id that comes more than once; and it adds into zeros when there is more than one
       group and copies when there is one, which is what autograd leaves of a negative zero.
     - The products run in the dtype the first one comes out in. That is the adapters', except under ``torch.autocast``.
+    - Two things the autograd body allowed raise here, because the gradient would be wrong: ``create_graph=True``, and an
+      ``a_cat`` changed in place before the backward. The autograd body allowed the second only where it had made a copy, that
+      is, where ``a_cat`` and the adapters differ in dtype.
     """
 
     @staticmethod
@@ -1119,6 +1122,8 @@ class _LoopDelta(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, grad_out):
+        if torch.is_grad_enabled():              # create_graph=True. once_differentiable would let some wrong second gradients through
+            raise RuntimeError("the per-expert loop of the LoRA delta has no second gradient: create_graph=True needs _lora_delta_loop_reference")
         a_cat, lora_A, lora_B, h = ctx.saved_tensors
         want_a, want_A, want_B = ctx.needs_input_grad[:3]
         grad_a = torch.zeros_like(a_cat) if want_a else None

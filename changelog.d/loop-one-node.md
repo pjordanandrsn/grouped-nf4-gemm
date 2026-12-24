@@ -6,3 +6,5 @@ The output and the gradients of the activations and both adapters are the same *
 rows past the last group, autocast and checkpointing (`kernel/test_lora_delta_loop.py`). It adds no setting, and which calls take the loop does not change.
 On a CPU (8,192 rows, 32 experts, widths 2,048 and 1,536, rank 16) the backward's peak falls from 117 to 61 MiB with bf16 adapters and from 248 to 91 MiB with fp32 ones, and the
 forward's does not rise. **Not run on a GPU yet**: no speed or device-memory figure is claimed. The old body stays as `_lora_delta_loop_reference`, the tests' oracle.
+**What no longer works:** a gradient of this path's gradient (`create_graph=True`) raises, and so does a backward after `a_cat` was changed in place. The old body allowed the first, and the
+second where `a_cat` and the adapters differ in dtype. The registered card check is `bench/loop-node/PREREG-oln.md` (lane OLN, not run).

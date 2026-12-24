@@ -243,6 +243,10 @@ jobs:
       - name: bucket-admission kit (CPU)
         run: cd bench/bucket-admission && PYTHONPATH=../../kernel python -m pytest test_bka.py test_bka_run.py test_acc.py test_exact.py test_exact_run.py test_bex_receipts.py -q
 
+      # The loop-node lane's box script on a CPU, its runner and its verdict rule (#623). No reading comes from here.
+      - name: loop-node kit (CPU)
+        run: cd bench/loop-node && PYTHONPATH=../../kernel python -m pytest test_oln.py test_oln_run.py -q
+
       # The device-routes lane's box script on a CPU, and its verdict rule (#596). No reading comes from here.
       - name: device-routes kit (CPU)
         run: cd bench/device-routes && PYTHONPATH=../../kernel python -m pytest test_grt.py test_grt_run.py -q

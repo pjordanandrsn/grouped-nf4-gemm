@@ -139,6 +139,40 @@ def test_the_dispatcher_takes_the_node_past_the_byte_limit(monkeypatch):
     assert nf4_qlora.LORA_PATH_STATS["loop"] == before + 1 and "_LoopDelta" in type(out.grad_fn).__name__
 
 
+@pytest.mark.parametrize("dev", DEVICES)
+@pytest.mark.parametrize("act_dtype,ad_dtype", DTYPES)
+@pytest.mark.parametrize("loss", [lambda o: o.sum(), lambda o: o.square().sum()], ids=["linear", "square"])
+@pytest.mark.parametrize("asked", [0, 1, 2])
+def test_a_graph_of_the_backward_is_refused(dev, act_dtype, ad_dtype, loss, asked):
+    """A second gradient would miss what runs through the saved products. torch's own ``once_differentiable`` is not enough: it raises for
+    ``backward()`` of a loss that is not linear in the output, and lets a wrong number through for a linear one and for ``autograd.grad``."""
+    sizes, eids = [5, 1, 7], [2, 0, 1]
+    leaves = [t.detach().clone().requires_grad_(True) for t in _inputs(dev, sizes, eids, act_dtype, ad_dtype)[:3]]
+    with pytest.raises(RuntimeError, match="no second gradient"):
+        torch.autograd.grad(loss(_lora_delta_grouped_loop(*leaves, sizes, eids, 1.0)), leaves[asked], create_graph=True)
+    first, = torch.autograd.grad(loss(_lora_delta_loop_reference(*leaves, sizes, eids, 1.0)), leaves[asked], create_graph=True)
+    assert torch.autograd.grad(first.float().square().sum(), leaves[(asked + 1) % 3])[0].any()       # the old body has one
+
+
+@pytest.mark.parametrize("dev", DEVICES)
+@pytest.mark.parametrize("act_dtype,ad_dtype", DTYPES)
+@pytest.mark.parametrize("which", [0, 1, 2])
+def test_an_input_changed_before_the_backward_raises(dev, act_dtype, ad_dtype, which):
+    """The node saves its inputs, not copies of them. The old body had a copy of the rows where the dtypes differ, and went on."""
+    sizes, eids = [5, 1, 7], [2, 0, 1]
+    a, A, B, gout = _inputs(dev, sizes, eids, act_dtype, ad_dtype)
+    for fn in (_lora_delta_grouped_loop, _lora_delta_loop_reference):
+        leaves = [t.detach().clone().requires_grad_(True) for t in (a, A, B)]
+        out = fn(*leaves, sizes, eids, 1.0)
+        with torch.no_grad():
+            leaves[which].add_(1)
+        if fn is _lora_delta_loop_reference and which == 0 and act_dtype != ad_dtype:
+            out.backward(gout)
+        else:
+            with pytest.raises(RuntimeError, match="modified by an inplace operation"):
+                out.backward(gout)
+
+
 class _Products(TorchDispatchMode):
     """Every ``mm``: each operand's shape, strides, dtype and sum."""
 
