@@ -223,7 +223,8 @@ def test_a_stalled_row_moves_nothing_that_counts(tmp_path):
     (_check("cos", 0.9989, arm="ship", row=0, cos=0.99995), "-"), (_check("cos", NAN, arm="cap"), "-"), (lambda d: d["checks"].pop(), "-"),
     (lambda d: d["checks"].pop(1), "-"), (lambda d: d.pop("checks"), "-"), (lambda d: d["checks"].pop(0), "-"), (lambda d: d["checks"].pop(3), "-"),     # ship's first
     (lambda d: d["checks"].insert(0, d["checks"][0]), "-"), (lambda d: d["checks"].append(d["checks"][5]), "-"), (_check("row", 0), "-"),              # one too many; one row
-    (lambda d: d["checks"].insert(1, d["checks"].pop(2)), "-"), (_check("cos", 0.99995), "-"), (lambda d: d["checks"][4].pop("row"), "-")])            # out of order
+    (lambda d: d["checks"].insert(1, d["checks"].pop(2)), "-"), (_check("cos", 0.99995), "-"), (lambda d: d["checks"][4].pop("row"), "-"),             # out of order
+    (lambda d: [c.update(row=1 - c["row"]) for c in d["checks"]], "-")])                                                                              # the two rows swapped
 def test_the_same_answer(change, want, tmp_path):
     assert _short(_reduce(tmp_path, _changed(change)))[:3] == "HH" + want
 
