@@ -28,7 +28,7 @@ case "$me" in
       *get_device_name*) bad cuda && exit 1; bad card && echo "2.8.0+cu128 (8, 9) NVIDIA GeForce RTX 4090" || echo "2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090" ;;
       *"-m pip"*) bad install && exit 1; exit 0 ;;
       *"-m pytest"*) bad tests && { bad changed && echo "E       AssertionError: BITS CHANGED: ['d_a']"; echo "1 failed, 9 passed in 1s"; exit 1; }; bad skip && echo "9 passed, 1 skipped in 1s" || echo "10 passed in 1s" ;;
-      *snapshot_download*) bad fetch && exit 1; mkdir -p "$OLN_ROOT/snap"; echo "$OLN_ROOT/snap" ;;
+      *snapshot_download*) bad fetch && exit 1; mkdir -p "$OLN_ROOT/snap"; echo "$OLN_ROOT/snap"; bad half && exit 1; exit 0 ;;
       *"oln_box.py calls"*) echo 'OLN_AT bits one'; echo 'OLN_CALL {}'; echo 'OLN_AT time two'; bad bits && exit 40; bad calls && exit 1; exit 0 ;;
       *"oln_box.py strict"*) echo 'OLN_STRICT {}'; echo 'OLN_AT strict two'; bad strict-bits && exit 40; bad strict && exit 1; exit 0 ;;
       *"oln_box.py step"*) echo 'OLN_STEPS {}'; echo 'OLN_AT step three'; bad step && exit 1; exit 0 ;;
@@ -96,7 +96,7 @@ def test_another_commit_of_experts4bit_is_refused(tmp_path):
 @pytest.mark.parametrize("fail,code,never", [
     ("data", 78, "get_device_name"), ("cuda", 18, "git clone"), ("card", 12, "git clone"), ("disk", 13, "git clone"), ("clone", 9, "-m pip"),
     ("commit", 9, "-m pip"), ("runner", 9, "-m pip"), ("package", 9, "-m pip"), ("install", 9, "-m pytest"),
-    ("calls", 29, "snapshot_download"), ("fetch", 15, "oln_box.py strict")])
+    ("calls", 29, "snapshot_download"), ("fetch", 15, "oln_box.py strict"), ("half", 15, "oln_box.py strict")])
 def test_the_first_failure_ends_the_run(fail, code, never, tmp_path):
     rc, calls, _ = _run(tmp_path, fail)
     assert rc == code and never not in calls

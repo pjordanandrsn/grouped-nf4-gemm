@@ -70,7 +70,7 @@ if [ $CALLS = 0 ] && [ $TESTS = 0 ]; then
   log "fetch $QWEN@$QWEN_REV"
   snap=$(timeout "$(lim 2400)" python -c "
 from huggingface_hub import snapshot_download
-print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json', '*.safetensors', 'tokenizer*', '*.txt'], max_workers=8))" 2> logs/fetch.log | tail -1)
+print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json', '*.safetensors', 'tokenizer*', '*.txt'], max_workers=8))" 2> logs/fetch.log | tail -1) || snap=      # a fetch that failed or ran out of time is no snapshot, whatever it printed
   [ -d "$snap" ] || { tail -5 logs/fetch.log | cut -c1-300 | tee -a summary.txt; stop 15 "the checkpoint fetch failed"; }
   steps(){ timeout "$(lim "$2")" python "$BOX" "$1" --out "$W" --model "$snap" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --e4b "$E4B" > "logs/$1.log" 2>&1; }
   log "training steps, deterministic mode"
