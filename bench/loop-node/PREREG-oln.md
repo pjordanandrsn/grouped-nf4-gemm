@@ -37,8 +37,8 @@ expert keeps its share of the rows, all 128 experts are present, and the padded 
 
 `oln_run.sh`, in this order:
 
-1. **The tests on the card.** `kernel/test_lora_delta_loop.py` must pass with nothing skipped. They compare the bits as well: where the two bodies differ, the test runs `old` again, and says `BITS CHANGED` only
-   for a tensor that `old` repeats. If they do not all pass, stage 2 and the reducer still run, and no checkpoint is fetched.
+1. **The tests on the card.** The card's cases of `kernel/test_lora_delta_loop.py` (`-k cuda`, 324 of them) must pass with nothing skipped. They compare the bits as well: where the two bodies differ, the test
+   runs `old` again, and says `BITS CHANGED` only for a tensor that `old` repeats. If they do not all pass, stage 2 and the reducer still run, and no checkpoint is fetched.
 2. **Single calls, no model** (`oln_box.py calls`): 128 experts, rank 16, both of Qwen3-30B-A3B's projections (2,048 to 1,536 and 768 to 2,048), bf16 activations, bf16 and fp32 adapters, 65,536 and
    131,072 routed rows, and made-up group sizes in which the busiest expert takes 70 % or 90 % of the tokens. Sixteen cells, all past the shipped limit.
    - **The bits first.** `old`, `old` again, `new`: the output and three gradients.

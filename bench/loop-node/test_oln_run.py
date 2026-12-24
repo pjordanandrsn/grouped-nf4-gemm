@@ -77,7 +77,7 @@ def test_the_commands_are_the_registered_ones(tmp_path):
                  f"git clone -q https://github.com/pjordanandrsn/experts4bit-qlora.git {e4b}", f"git -C {e4b} checkout -q {E4B_PIN}",
                  f"python -m pip install -q --no-input --prefer-binary -c constraints.txt {src} {e4b} triton==3.4.0 transformers==5.18.0 bitsandbytes==0.50.2 "
                  "accelerate safetensors sentencepiece huggingface_hub>=0.23,<2 pytest numpy",
-                 "python -m pytest test_lora_delta_loop.py -q -rs -s -p no:cacheprovider", f"python {box} calls --out {tmp_path / 'tc1'}",
+                 "python -m pytest test_lora_delta_loop.py -k cuda -q -rs -s -p no:cacheprovider", f"python {box} calls --out {tmp_path / 'tc1'}",
                  f"print(snapshot_download('Qwen/Qwen3-30B-A3B', revision='{rev}', allow_patterns=['*.json', '*.safetensors', 'tokenizer*', '*.txt'], max_workers=8))",
                  f"python {box} strict {steps}", f"python {box} step {steps}", f"python {box} reduce --out {tmp_path / 'tc1'} --tests logs/tests.log"):
         assert line in calls.splitlines(), line

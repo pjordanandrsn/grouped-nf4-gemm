@@ -52,7 +52,8 @@ timeout "$(lim 900)" python -m pip install -q --no-input --prefer-binary -c cons
 pip freeze | grep -i -E "^(torch|triton|transformers|bitsandbytes|numpy|accelerate|safetensors|huggingface.hub|grouped-nf4-gemm|experts4bit-qlora)[= @]" > versions.txt
 log "AT gnf4=$GNF4_SHA kernel=$(git -C "$SRC" rev-parse HEAD:kernel) e4b=$E4B_SHA package=$got"
 
-(cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_lora_delta_loop.py -q -rs -s -p no:cacheprovider) > logs/tests.log 2>&1; rc=$?
+# Only the card's cases, and there must be some: pytest ends 5 if none is selected. The host's own CPU is not in question here.
+(cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_lora_delta_loop.py -k cuda -q -rs -s -p no:cacheprovider) > logs/tests.log 2>&1; rc=$?
 log "TESTS rc=$rc $(tail -1 logs/tests.log)"
 # Tests that fail do not end the run here: the single calls must still say which bits changed. No checkpoint is fetched then.
 TESTS=0

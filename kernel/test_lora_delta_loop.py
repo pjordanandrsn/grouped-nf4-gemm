@@ -398,11 +398,15 @@ def test_the_node_saves_only_what_the_gradients_asked_for_need(wants):
 
 @pytest.mark.parametrize("ad_dtype", [torch.float32, torch.bfloat16])
 def test_every_byte_of_the_node_is_accounted_for(ad_dtype):
-    """The output, the rank-wide block, and one group's temporaries. A stray copy of anything shows here."""
+    """The output, the rank-wide block, and one group's temporaries. A stray copy of anything shows here. Some builds' products take scratch of their
+    own (Linux on Arm, torch 2.16: 128 KiB here), so the most that one of these products takes by itself is allowed on top."""
     (T, n, E), (K, N, R), size = (8192, 256, 32), (2048, 1536, 16), ad_dtype.itemsize
+    x, a, h, b, g = (torch.ones(shape, dtype=ad_dtype) for shape in ((n, K), (R, K), (n, R), (N, R), (n, N)))
+    products = [lambda: x @ a.T, lambda: h @ b.T, lambda: g.mm(b), lambda: g.t().mm(h), lambda: h.t().mm(x), lambda: h.mm(a)]
+    scratch = max(top - kept for _, top, kept in map(_trace, products))
     cast = n * K * size if ad_dtype != torch.bfloat16 else 0
     peak, held, last = _memory(_lora_delta_grouped_loop, "cpu", [n] * E, ad_dtype)
     assert held == T * (N + R) * size
-    assert peak == held + max(n * N * size, cast + n * R * size)
+    assert 0 <= peak - held - max(n * N * size, cast + n * R * size) <= scratch
     grads = T * K * 2 + E * R * (K + N) * size
-    assert last == held + grads + n * R * size + max(cast + R * K * size, n * K * size + bool(cast) * n * K * 2), (last - held - grads)
+    assert 0 <= last - held - grads - n * R * size - max(cast + R * K * size, n * K * size + bool(cast) * n * K * 2) <= scratch
