@@ -74,6 +74,7 @@ def test_the_steps_table():
         assert len(calls) == 12 and all(c == calls[0] and c["loop"] == c["adm_byte_refused"] for c in calls)
         total = sum(n for k, n in calls[0].items() if not k.startswith("adm_"))
         assert got == [f"{t:,}", f"{X.BAR_STEP[t]:.2f}", ", ".join(f"{x:.3f}" for x in r), f"{statistics.median(r):.3f}", f"{s['old']:.2f} → {s['new']:.2f} s", f"{calls[0]['loop']} of {total}"]
+        assert all(len(x["grads"]) == 192 for x in _steps(t))              # the kit keeps the gradients of a step only when no update follows
         assert r == pytest.approx(_json("verdict")["steps"][str(t)]["ratios"], rel=1e-12)
 
 

@@ -1203,9 +1203,9 @@
   {
    "id": "gnf4.kernel.loop-one-node.step.5090.2026-12-24",
    "area": "kernel",
-   "claim": "OLN (pre-registered 2026-12-24, #623): on one RTX 5090, with the adapter delta's per-expert loop written as one autograd node, a pooled Qwen3-30B-A3B QLoRA step (offloaded experts, rank-16 bf16 adapters, four micro-batches pooled) takes 0.456x the time it took with the old loop at 4,096 tokens a micro-batch (27.94 -> 12.36 s; all 192 adapter calls take the loop) and 0.752x at 2,048 (7.92 -> 6.02 s; 56 of 192), with the same loss, the same 192 adapter gradients bit for bit in the deterministic mode, and the same peak. It repairs a slowdown: one micro-batch at a time is still faster on these rows (9.46 and 9.81 s at 4,096; 5.74 and 5.57 s at 2,048) and peaks lower. All nine registered bars HELD.",
+   "claim": "OLN (pre-registered 2026-12-24, #623): on one RTX 5090, with the adapter delta's per-expert loop written as one autograd node, a pooled Qwen3-30B-A3B QLoRA step (offloaded experts, rank-16 bf16 adapters, four micro-batches pooled; forward and backward, without the optimizer update) takes 0.456x the time it took with the old loop at 4,096 tokens a micro-batch (27.94 -> 12.36 s; all 192 adapter calls take the loop) and 0.752x at 2,048 (7.92 -> 6.02 s; 56 of 192), with the same loss, the same 192 adapter gradients bit for bit in the deterministic mode, and the same peak. It repairs a slowdown: one micro-batch at a time is still faster on these rows (9.46 and 9.81 s at 4,096; 5.74 and 5.57 s at 2,048) and peaks lower. All nine registered bars HELD.",
    "value": 0.456,
-   "unit": "new / old, wall time of a pooled training step at 4,096 tokens a micro-batch, median of three blocks (bar 0.60; 0.752 at 2,048, bar 0.80)",
+   "unit": "new / old, wall time of a pooled training step's forward and backward at 4,096 tokens a micro-batch, median of three blocks (bar 0.60; 0.752 at 2,048, bar 0.80)",
    "status": "measured",
    "model": "Qwen/Qwen3-30B-A3B",
    "hardware": "RTX 5090 (sm_120, driver 595.112.07), torch 2.8.0+cu128 / triton 3.4.0",
