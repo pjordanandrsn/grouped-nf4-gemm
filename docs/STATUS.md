@@ -85,6 +85,10 @@ it has never measured less accurate than dequantise-to-bf16-then-GEMM in any reg
 - **The grouped-LoRA delta** pads by default. Calls of at least 16,384 routed rows are bucketed (0.42.0) and run as one
   compact autograd node (0.43.0); shorter calls, TC1's field recipe among them, keep the single padded block. Read on
   Qwen3-30B-A3B and one RTX 5090 under torch 2.12 and 2.8 (`e4b.train.pad-buckets.torch28.qwen3.5090.2026-10-06`).
+- **A delta call too big to pad** (its block would pass 2 GiB) runs one expert at a time, as one autograd node since #623, with
+  the old loop's bits. On one RTX 5090 a pooled Qwen3-30B-A3B step, without its optimizer update, took 0.456 of its time
+  at 4,096 tokens a micro-batch and 0.752 at 2,048. One micro-batch at a time is still faster there
+  (`gnf4.kernel.loop-one-node.step.5090.2026-12-24`).
 - **The single-block ladder is on by default for fp32 adapters.** `NF4_QLORA_SINGLE_LADDER` (#513, #514) puts the single
   block on ladder rungs so cuBLAS stops paying a new-shape host cost on nearly every call. Unset is `auto`: the ladder
   exactly when the adapters are fp32. With fp32 adapters it stepped 0.797 of the time on a host-bound box and 1.031 on a

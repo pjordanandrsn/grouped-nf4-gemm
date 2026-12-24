@@ -127,7 +127,7 @@ def test_the_reference_is_the_loops_own_autograd_in_float64():
     g, sizes = torch.Generator().manual_seed(0), [3, 0, 7, 1]
     x, a, b, go = (torch.randn(*s, generator=g, dtype=torch.float64) for s in ((11, 6), (4, 2, 6), (4, 5, 2), (11, 5)))
     leaf = [t.clone().requires_grad_(True) for t in (x, a, b)]
-    out = Q._lora_delta_grouped_loop(*leaf, sizes, list(range(4)), 1.0)
+    out = Q._lora_delta_loop_reference(*leaf, sizes, list(range(4)), 1.0)
     out.backward(go)
     for u, v in zip((out, *(t.grad for t in leaf)), A.exact(x, a, b, go, sizes)):
         assert torch.allclose(u, v, rtol=1e-12, atol=1e-12)

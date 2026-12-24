@@ -1,0 +1,58 @@
+..........................................................................................................................................................................................................................................................................................................
+cuda torch.float32 (1, 1, 1) 256: forward peak, held, backward peak: old (121110528, 117964800, 260554752), new (52969472, 50855936, 94912512)
+.
+cuda torch.bfloat16 (1, 1, 1) 256: forward peak, held, backward peak: old (27000832, 25427968, 122404864), new (26214400, 25427968, 63709184)
+.
+cuda torch.float32 (1, 0, 0) 256: forward peak, held, backward peak: old (54018048, 50331648, 187695104), new (52969472, 50331648, 87048192)
+.
+cuda torch.bfloat16 (1, 0, 0) 256: forward peak, held, backward peak: old (26746880, 25165824, 118489088), new (26214400, 25165824, 59777024)
+.
+cuda torch.float32 (0, 1, 0) 256: forward peak, held, backward peak: old (120602624, 117440512, 223346688), new (52969472, 50331648, 56770560)
+.
+cuda torch.bfloat16 (0, 1, 0) 256: forward peak, held, backward peak: old (26746880, 25165824, 79167488), new (26214400, 25165824, 27336704)
+.
+cuda torch.float32 (0, 0, 1) 256: forward peak, held, backward peak: old (54525952, 50855936, 157794304), new (52969472, 50855936, 54099968)
+.
+cuda torch.bfloat16 (0, 0, 1) 256: forward peak, held, backward peak: old (27000832, 25427968, 78897152), new (26214400, 25427968, 27049984)
+.
+cuda torch.float32 (0, 1, 1) 256: forward peak, held, backward peak: old (121110528, 117964800, 227000320), new (52969472, 50855936, 60440576)
+.
+cuda torch.bfloat16 (0, 1, 1) 256: forward peak, held, backward peak: old (27000832, 25427968, 80994304), new (26214400, 25427968, 29171712)
+.
+cuda torch.float32 (1, 0, 1) 256: forward peak, held, backward peak: old (54525952, 50855936, 191348736), new (52969472, 50855936, 90718208)
+.
+cuda torch.bfloat16 (1, 0, 1) 256: forward peak, held, backward peak: old (27000832, 25427968, 120307712), new (26214400, 25427968, 61612032)
+.
+cuda torch.float32 (1, 1, 0) 256: forward peak, held, backward peak: old (120602624, 117440512, 256901120), new (52969472, 50331648, 91242496)
+.
+cuda torch.bfloat16 (1, 1, 0) 256: forward peak, held, backward peak: old (26746880, 25165824, 120586240), new (26214400, 25165824, 61874176)
+.
+cuda torch.float32 (1, 1, 1) 6000: forward peak, held, backward peak: old (137604608, 117651968, 277793792), new (87583744, 50719744, 165636096)
+.
+cuda torch.bfloat16 (1, 1, 1) 6000: forward peak, held, backward peak: old (43939840, 25369600, 131053056), new (43791872, 25359872, 87262208)
+.
+cuda torch.float32 (1, 0, 0) 6000: forward peak, held, backward peak: old (87638528, 50196480, 220917760), new (87583744, 50196480, 157772800)
+.
+cuda torch.bfloat16 (1, 0, 0) 6000: forward peak, held, backward peak: old (43747840, 25098240, 127191040), new (43791872, 25098240, 83330560)
+.
+cuda torch.float32 (0, 1, 0) 6000: forward peak, held, backward peak: old (137220608, 117125120, 240799744), new (87583744, 50196480, 104057856)
+.
+cuda torch.bfloat16 (0, 1, 0) 6000: forward peak, held, backward peak: old (43747840, 25098240, 95823872), new (43791872, 25098240, 27452928)
+.
+cuda torch.float32 (0, 0, 1) 6000: forward peak, held, backward peak: old (88022528, 50723328, 190983168), new (87583744, 50719744, 53963776)
+.
+cuda torch.bfloat16 (0, 0, 1) 6000: forward peak, held, backward peak: old (43939840, 25369600, 95491584), new (43791872, 25359872, 26981888)
+.
+cuda torch.float32 (0, 1, 1) 6000: forward peak, held, backward peak: old (137604608, 117651968, 244329472), new (87583744, 50719744, 107726848)
+.
+cuda torch.bfloat16 (0, 1, 1) 6000: forward peak, held, backward peak: old (43939840, 25369600, 97588736), new (43791872, 25359872, 29287424)
+.
+cuda torch.float32 (1, 0, 1) 6000: forward peak, held, backward peak: old (88022528, 50723328, 224447488), new (87583744, 50719744, 161441792)
+.
+cuda torch.bfloat16 (1, 0, 1) 6000: forward peak, held, backward peak: old (43939840, 25369600, 128955904), new (43791872, 25359872, 85165056)
+.
+cuda torch.float32 (1, 1, 0) 6000: forward peak, held, backward peak: old (137220608, 117125120, 274264064), new (87583744, 50196480, 161967104)
+.
+cuda torch.bfloat16 (1, 1, 0) 6000: forward peak, held, backward peak: old (43747840, 25098240, 129288192), new (43791872, 25098240, 85427712)
+.
+326 passed, 464 deselected in 29.22s
