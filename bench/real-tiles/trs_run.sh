@@ -2,16 +2,16 @@
 # Lane TRS: 64-row tiles in a real training step on one card, BOX side; the bars are in PREREG-trs.md. Speaks experts4bit-qlora's
 # bench/tc1/tc1_drive.sh contract (the nonce handshake, summary.txt, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce>), as that driver's
 # TC1_RUNNER with four files staged: this one, ds_alpaca.json, card_clock.py and card_clock_timed.py. Everything else runs from the clone at $GNF4_SHA.
-# Order, cheap first: the host and the card's clock, the install, the two rules' tests, the two gates (does a height change a bit?), the stop rule, and only
+# Order, cheap first: the host and the card's clock, the install, the cap's tests, the gate (does a height change a bit?), the stop rule, and only
 # then the checkpoint and the model stage with each adapter dtype. Then each arm's clock, and the reducer.
 # A changed bit and the stop rule are results: the run ends 0 with its verdict. A bar without an answer ends it 19. Any failure ends it at once and leaves no
 # success marker. Codes are ones tc1_drive.sh passes on: 9 a lever, git, the wrong commit or the install; 12 the card or torch; 13 disk; 15 the checkpoint;
 # 18 CUDA, host memory, the power limit or the clock (the launcher looks for another machine on 13 and 18); 19 the tests failed on the card, or no answer;
 # 29 a stage crashed; 78 a staged file; 130 interrupted.
 # Every stage has its own time limit, and none runs past the driver's deadline. No token is needed: launch with HF_TOKEN_FILE=/dev/null.
-# KIT is git's own names for the registered commit's kernel/ and the five scripts of PINNED: another commit is refused. STAGED is sha256.
+# KIT is git's own names for the registered commit's kernel/ and the five scripts of PINNED, which import one another: another commit is refused. STAGED is sha256.
 PINNED="kernel bench/real-tiles/trs_box.py bench/bucket-admission/bka_box.py bench/fwd-tiles/fwd_ab.py bench/dgrad-tiles/tiles_ab.py bench/device-routes/layer_ab.py"
-KIT="d59556eee0e319039ec11fa7b01d38acbab256b1 aacd4db1e44df94947bf79fba2c70d5b149c597f 6f25172972e6788217a0d6dc7164dee4119f9a45 a0ce67e7c93aa3c642acdc323332bb2271f6040b a6d2d012e883060e2fea2ea903330d1e9ceeb1cc fa8b7d9029c3566c16203add4e246f915a02f8a2"
+KIT="d59556eee0e319039ec11fa7b01d38acbab256b1 bd19e9b0b22441958fa0df76ea0fe546f5a76e55 6f25172972e6788217a0d6dc7164dee4119f9a45 a0ce67e7c93aa3c642acdc323332bb2271f6040b a6d2d012e883060e2fea2ea903330d1e9ceeb1cc fa8b7d9029c3566c16203add4e246f915a02f8a2"
 STAGED="5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb  ds_alpaca.json
 14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8  card_clock.py
 b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4  card_clock_timed.py"
@@ -25,7 +25,7 @@ NONCE=${TC1_RUN_NONCE:?}; printf '%s\n' "$NONCE" > TC1_RUN_NONCE
 SRC=$ROOT/trs-src; SAMPLER=                                # outside $W: the driver copies $W back
 finish(){ local rc=$1; [ -z "$SAMPLER" ] || kill "$SAMPLER" 2> /dev/null; rm -rf "$SRC"; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONCE"; [ "$rc" = 0 ] && : > "TC1_SUCCESS.$NONCE"; : > "TP_DONE.$NONCE"; exit "$rc"; }
 trap 'finish 130' INT TERM
-: > summary.txt; mkdir -p logs gate-forward gate-backward
+: > summary.txt; mkdir -p logs gate
 log(){ echo "[$(date -u +%T)] $*" | tee -a summary.txt; }
 lim(){ local n=$1 left                                    # a stage's seconds: its limit, or what is left before the deadline
   case "${TC1_DEADLINE_EPOCH:-}" in ''|*[!0-9]*) echo "$n"; return;; esac
@@ -67,23 +67,20 @@ pip freeze | grep -i -E "^(torch|triton|transformers|bitsandbytes|numpy|huggingf
 export PYTHONPATH=$SRC/kernel
 BOX=$SRC/bench/real-tiles/trs_box.py
 
-(cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_prefill_tile_rule.py test_dgrad_tile_rule.py -q -rs -p no:cacheprovider) > logs/tests.log 2>&1; rc=$?
+(cd "$SRC/kernel" && timeout "$(lim 600)" python -m pytest test_prefill_tile_rule.py -q -rs -p no:cacheprovider) > logs/tests.log 2>&1; rc=$?
 log "TESTS rc=$rc $(tail -1 logs/tests.log)"
 [ "$rc" = 0 ] && ! grep -q -E "^SKIPPED|[0-9]+ skipped" logs/tests.log || { grep -E "^(FAILED|SKIPPED)" logs/tests.log | cut -c1-300 | tee -a summary.txt; stop 19 "the tests did not all pass on this card"; }
 
-gate(){ # side, script
-  log "GATE, $1: does a tile height change a bit?"
-  timeout "$(lim 600)" python "$SRC/$2" gate --out "$W/gate-$1" > "logs/gate-$1.log" 2>&1; local rc=$?
-  log "GATE $1 rc=$rc"
-  case $rc in 0|40) ;; *) last "logs/gate-$1.log"; stop 29 "the $1 gate failed, rc=$rc";; esac; }
-gate forward bench/fwd-tiles/fwd_ab.py
-gate backward bench/dgrad-tiles/tiles_ab.py
-timeout 120 python "$BOX" gates --out "$W" > logs/gates.log 2>&1; rc=$?
-last logs/gates.log
+log "GATE: does a tile height change a bit?"
+timeout "$(lim 600)" python "$SRC/bench/fwd-tiles/fwd_ab.py" gate --out "$W/gate" > logs/gate.log 2>&1; rc=$?
+log "GATE rc=$rc"
+case $rc in 0|40) ;; *) last logs/gate.log; stop 29 "the gate failed, rc=$rc";; esac
+timeout 120 python "$BOX" gate --out "$W" > logs/stop.log 2>&1; rc=$?
+last logs/stop.log
 case $rc in 0) ;;
-  40) [ -s verdict.json ] || stop 29 "the run ended at the gates without a verdict"
-    log "ENDED AT THE GATES, as the plan says; no checkpoint fetched"; finish 0;;
-  *) stop 29 "the gates cannot be read, rc=$rc";; esac
+  40) [ -s verdict.json ] || stop 29 "the run ended at the gate without a verdict"
+    log "ENDED AT THE GATE, as the plan says; no checkpoint fetched"; finish 0;;
+  *) stop 29 "the gate cannot be read, rc=$rc";; esac
 
 log "fetch $QWEN@$QWEN_REV"
 snap=$(timeout "$(lim 1800)" python -c "
@@ -93,7 +90,7 @@ print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json',
 for ad in bf16 fp32; do
   log "model, $ad adapters"
   sample > "gpuclk-$ad.txt" 2> /dev/null & SAMPLER=$!
-  timeout "$(lim 2700)" python "$BOX" model --out "$W" --model "$snap" --data ds_alpaca.json --adapters $ad > "logs/model-$ad.log" 2>&1; rc=$?
+  timeout "$(lim 4500)" python "$BOX" model --out "$W" --model "$snap" --data ds_alpaca.json --adapters $ad > "logs/model-$ad.log" 2>&1; rc=$?
   kill "$SAMPLER" 2> /dev/null; wait "$SAMPLER" 2> /dev/null; SAMPLER=
   log "MODEL $ad rc=$rc"; grep -a "^TRS_PASS" "logs/model-$ad.log" | tail -1 | tee -a summary.txt
   [ "$rc" = 0 ] && [ -s "model-$ad.json" ] || { last "logs/model-$ad.log"; [ ! -e "model-$ad.json" ] || mv "model-$ad.json" "failed-$ad.json"; stop 29 "the model stage failed with $ad adapters, rc=$rc"; }

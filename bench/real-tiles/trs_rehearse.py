@@ -28,7 +28,7 @@ def once(packed, absmax, e):
 
 
 class CountingStandIn(B.FrozenStandIn):
-    """Lane BKA's stand-in, and one count a call at the height the shipped rule takes for these groups under the switches as they are."""
+    """Lane BKA's stand-in, and one count a call at the height the shipped rule takes for these groups under the switch as it is."""
 
     @staticmethod
     def forward(ctx, a, packed, absmax, sizes, expert_ids, weights_fn=None, dgrad_kernel=True):
@@ -61,8 +61,8 @@ def main(d, rule, data=None):
         with open(data, "w") as f:
             json.dump({"train": [{"instruction": f"Say {i} in words.", "input": "" if i % 3 else "in French", "output": "The quick brown fox. " * (i % 7 + 1)}
                                  for i in range(400)]}, f)
-    os.makedirs(os.path.join(d, "gate-forward"), exist_ok=True)
-    with open(os.path.join(d, "gate-forward", "gate.json"), "w") as f:
+    os.makedirs(os.path.join(d, "gate"), exist_ok=True)
+    with open(os.path.join(d, "gate", "gate.json"), "w") as f:
         json.dump({"lengths": {"4096": [{"height": h, "ms": ms} for h, ms in ((64, 0.85), (128, 1.0))]}}, f)
     os.environ["NF4_QLORA_PAD_BYTES_LIMIT"] = str(PADDED * 3 * B.HID * 4)    # some delta calls take the per-expert loop. A smoke run is fp32 throughout.
     took = {}
@@ -87,11 +87,11 @@ def main(d, rule, data=None):
         m["smoke"] = False
         for p in m["runs"]:
             p["peak"] = 1
-        for n in T.ROWS:
-            bad = T.defects([p for p in m["runs"] if p["tokens"] == n], n, 2, tuple(T.ARMS))
+        for n in T.LENGTHS:
+            bad = T.defects([p for p in m["runs"] if p["tokens"] == n], ad, n, 2)
             assert not bad, (ad, n, bad)
-        assert [T.same_answer(m, arm) for arm in ("cap", "both")] == ["HELD"] * 2      # the stand-in's output has no tiles, so the arms must agree
-        seen[ad] = {n: {k: v for k, v in x.items() if k in ("heights", "new_row_ms", "loop_share")} for n, x in T.report(m).items()}
+        assert T.same_answer(m) == "HELD"                                   # the stand-in's output has no tiles, so the arms must agree
+        seen[ad] = {n: {k: v for k, v in x.items() if k in ("heights", "new_row", "loop_share")} for n, x in T.report(m).items()}
         assert 0 < seen[ad]["4096"]["loop_share"] < 1 and m["loop"]["body"]
         with open(os.path.join(d, f"model-{ad}.json"), "w") as f:
             json.dump(m, f)
@@ -100,7 +100,7 @@ def main(d, rule, data=None):
     T.main(["reduce", "--out", d])
     with open(os.path.join(d, "verdict.json")) as f:
         v = json.load(f)
-    assert not v["why"] and v["bars"]["X_cap"] == v["bars"]["X_both"] == v["bars"]["M_cap"] == "HELD"
+    assert not v["why"] and v["bars"]["X"] == v["bars"]["M"] == "HELD"
     shutil.rmtree(ck)
     print("TRS_REHEARSED", json.dumps({"seconds": {k: round(x) for k, x in took.items()}, "seen": seen, "bars": v["bars"]}))
 

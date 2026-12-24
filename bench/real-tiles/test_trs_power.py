@@ -10,33 +10,50 @@ import trs_box as T
 HERE = pathlib.Path(__file__).parent
 
 
-@pytest.mark.parametrize("true", [0.978, 0.984, 0.985, 0.987])
-def test_the_simulation_judges_as_the_reducer_does(true):
+@pytest.mark.parametrize("how,true", [("run", 0.979), ("run", 0.984), ("half", 0.982), ("row", 0.985), ("run", 0.987)])
+def test_the_simulation_judges_as_the_reducer_does(how, true):
     """Runs drawn by power.py, written out as the reducer's readings and judged by ``bar`` one at a time."""
     n, limit, sides, drawn = 60, 0.985, [], {}
     for ad in T.DTYPES:
-        reads, own = P.draw(ad, P.FTH, False, true, 24, 5, np.random.default_rng(3), n)
+        reads, own = P.draw(ad, P.FTH, how, true, 4096, 5, np.random.default_rng(3), n)
+        assert {k: r.shape for k, r in reads.items()} == dict.fromkeys(T.TIMES, (n, T.rows_of(ad, 4096)))
         own = np.where(np.arange(n) % 7 == 0, 1.006, own)                   # some runs whose shipped arm does not repeat itself
         sides.append(np.stack([P.one_side(r, limit, own) for r in reads.values()]))
         drawn[ad] = reads, own
     want = {"HELD": 0, "FALSIFIED": 0, "UNTESTED": 0}
     for i in range(n):
-        reads = {ad: {when: {"median": np.median(r[i]), "halves": [np.median(r[i, :12]), np.median(r[i, 12:])], "self_pair": {"ship": own[i]}}
-                      for when, r in reads.items()} for ad, (reads, own) in drawn.items()}
-        want[T.bar(reads, limit, "ship")] += 1
+        reads = {}
+        for ad, (got, own) in drawn.items():
+            half = T.rows_of(ad, 4096) // 2
+            reads[ad] = {when: {"middle": T.middle(list(r[i])), "halves": [T.middle(list(r[i, :half])), T.middle(list(r[i, half:]))], "self_pair": {"ship": own[i]}} for when, r in got.items()}
+        want[T.bar(reads, limit)] += 1
     got = P.share(sides)
     assert {k: round(v * n) for k, v in got.items()} == want and want["UNTESTED"] > 0
 
 
-def test_the_ratio_is_the_reducers():
-    """One row's two runs of each arm: the sum over the sum, as ``trs_box.ratio`` reads them."""
-    rows, rng = 6, np.random.default_rng(0)
-    ms = {(arm, r, way): float(rng.uniform(2900, 3100)) for arm in ("cap", "ship") for r in range(rows) for way in (0, 5)}
-    runs = [{"arm": a, "row": r, "pass": way, "time": "new", "ms": v} for (a, r, way), v in ms.items()]
-    got = T.ratio(runs, "cap", "ship", "new")
-    own = np.array([sum(ms["cap", r, w] for w in (0, 5)) / sum(ms["ship", r, w] for w in (0, 5)) for r in range(rows)])
-    assert np.isclose(got["median"], np.median(own)) and np.allclose(got["halves"], [np.median(own[:3]), np.median(own[3:])])
-    assert np.isclose(got["self_pair"]["ship"], np.median([ms["ship", r, 0] / ms["ship", r, 5] for r in range(rows)]))
+@pytest.mark.parametrize("ad", T.DTYPES)
+def test_the_ratio_is_the_reducers(ad):
+    """The registered passes with made-up times: a row's ratio is mean over mean, the trimmed mean is numpy's own sort and mean, a self-pair is first over last."""
+    rng, runs = np.random.default_rng(0), []
+    for g, i, arm, mine, kinds in T.schedule(ad, 4096):
+        runs += [{"arm": arm, "row": r, "pass": i, "time": when, "ms": float(rng.uniform(2900, 3100))} for when in kinds for r in mine]
+    rows = T.rows_of(ad, 4096)
+    for when, count in (("new", T.PLAN[ad, 4096][1]), ("again", 2)):
+        ms = {arm: np.array([[p["ms"] for p in runs if (p["arm"], p["row"], p["time"]) == (arm, r, when)] for r in range(rows)]) for arm in T.ARMS}
+        assert ms["cap"].shape == (rows, count)
+        own, got = ms["cap"].mean(1) / ms["ship"].mean(1), T.ratio(runs, when)
+        cut_ = lambda x: np.sort(x)[len(x) // 5:len(x) - len(x) // 5].mean()                         # noqa: E731
+        assert np.isclose(got["middle"], cut_(own)) and np.allclose(got["halves"], [cut_(own[:rows // 2]), cut_(own[rows // 2:])])
+        assert np.isclose(got["self_pair"]["ship"], cut_(ms["ship"][:, 0] / ms["ship"][:, -1])) and np.isclose(P.middle(own[None])[0], got["middle"])
+
+
+def test_a_new_rows_cost_is_shared_or_drawn_as_the_receipt_says(monkeypatch):
+    """``row``: the arms' times differ by nothing but the saving. ``run``: they do. ``half``: they do by half as much."""
+    monkeypatch.setattr(P, "steps", lambda ad: np.full((8, 4), 3000.0))
+    monkeypatch.setattr(P, "savings", lambda ad: np.ones(3))
+    spread = {how: P.draw("fp32", P.DTH, how, 1.0, 4096, 1, np.random.default_rng(1), 400)[0] for how in ("row", "run", "half")}
+    assert all(np.all(r["again"] == 1) for r in spread.values()) and np.all(spread["row"]["new"] == 1)
+    assert spread["run"]["new"].std() > 0.004 and np.isclose(spread["half"]["new"].std() / spread["run"]["new"].std(), 0.5, atol=0.02)
 
 
 # --------------------------------------------------------------------------------------------- what PREREG-trs.md quotes --
@@ -44,15 +61,15 @@ def test_the_ratio_is_the_reducers():
 PAGE = (HERE / "PREREG-trs.md").read_text()
 FLAT = " ".join(PAGE.split())
 R = json.loads((HERE / "receipts/power.json").read_text())
-PRICES = ("none", "fth, by row", "fth, by run", "dth, by row", "dth, by run")
+HOW = ("by row", "half", "by run")
 
 
 def _cells(first):
     return [[c.strip() for c in ln.replace("**", "").strip("|").split("|")] for ln in PAGE.splitlines() if ln.replace("**", "").startswith(f"| {first} |")]
 
 
-def _got(limit, true, price, times=1):
-    return next(r for r in R["outcomes"] if (r["bar"], r["true"], r["price"], r["times"]) == (limit, true, price, times))
+def _got(name, true, price, times=1):
+    return next(r for r in R["outcomes"] if (r["bar"], r["true"], r["price"], r["times"]) == (name, true, price, times))
 
 
 def test_the_receipt_is_todays_forecast():
@@ -64,58 +81,65 @@ def test_the_receipt_is_todays_forecast():
 def test_the_forecast_table():
     f = [R["forecast"][ad] for ad in T.DTYPES]
     assert _cells("the shipped step") == [["the shipped step", *(f"{x['step_ms']:,.0f} ms" for x in f)]]
-    for first, key in (("`cap` over `ship`, a row's repeats", "cap/ship"), ("`both` over `cap`, a row's repeats", "both/cap")):
-        assert _cells(first) == [[first, *(f"{x[key]:.3f}" for x in f)]]
-    for first, key in (("the same on a new row, if it costs what it cost on FTH's box; on DTH's", "cap/ship"), ("the same on a new row, FTH's box; DTH's", "both/cap")):
-        assert _cells(first) == [[first, *("; ".join(f"{x[f'{key}, a new row as on {box}s box']:.3f}" for box in ("fth'", "dth'")) for x in f)]]
-    assert "comes to {:.3f} (bf16) and {:.3f} (fp32) here".format(*(x["both/cap, by DTH's own bar"] for x in f)) in FLAT
+    first = "`cap` over `ship`, a row's repeats"
+    assert _cells(first) == [[first, *(f"{x['cap/ship']:.3f}" for x in f)]]
+    first = "the same on a new row, if it costs what it cost on FTH's box; on DTH's"
+    assert _cells(first) == [[first, *("; ".join(f"{x[f'cap/ship, a new row as on {box}s box']:.3f}" for box in ("fth'", "dth'")) for x in f)]]
     assert "would be {:.3f} (bf16) and {:.3f} (fp32)".format(*(x["cap/ship at 2,048, half the step"] for x in f)) in FLAT
     assert "an fp32 step of eight layers {:.0f} and {:.0f} ms (medians)".format(*(f[1]["new_row_ms"][k] / P.STACKS for k in ("fth", "dth"))) in FLAT
 
 
 def test_the_power_table():
-    """Every row, and what is said under it."""
-    rows, limit = {}, None
+    """Every row, and what is said about it: the truth on new rows, the chances, and whether a HELD is right."""
+    seen, true, limit = [], None, T.BARS["C4"][1]
     for ln in PAGE.splitlines():
         c = [x.strip() for x in ln.replace("**", "").strip("|").split("|")]
-        if len(c) == 7 and c[1][:2] == "0.":
-            limit = {"C4 (0.985)": 0.985, "B4 (0.99)": 0.99}.get(c[0], limit)
-            rows[limit, float(c[1].split(",")[0])] = [float(x) for x in c[2:]]
-    assert len(rows) == 6 and {bar for bar, _ in rows} == {0.985, 0.99}
-    for (bar, true), shown in rows.items():
-        got = [_got(bar, true, p) for p in PRICES]
-        assert shown == [round(100 * g["HELD"], 1) for g in got], (bar, true)
-        assert all(g["FALSIFIED"] == 0 for g in got)
-        assert all(abs(_got(bar, true, p, 5)["HELD"] - g["HELD"]) <= 0.05 for p, g in zip(PRICES, got))
-    on = max(_got(bar, bar, p)["HELD"] for bar in (0.985, 0.99) for p in PRICES)
-    assert f"on a bar reads HELD in at most {100 * on:.1f} % of the runs" in FLAT
-    for bar in (0.985, 0.99):
-        over = [_got(bar, round(bar + 0.001, 3), p) for p in PRICES]
-        assert max(g["HELD"] for g in over) == 0 and min(g["FALSIFIED"] for g in over) >= 0.98
-    assert _got(0.985, 0.982, "dth, by row")["UNTESTED"] > 0.99             # "a cap that saves 1.8 % on the repeats reads UNTESTED"
+        if len(c) != 7 or c[1] not in ("FTH's box", "DTH's box"):
+            continue
+        true, box = float(c[0].split(",")[0]) if c[0] else true, c[1][:3].lower()
+        seen.append((true, box))
+        got = [_got("C4", true, f"{box}, {how}") for how in HOW]
+        assert c[2:] == [f"{got[0]['new']:.3f}", *(f"{100 * g['HELD']:.1f}" for g in got), "right" if got[0]["new"] <= limit else "wrong"], (true, box)
+        assert all(g["FALSIFIED"] == 0 for g in got) and all(abs(_got("C4", true, g["price"], 5)["HELD"] - g["HELD"]) <= 0.01 for g in got)
+    assert seen == [(t, b) for t in (0.979, 0.982, 0.984) for b in ("fth", "dth")]
+    c4 = [r for r in R["outcomes"] if r["bar"] == "C4"]
+    over = [r for r in c4 if r["true"] >= 0.986]
+    assert max(r["HELD"] for r in over) == 0 and min(r["FALSIFIED"] for r in over) >= 0.97 and max(r["FALSIFIED"] for r in c4 if r["true"] <= 0.984) == 0
+    assert min(r["HELD"] for r in R["outcomes"] if (r["bar"], r["true"]) == ("C2", 0.979)) == 1 and min(r["HELD"] for r in R["outcomes"] if (r["bar"], r["true"]) == ("C2", 0.998)) >= 0.40
+
+
+def test_how_often_a_pass_is_wrong():
+    worst = {over: max(r["HELD"] for r in R["edge"] if r["over"] == over) for over in (0, 0.0005, 0.001, 0.002)}
+    assert all(np.isclose(r["new"], T.BARS["C4"][1] + r["over"]) for r in R["edge"]) and len(R["edge"]) == 8
+    assert ("with the true ratio on new rows on the bar, a run reads HELD in {:.0f} %; at 0.0005 over the bar in {:.0f} %, at 0.001 over in {:.0f} %, at 0.002 over in {:.0f} %."
+            .format(*(100 * v for v in worst.values()))) in FLAT
+    assert "**On new rows a HELD can be wrong.**" in PAGE
 
 
 def test_the_plan_names_the_kits_own_numbers():
     run = (HERE / "trs_run.sh").read_text()
-    for name, (_, _, _, limit) in T.BARS.items():
+    for name, (_, limit) in T.BARS.items():
         assert any(ln.startswith(f"| **{name}**") and f"at most **{limit:.{3 if limit == 0.985 else 2}f}**" in ln for ln in PAGE.splitlines()), name
     for text in (f"more than **{T.STOP}**", f"at least **{T.COS_BAR}**", f"at most **{T.PEAK_BAR // 2 ** 20} MiB**", f"within {T.SELF_LO} to {T.SELF_HI}",
                  f"at least {T.FLOOR_MHZ:,} MHz", "at least 575 W", "at least 72 GiB", f"uses {T.needed(lambda n: n):,} of them"):
         assert text in FLAT, text
     assert f"MIN_RAM_GIB=72; FLOOR_MHZ={T.FLOOR_MHZ}; STOCK_W=575" in run
-    assert T.ARMS == {"ship": {}, "cap": {"GNF4_PREFILL_TILE_MAX": "64"}, "both": {"GNF4_PREFILL_TILE_MAX": "64", "GNF4_DGRAD_TILE_RULE": "cost"}}
-    assert "| `cap` | `GNF4_PREFILL_TILE_MAX=64` |" in PAGE and "| `both` | the same, and `GNF4_DGRAD_TILE_RULE=cost` |" in PAGE
-    rows = {n: len(T.ORDERS) * per for n, per in T.ROWS.items()}
-    assert f"**{rows[4096]} rows of 4,096 tokens in six groups of four, and {rows[2048]} of 2,048 in six groups of two.**" in PAGE
+    assert T.ARMS == {"ship": {}, "cap": {"GNF4_PREFILL_TILE_MAX": "64"}} and "| `cap` | `GNF4_PREFILL_TILE_MAX=64` |" in PAGE
+    rows = [ln for ln in PAGE.splitlines() if ln.startswith(("| bf16 |", "| fp32 |"))]
+    assert rows == [f"| {ad} | {n:,} | {T.rows_of(ad, n)} | {times} | 2 |" for (ad, n), (_, times) in T.PLAN.items()]
+    assert T.TRIM == 0.2 and "cut a fifth of them from each side, rounded down" in FLAT and "**A pass is one arm on six rows.**" in PAGE and T.PER == 6
+    k = {n: (n - len(range(int(T.TRIM * n), n - int(T.TRIM * n)))) // 2 for n in (36, 12, 18, 6)}
+    assert "Of {} rows that cuts {} on each side, of {} rows {}.".format(36, k[36], 12, k[12]) in FLAT and "Of {} rows it cuts {} on each side, of {} rows {}.".format(18, k[18], 6, k[6]) in FLAT
 
 
 def test_the_plan_says_that_the_backward_rules_bar_failed_where_it_first_names_the_rule():
     at = PAGE.index("GNF4_DGRAD_TILE_RULE")
     assert "Lane DTH's bar for that rule failed, and it stays failed." in " ".join(PAGE[at:at + 120].split())
     assert "backward" not in PAGE[:at - 40]
+    assert "B4 was never read, so it did not fail" in FLAT and "GNF4_DGRAD_TILE_RULE" not in (HERE / "trs_box.py").read_text()
 
 
 def test_every_outcome_has_a_licence_row():
     table = [ln for ln in PAGE[PAGE.index("## What follows"):].splitlines() if ln.startswith("|")]
-    for word in ("BITS_CHANGED", "STOPPED_EARLY", "C4 FALSIFIED", "C2 or M FALSIFIED", "X FALSIFIED", "B4, or X or M of `both`, FALSIFIED", "UNTESTED", "No verdict"):
+    for word in ("BITS_CHANGED", "STOPPED_EARLY", "C4 FALSIFIED", "C2 or M FALSIFIED", "X FALSIFIED", "C4, C2, X and M HELD", "UNTESTED", "No verdict"):
         assert any(word in ln.split("|")[1] for ln in table), word

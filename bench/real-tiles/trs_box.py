@@ -1,9 +1,8 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane TRS: do 64-row forward tiles (``GNF4_PREFILL_TILE_MAX=64``) pay in a real Qwen3-30B-A3B training step on an RTX 5090, and does lane DTH's
-rule for the input gradient (``GNF4_DGRAD_TILE_RULE=cost``) add to them? The bars are in PREREG-trs.md.
+"""Lane TRS: do 64-row forward tiles (``GNF4_PREFILL_TILE_MAX=64``) pay in a real Qwen3-30B-A3B training step on an RTX 5090? The bars are in PREREG-trs.md.
 
-    trs_box.py gates  --out DIR       reads DIR/gate-forward and DIR/gate-backward: 0 go on, 40 the run ends here and its verdict is written
-    trs_box.py model  --out DIR --model M --data F --adapters bf16|fp32       model-<dtype>.json, one load, every arm in one process
+    trs_box.py gate   --out DIR       reads DIR/gate/gate.json: 0 go on, 40 the run ends here and its verdict is written
+    trs_box.py model  --out DIR --model M --data F --adapters bf16|fp32       model-<dtype>.json, one load, both arms in one process
     trs_box.py clock  --out DIR --rule card_clock_timed.py                    clock.json: each arm's own steps against the card-clock floor
     trs_box.py reduce --out DIR       verdict.json: 0 when every bar was read, 41 when something was left without an answer
 
@@ -13,7 +12,6 @@ import argparse
 import hashlib
 import importlib.util
 import inspect
-import itertools
 import json
 import os
 import pathlib
@@ -26,22 +24,22 @@ import torch
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "bucket-admission"))
 import bka_box as K                                                                 # noqa: E402  lane BKA's kit: timed, grads_cos, dump
 
-#: Both switches are read at every call, so one process runs all arms on one loaded model. ``ship`` sets nothing.
-ARMS = {"ship": {}, "cap": {"GNF4_PREFILL_TILE_MAX": "64"}, "both": {"GNF4_PREFILL_TILE_MAX": "64", "GNF4_DGRAD_TILE_RULE": "cost"}}
-SWITCHES = ("GNF4_PREFILL_TILE_MAX", "GNF4_DGRAD_TILE_RULE")
-ORDERS = tuple(itertools.permutations(ARMS))                                        # one a group of rows, then the same backwards
-ROWS = {4096: 4, 2048: 2}                                                           # rows a group: 24 of 4,096 tokens and 12 of 2,048
+#: The switch is read at every call, so one process runs both arms on one loaded model. ``ship`` sets nothing.
+SWITCH = "GNF4_PREFILL_TILE_MAX"
+ARMS = {"ship": {}, "cap": {SWITCH: "64"}}
+DTYPES, LENGTHS, LAYERS = ("bf16", "fp32"), (4096, 2048), 48
+#: (dtype, tokens): (groups of ``PER`` rows, how often an arm meets each row as new). A new row's cost scatters with fp32 adapters, so most runs go there.
+PER, PLAN = 6, {("bf16", 4096): (2, 2), ("fp32", 4096): (6, 5), ("bf16", 2048): (2, 2), ("fp32", 2048): (2, 2)}
 TIMES = ("new", "again")                                                            # a row's first run since the pass began, and its second
-CHECKS, CHECK_ARMS, OPT_STEPS = 2, ("ship", "ship", "cap", "both"), 6
-DTYPES, LAYERS = ("bf16", "fp32"), 48
-#: name: (arm, over arm, tokens, at most)
-BARS = {"C4": ("cap", "ship", 4096, 0.985), "C2": ("cap", "ship", 2048, 1.00), "B4": ("both", "cap", 4096, 0.99)}
+CHECKS, CHECK_ARMS, OPT_STEPS = 2, ("ship", "ship", "cap"), 6
+BARS = {"C4": (4096, 0.985), "C2": (2048, 1.00)}                                    # ``cap`` over ``ship``: at which length, at most
+TRIM = 0.2                                                                          # of the rows, cut on each side before the mean
 SELF_LO, SELF_HI, COS_BAR, PEAK_BAR = 0.995, 1.005, 0.999, 32 * 2 ** 20
 STOP, FLOOR_MHZ = 0.92, 2700
 SEED = K.SEED
 
 
-# ----------------------------------------------------------------------------------------------------------------- gates --
+# ------------------------------------------------------------------------------------------------------------------ gate --
 
 def kernel_ratio(gate):
     """The forward kernel alone at 4,096 tokens: the time of 64-row tiles over 128-row ones, both projections together."""
@@ -49,28 +47,25 @@ def kernel_ratio(gate):
     return ms[64] / ms[128]
 
 
-def gates(a):
-    """Both gates' own readings, then the stop rule, before the checkpoint is fetched. An end here is an outcome with its own name, never FALSIFIED."""
-    here = pathlib.Path(__file__).resolve().parents[1]
-    sys.path[:0] = [str(here / "fwd-tiles"), str(here / "dgrad-tiles")]
+def gate(a):
+    """Lane FTH's reading of its gate, then the stop rule, before the checkpoint is fetched. An end here is an outcome with its own name, never FALSIFIED."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "fwd-tiles"))
     import fwd_ab                                                           # lane FTH's kit
-    import tiles_ab                                                         # lane DTH's
-    v = {"outcome": "READ", "gates": {"forward": fwd_ab.read_gate(os.path.join(a.out, "gate-forward")),
-                                      "backward": tiles_ab.read_gate(os.path.join(a.out, "gate-backward"))}, "kernel_ratio": None}
-    if "UNTESTED" in v["gates"].values():
-        raise SystemExit(f"TRS REFUSED: a gate had no sound reference, or its file is not whole: {v['gates']}")
-    with open(os.path.join(a.out, "gate-forward", "gate.json")) as f:
+    v = {"outcome": "READ", "gate": fwd_ab.read_gate(os.path.join(a.out, "gate")), "kernel_ratio": None}
+    if v["gate"] == "UNTESTED":
+        raise SystemExit("TRS REFUSED: the gate had no sound reference, or its file is not whole")
+    with open(os.path.join(a.out, "gate", "gate.json")) as f:
         v["kernel_ratio"] = kernel_ratio(json.load(f))
     if not K.finite(v["kernel_ratio"]) or v["kernel_ratio"] <= 0:
-        raise SystemExit(f"TRS REFUSED: the forward gate's times are not numbers above 0: {v['kernel_ratio']}")
-    if "FALSIFIED" in v["gates"].values():
+        raise SystemExit(f"TRS REFUSED: the gate's times are not numbers above 0: {v['kernel_ratio']}")
+    if v["gate"] == "FALSIFIED":
         v["outcome"] = "BITS_CHANGED"
     elif v["kernel_ratio"] > STOP:
         v["outcome"] = "STOPPED_EARLY"
-    print("TRS_GATES " + json.dumps(v), flush=True)
+    print("TRS_GATE " + json.dumps(v), flush=True)
     if v["outcome"] == "READ":
         return 0
-    K.dump(a.out, "verdict.json", v | {"bars": {}, "licences": {"cap": False, "rule": False}})
+    K.dump(a.out, "verdict.json", v | {"bars": {}, "licensed": False})
     return 40
 
 
@@ -87,11 +82,20 @@ def token_stream(tok, path, n):
     return torch.tensor(ids[:n])
 
 
+def rows_of(ad, tokens):
+    return PER * PLAN[ad, tokens][0]
+
+
+def blocks():
+    """What the text is cut into, in this order: (name, tokens a row, rows). Both dtypes take a length's rows from its first one on."""
+    return [("check", 4096, CHECKS), ("first", 4096, 1), *((n, n, max(rows_of(ad, n) for ad in DTYPES)) for n in LENGTHS)]
+
+
 def cut(stream, width):
     """No text is used twice: the gradient check's rows, the row every pass starts on, and each length's own rows. ``width(n)`` is ``n`` tokens
     of a real row, or fewer in a rehearsal."""
     out, at = {}, 0
-    for name, n, count in (("check", 4096, CHECKS), ("first", 4096, 1), *((n, n, len(ORDERS) * per) for n, per in ROWS.items())):
+    for name, n, count in blocks():
         w = width(n)
         out[name] = stream[at:at + w * count].view(count, w)
         at += w * count
@@ -99,19 +103,21 @@ def cut(stream, width):
 
 
 def needed(width):
-    return width(4096) * (CHECKS + 1) + sum(width(n) * len(ORDERS) * per for n, per in ROWS.items())
+    return sum(width(n) * count for _, n, count in blocks())
 
 
-def schedule(tokens):
-    """(group, pass, arm, the group's rows) in the order they run: a group's three arms in one of the six orders, then the same backwards."""
-    per = ROWS[tokens]
-    for g, order in enumerate(ORDERS):
-        for i, arm in enumerate(order + order[::-1]):
-            yield g, i, arm, range(g * per, (g + 1) * per)
+def schedule(ad, tokens):
+    """(group, pass, arm, the group's rows, what is run) in the order they run. The arms change places from one pair of passes to the next and from one
+    group to the next. An arm's first and last pass over a group also run the rows a second time."""
+    groups, times = PLAN[ad, tokens]
+    for g in range(groups):
+        for k in range(times):
+            for j, arm in enumerate(list(ARMS)[::1 if (g + k) % 2 == 0 else -1]):
+                yield g, 2 * k + j, arm, range(g * PER, (g + 1) * PER), TIMES if k in (0, times - 1) else TIMES[:1]
 
 
 def loop_body():
-    """Which body of the per-expert loop this kernel runs. Some delta calls take it in every arm, and grouped-nf4-gemm#623 rewrites it."""
+    """Which body of the per-expert loop this kernel runs. Some delta calls take it in both arms, and grouped-nf4-gemm#623 rewrites it."""
     import nf4_qlora
     src = inspect.getsource(nf4_qlora._lora_delta_grouped_loop)
     return {"body": "one autograd node a call (#623)" if hasattr(nf4_qlora, "_LoopDelta") else "plain autograd, as before #623",
@@ -155,8 +161,7 @@ def model_stage(a):
         return loss.detach()
 
     def run(arm, ids):
-        for k in SWITCHES:
-            os.environ.pop(k, None)
+        os.environ.pop(SWITCH, None)
         os.environ.update(ARMS[arm])
         for p in params:
             p.grad.zero_()
@@ -179,19 +184,18 @@ def model_stage(a):
                 rec["cos"] = K.grads_cos(params, ref)
             out["checks"].append(rec | {"row": i})
         del ref
-    for tokens in ROWS:
-        for group, i, arm, mine in schedule(tokens):
+    for tokens in LENGTHS:
+        for group, i, arm, mine, kinds in schedule(a.adapters, tokens):
             # Every pass starts from the same memory, empty but for the model, on a row that is not counted. So "new" costs an arm what a new row
-            # costs, on the same rows and from the same state as the other arms.
+            # costs, on the same rows and from the same state as the other arm.
             if K.CUDA:
                 torch.cuda.empty_cache()
             run(arm, rows["first"][0][:width(tokens)])
-            got = [run(arm, rows[tokens][r]) | {"tokens": tokens, "group": group, "pass": i, "row": r, "time": when} for when in TIMES for r in mine]
+            got = [run(arm, rows[tokens][r]) | {"tokens": tokens, "group": group, "pass": i, "row": r, "time": when} for when in kinds for r in mine]
             out["runs"] += got
             print("TRS_PASS " + json.dumps({"tokens": tokens, "group": group, "pass": i, "arm": arm,
-                                            **{when: [round(p["ms"], 1) for p in got if p["time"] == when] for when in TIMES}}), flush=True)
-    for k in SWITCHES:
-        os.environ.pop(k, None)
+                                            **{when: [round(p["ms"], 1) for p in got if p["time"] == when] for when in kinds}}), flush=True)
+    os.environ.pop(SWITCH, None)
     with open("/proc/self/status" if os.path.exists("/proc/self/status") else os.devnull) as f:
         out["host_ram"] = {k: v.strip() for k, _, v in (ln.partition(":") for ln in f) if k in ("VmHWM", "RssAnon", "RssFile", "RssShmem")}
     K.dump(a.out, f"model-{a.adapters}.json", out)                          # before the optimizer, whose state may not fit
@@ -217,7 +221,7 @@ def stamps(runs, arm):
 
 
 def clock(a):
-    """Every arm's own steps, both lengths together, against the floor. The rule is experts4bit-qlora's file, unchanged."""
+    """Each arm's own steps, both lengths together, against the floor. The rule is experts4bit-qlora's file, unchanged."""
     spec = importlib.util.spec_from_file_location("card_clock_timed", a.rule)
     rule = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rule)
@@ -238,51 +242,66 @@ def clock(a):
 # ---------------------------------------------------------------------------------------------------------------- reduce --
 
 def took(calls, layers, arm):
-    """Whether one run did what its arm means: every call of the step, and the tile heights the switches allow."""
+    """Whether one run did what its arm means: every call of the step, and the tile heights the switch allows."""
     fwd, bwd = calls["forward"], calls["backward"]
     n = {k: sum(v.values()) for k, v in (("forward", fwd), ("backward", bwd))}
     n["delta"] = sum(v for k, v in calls["delta"].items() if not k.startswith("adm_"))
     if n != {"forward": 4 * layers, "backward": 2 * layers, "delta": 4 * layers}:     # two projections, each forward again in the backward
         return False
-    return (bool(fwd.get("128")) if arm == "ship" else not fwd.get("128")) and (bool(bwd.get("64")) if arm == "both" else set(bwd) == {"32"})
+    return bool(fwd.get("128")) == (arm == "ship") and set(bwd) == {"32"}
 
 
-def defects(runs, tokens, layers, arms):
-    """Why these arms cannot be compared at one length, as a list; empty when they can."""
-    want = [(g, i, arm, r, when) for g, i, arm, mine in schedule(tokens) for when in TIMES for r in mine]
+def defects(runs, ad, tokens, layers):
+    """Why the arms cannot be compared at one length, as a list; empty when they can."""
+    want = [(g, i, arm, r, when) for g, i, arm, mine, kinds in schedule(ad, tokens) for when in kinds for r in mine]
     if [(p["group"], p["pass"], p["arm"], p["row"], p["time"]) for p in runs] != want:
         return [f"{len(runs)} runs, or not the registered rows, passes and order; {len(want)} registered"]
-    bad, mine = [], [p for p in runs if p["arm"] in arms]
-    if not all(K.finite(p[k]) and p[k] > 0 for p in mine for k in ("ms", "peak", "loss", "t")):
+    bad = []
+    if not all(K.finite(p[k]) and p[k] > 0 for p in runs for k in ("ms", "peak", "loss", "t")):
         bad.append("a time, a peak or a loss is not a finite number above 0")
-    if not all(took(p, layers, p["arm"]) for p in mine):
+    if not all(took(p, layers, p["arm"]) for p in runs):
         bad.append("a run did not take the tiles its arm means, or not every call")
     return bad
 
 
-def ratio(runs, x, y, when):
-    """``x`` over ``y``: each row's two runs of one kind, one from the way there and one from the way back. The rows are the sample, so the median and
-    its two halves are over rows. ``self_pair``: the way there over the way back, for each of the two."""
-    ms = {(p["arm"], p["row"], p["pass"] > 2): p["ms"] for p in runs if p["time"] == when}
-    rows = sorted({k[1] for k in ms})
-    r = [sum(ms[x, i, w] for w in (False, True)) / sum(ms[y, i, w] for w in (False, True)) for i in rows]
+def middle(x):
+    """The registered mean: a fifth of the values, rounded down, is cut from each side."""
+    k = int(TRIM * len(x))
+    return statistics.fmean(sorted(x)[k:len(x) - k])
+
+
+def by_row(runs, when):
+    """{(arm, row): its times of one kind, in the order they ran}"""
+    ms = {}
+    for p in runs:
+        if p["time"] == when:
+            ms.setdefault((p["arm"], p["row"]), []).append(p["ms"])
+    return ms
+
+
+def ratio(runs, when):
+    """``cap`` over ``ship``: for each row the mean of an arm's runs of one kind over the other's. The rows are the sample, so ``middle`` and its two halves
+    are over rows. ``self_pair``: an arm's first run of a row over its last."""
+    ms = by_row(runs, when)
+    rows = sorted({i for _, i in ms})
+    r = [statistics.fmean(ms["cap", i]) / statistics.fmean(ms["ship", i]) for i in rows]
     half = len(rows) // 2
-    return {"median": statistics.median(r), "halves": [statistics.median(r[:half]), statistics.median(r[half:])], "quartiles": statistics.quantiles(r)[::2],
-            "self_pair": {arm: statistics.median(ms[arm, i, False] / ms[arm, i, True] for i in rows) for arm in (x, y)}}
+    return {"middle": middle(r), "halves": [middle(r[:half]), middle(r[half:])], "quartiles": statistics.quantiles(r)[::2],
+            "self_pair": {arm: middle([ms[arm, i][0] / ms[arm, i][-1] for i in rows]) for arm in ARMS}}
 
 
 def one_side(r, limit):
-    """True under the bar, False over it, None when the median and its two halves do not agree."""
-    sides = {v <= limit for v in (r["median"], *r["halves"])}
+    """True under the bar, False over it, None when all rows and the two halves do not agree."""
+    sides = {v <= limit for v in (r["middle"], *r["halves"])}
     return sides.pop() if len(sides) == 1 else None
 
 
-def bar(reads, limit, base):
-    """``reads``: {dtype: {"new": ratio, "again": ratio}}, or None for a dtype that cannot be read. The two readings of a dtype have to agree, and the arm
-    it is read against (``base``) has to repeat itself in its repeats. One dtype that clearly fails is enough to fail the bar."""
+def bar(reads, limit):
+    """``reads``: {dtype: {"new": ratio, "again": ratio}}, or None for a dtype that cannot be read. The two readings of a dtype have to agree, and ``ship``
+    has to repeat itself in its repeats. One dtype that clearly fails is enough to fail the bar."""
     if set(reads) != set(DTYPES) or None in reads.values():
         return "UNTESTED"
-    sides = [{one_side(r[when], limit) for when in TIMES} if SELF_LO <= r["again"]["self_pair"][base] <= SELF_HI else {None} for r in reads.values()]
+    sides = [{one_side(r[when], limit) for when in TIMES} if SELF_LO <= r["again"]["self_pair"]["ship"] <= SELF_HI else {None} for r in reads.values()]
     if {False} in sides:
         return "FALSIFIED"
     return "HELD" if all(s == {True} for s in sides) else "UNTESTED"
@@ -293,45 +312,49 @@ def worst(outcomes):
     return next((o for o in ("FALSIFIED", "UNTESTED") if o in outcomes), "HELD")
 
 
-def same_answer(d, arm):
-    """X for one dtype: one loss a row in every run of ``ship`` and of ``arm``, and the gradient's cosine on the two check rows."""
+def same_answer(d):
+    """X for one dtype: one loss a row in every run of both arms, and the gradient's cosine on the two check rows."""
     losses = {}
     for p in d["runs"] + [c | {"tokens": "check"} for c in d["checks"]]:
         losses.setdefault((p["tokens"], p["row"]), {}).setdefault(p["arm"], set()).add(p["loss"])
-    cos = {arm_: [c.get("cos") for c in d["checks"] if c["arm"] == arm_ and "cos" in c] for arm_ in ("ship", arm)}
+    cos = {arm: [c.get("cos") for c in d["checks"] if c["arm"] == arm and "cos" in c] for arm in ARMS}
     if any(len(v["ship"]) != 1 for v in losses.values()) or [len(v) for v in cos.values()] != [CHECKS, CHECKS] \
             or not all(K.finite(c) for v in cos.values() for c in v) or min(cos["ship"]) < COS_BAR:
         return "UNTESTED"                                                   # ship does not repeat itself, or the check is not whole
-    return "HELD" if all(v[arm] == v["ship"] for v in losses.values()) and min(cos[arm]) >= COS_BAR else "FALSIFIED"
+    return "HELD" if all(v["cap"] == v["ship"] for v in losses.values()) and min(cos["cap"]) >= COS_BAR else "FALSIFIED"
 
 
-def peak_rise(d, arm):
-    """M for one dtype: the highest peak of ``arm`` on a row less ``ship``'s, the worst row of both lengths."""
+def peak_rise(d):
+    """M for one dtype: the highest peak of ``cap`` on a row less ``ship``'s, the worst row of both lengths."""
     top = {}
     for p in d["runs"]:
         k = p["tokens"], p["row"], p["arm"]
         top[k] = max(top.get(k, 0), p["peak"])
-    return max(v - top[n, i, "ship"] for (n, i, arm_), v in top.items() if arm_ == arm)
+    return max(v - top[n, i, "ship"] for (n, i, arm), v in top.items() if arm == "cap")
+
+
+def new_row(runs, arm):
+    """What a new row costs one arm, over its own repeats: the middle, how far it scatters from run to run and from row to row, and by place in a pass."""
+    new, again = ({i: v for (a, i), v in by_row(runs, when).items() if a == arm} for when in TIMES)
+    cost = {i: [x - statistics.fmean(again[i]) for x in v] for i, v in new.items()}
+    return {"ms": middle([statistics.fmean(v) for v in cost.values()]), "sd_run_to_run": statistics.fmean(statistics.variance(v) for v in cost.values()) ** 0.5,
+            "sd_row_to_row": statistics.stdev(statistics.fmean(v) for v in cost.values()),
+            "by_place": [statistics.median(x for i, v in cost.items() if i % PER == place for x in v) for place in range(PER)]}
 
 
 def report(d):
-    """No bar reads these: what a new row costs each arm, the backward rule over ``ship``, tile heights, and the ratios with an optimizer's step."""
+    """No bar reads these: what a new row costs each arm, tile heights, and the ratio with an optimizer's step."""
     out = {}
-    for n in ROWS:
+    for n in LENGTHS:
         runs = [p for p in d["runs"] if p["tokens"] == n]
         ms = {arm: {when: statistics.median(p["ms"] for p in runs if p["arm"] == arm and p["time"] == when) for when in TIMES} for arm in ARMS}
-        one = {"ms_median": ms, "new_row_ms": {}, "both_over_ship": {when: ratio(runs, "both", "ship", when) for when in TIMES},
-               "both_over_cap": {when: ratio(runs, "both", "cap", when) for when in TIMES}, "heights": {}, "loop_share": None}
-        for arm in ARMS:
-            got = {(p["row"], p["pass"], p["time"]): p["ms"] for p in runs if p["arm"] == arm}
-            one["new_row_ms"][arm] = statistics.median(got[r, i, "new"] - got[r, i, "again"] for r, i, when in got if when == "new")
-            one["heights"][arm] = {k: {h: sum(p[k].get(h, 0) for p in runs if p["arm"] == arm) for h in ("16", "32", "64", "128")} for k in ("forward", "backward")}
         ship = [p["delta"] for p in runs if p["arm"] == "ship"]
-        one["loop_share"] = sum(c.get("loop", 0) for c in ship) / sum(v for c in ship for k, v in c.items() if not k.startswith("adm_"))
+        out[str(n)] = {"ms_median": ms, "new_row": {arm: new_row(runs, arm) for arm in ARMS},
+                       "heights": {arm: {k: {h: sum(p[k].get(h, 0) for p in runs if p["arm"] == arm) for h in ("16", "32", "64", "128")} for k in ("forward", "backward")} for arm in ARMS},
+                       "loop_share": sum(c.get("loop", 0) for c in ship) / sum(v for c in ship for k, v in c.items() if not k.startswith("adm_"))}
         if d.get("optimizer_ms"):
             opt = statistics.median(d["optimizer_ms"])
-            one["with_optimizer"] = {f"1 step in {m}": {arm: (m * ms[arm]["new"] + opt) / (m * ms["ship"]["new"] + opt) for arm in ("cap", "both")} for m in (1, 4)}
-        out[str(n)] = one
+            out[str(n)]["with_optimizer"] = {f"1 step in {m}": (m * ms["cap"]["new"] + opt) / (m * ms["ship"]["new"] + opt) for m in (1, 4)}
     return out
 
 
@@ -348,35 +371,35 @@ def load(out, ad):
 
 
 def read(d, ad, clocks):
-    """Everything one dtype says: each bar's two ratios, X and M for each arm, and why something cannot be read."""
-    one = {"loop": d.get("loop"), "bars": {}, "X": {}, "M": {}, "why": []}
-    for name, (x, y, tokens, _) in BARS.items():
+    """Everything one dtype says: each bar's two ratios, X and M, and why something cannot be read."""
+    one = {"loop": d.get("loop"), "bars": {}, "X": "UNTESTED", "M": None, "why": []}
+    odd = (KeyError, TypeError, AttributeError, IndexError, ValueError, ZeroDivisionError)          # a statistics.StatisticsError is a ValueError
+    broken = {}
+    for n in LENGTHS:
         try:
-            runs = [p for p in d["runs"] if p["tokens"] == tokens]
-            why = defects(runs, tokens, d["layers"], (x, y))
-            why += [f"the card's clock during {arm}'s steps: {clocks.get(f'{ad}/{arm}', {}).get('verdict')}" for arm in (x, y)
-                    if clocks.get(f"{ad}/{arm}", {}).get("verdict") != "PASS"]
-            one["bars"][name] = None if why else {when: ratio(runs, x, y, when) for when in TIMES}
-        except (KeyError, TypeError, AttributeError, IndexError, ValueError) as e:
-            one["bars"][name], why = None, [f"cannot be read: {type(e).__name__}: {e}"]
+            broken[n] = defects([p for p in d["runs"] if p["tokens"] == n], ad, n, d["layers"])
+        except odd as e:
+            broken[n] = [f"cannot be read: {type(e).__name__}: {e}"]
+    for name, (n, _) in BARS.items():
+        why = broken[n] + [f"the card's clock during {arm}'s steps: {clocks.get(f'{ad}/{arm}', {}).get('verdict')}" for arm in ARMS
+                           if clocks.get(f"{ad}/{arm}", {}).get("verdict") != "PASS"]
+        one["bars"][name] = None if why else {when: ratio([p for p in d["runs"] if p["tokens"] == n], when) for when in TIMES}
         one["why"] += [f"{ad} {name}: {w}" for w in why]
-    for arm in ("cap", "both"):
+    if not any(broken.values()):
         try:
-            whole = not any(defects([p for p in d["runs"] if p["tokens"] == n], n, d["layers"], ("ship", arm)) for n in ROWS)
-            one["X"][arm] = same_answer(d, arm) if whole else "UNTESTED"
-            one["M"][arm] = peak_rise(d, arm) if whole else None
-        except (KeyError, TypeError, AttributeError, IndexError, ValueError):
-            one["X"][arm], one["M"][arm] = "UNTESTED", None
+            one["X"], one["M"] = same_answer(d), peak_rise(d)
+        except odd as e:
+            one["why"].append(f"{ad} X: the gradient check cannot be read: {type(e).__name__}: {e}")
     try:
         one["reported"] = report(d)
-    except (KeyError, TypeError, AttributeError, IndexError, ValueError, ZeroDivisionError, statistics.StatisticsError) as e:
+    except odd as e:
         one["reported"] = f"cannot be read: {type(e).__name__}: {e}"
     return one
 
 
 def reduce(a):
     v = {"outcome": "READ", "why": [], "bars": {}, "dtypes": {}}
-    with open(os.path.join(a.out, "gate-forward", "gate.json")) as f:
+    with open(os.path.join(a.out, "gate", "gate.json")) as f:
         v["kernel_ratio"] = kernel_ratio(json.load(f))
     try:
         with open(os.path.join(a.out, "clock.json")) as f:
@@ -390,16 +413,14 @@ def reduce(a):
         else:
             v["dtypes"][ad] = read(d, ad, clocks)
             v["why"] += v["dtypes"][ad].pop("why")
+    ones = v["dtypes"].values()
     whole = set(v["dtypes"]) == set(DTYPES)
-    for name, (_, base, _, limit) in BARS.items():
-        v["bars"][name] = bar({ad: one["bars"][name] for ad, one in v["dtypes"].items()}, limit, base)
-    for arm in ("cap", "both"):
-        v["bars"][f"X_{arm}"] = worst(one["X"][arm] for one in v["dtypes"].values()) if whole else "UNTESTED"
-        rises = [one["M"][arm] for one in v["dtypes"].values()]
-        v["bars"][f"M_{arm}"] = "UNTESTED" if not whole or None in rises else "HELD" if max(rises) <= PEAK_BAR else "FALSIFIED"
-    held = lambda *names: all(v["bars"][n] == "HELD" for n in names)                                # noqa: E731
-    v["licences"] = {"cap": held("C4", "C2", "X_cap", "M_cap")}             # decided without B4 or any run of ``both``
-    v["licences"]["rule"] = v["licences"]["cap"] and held("B4", "X_both", "M_both")
+    for name, (_, limit) in BARS.items():
+        v["bars"][name] = bar({ad: one["bars"][name] for ad, one in v["dtypes"].items()}, limit)
+    v["bars"]["X"] = worst(one["X"] for one in ones) if whole else "UNTESTED"
+    rises = [one["M"] for one in ones]
+    v["bars"]["M"] = "UNTESTED" if not whole or None in rises else "HELD" if max(rises) <= PEAK_BAR else "FALSIFIED"
+    v["licensed"] = set(v["bars"].values()) == {"HELD"}
     K.dump(a.out, "verdict.json", v)
     print("TRS_VERDICT " + json.dumps(v, indent=1), flush=True)
     return 41 if "UNTESTED" in v["bars"].values() else 0
@@ -407,7 +428,7 @@ def reduce(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=("gates", "model", "clock", "reduce"))
+    ap.add_argument("stage", choices=("gate", "model", "clock", "reduce"))
     ap.add_argument("--out", required=True)
     ap.add_argument("--model")
     ap.add_argument("--data")
@@ -415,7 +436,7 @@ def main(argv=None):
     ap.add_argument("--adapters", choices=DTYPES)
     ap.add_argument("--smoke", action="store_true")
     a = ap.parse_args(argv)
-    return {"gates": gates, "model": model_stage, "clock": clock, "reduce": reduce}[a.stage](a)
+    return {"gate": gate, "model": model_stage, "clock": clock, "reduce": reduce}[a.stage](a)
 
 
 if __name__ == "__main__":
