@@ -1,0 +1,34 @@
+[22:39:39] CARD 2.8.0+cu128 (12, 0) NVIDIA GeForce RTX 5090
+[22:40:11] AT gnf4=f1a9e52e86abe342ea74467391ec5acaef86a07b kernel=de482f74183516e0ef940a89d2d5bd3166fd51df e4b=5a33e45f599bf93c31d3d7efb13b821bde44b426 package=95f35d24363353ac4e74d829f3c0d3f00df58cfd
+[22:40:11] TRIAL: does all of it run on this box? The old body is compared with itself at most, and no time is told
+[22:41:02] STARTED: the trial passed
+[22:41:33] TESTS rc=0 326 passed, 464 deselected in 29.22s
+[22:41:33] single calls
+OLN_CALL {"adapters": "bf16", "rows": 65536, "hot": 0.7, "proj": "gate_up", "widest": 5734, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 167.05, "new": 80.75}
+OLN_CALL {"adapters": "bf16", "rows": 65536, "hot": 0.7, "proj": "down", "widest": 5734, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 121.87, "new": 78.99}
+OLN_CALL {"adapters": "bf16", "rows": 65536, "hot": 0.9, "proj": "gate_up", "widest": 7372, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 167.12, "new": 80.65}
+OLN_CALL {"adapters": "bf16", "rows": 65536, "hot": 0.9, "proj": "down", "widest": 7372, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 122.02, "new": 78.82}
+OLN_CALL {"adapters": "bf16", "rows": 131072, "hot": 0.7, "proj": "gate_up", "widest": 11468, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 288.25, "new": 81.07}
+OLN_CALL {"adapters": "bf16", "rows": 131072, "hot": 0.7, "proj": "down", "widest": 11468, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 199.77, "new": 79.63}
+OLN_CALL {"adapters": "bf16", "rows": 131072, "hot": 0.9, "proj": "gate_up", "widest": 14745, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 287.24, "new": 81.24}
+OLN_CALL {"adapters": "bf16", "rows": 131072, "hot": 0.9, "proj": "down", "widest": 14745, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 199.29, "new": 78.9}
+OLN_CALL {"adapters": "fp32", "rows": 65536, "hot": 0.7, "proj": "gate_up", "widest": 5734, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 208.91, "new": 89.63}
+OLN_CALL {"adapters": "fp32", "rows": 65536, "hot": 0.7, "proj": "down", "widest": 5734, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 177.36, "new": 89.69}
+OLN_CALL {"adapters": "fp32", "rows": 65536, "hot": 0.9, "proj": "gate_up", "widest": 7372, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 209.68, "new": 90.05}
+OLN_CALL {"adapters": "fp32", "rows": 65536, "hot": 0.9, "proj": "down", "widest": 7372, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 176.19, "new": 89.57}
+OLN_CALL {"adapters": "fp32", "rows": 131072, "hot": 0.7, "proj": "gate_up", "widest": 11468, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 366.27, "new": 91.22}
+OLN_CALL {"adapters": "fp32", "rows": 131072, "hot": 0.7, "proj": "down", "widest": 11468, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 299.95, "new": 89.53}
+OLN_CALL {"adapters": "fp32", "rows": 131072, "hot": 0.9, "proj": "gate_up", "widest": 14745, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 363.61, "new": 90.71}
+OLN_CALL {"adapters": "fp32", "rows": 131072, "hot": 0.9, "proj": "down", "widest": 14745, "old_repeats": [true, true, true, true], "same": [true, true, true, true], "old": 300.89, "new": 89.73}
+[22:43:55] CALLS done
+[22:43:55] a tiny model's steps, deterministic mode
+OLN_STRICT {"GRADS": "UNTESTED", "strict": {"2048": {"tensors": 9, "changed": [], "not_repeated": [], "loop_calls": [8, 8, 8]}}, "strict_defect": "4096 tokens: steps missing, out of order, or without their gradients"}
+OLN_STRICT {"GRADS": "HELD", "strict": {"2048": {"tensors": 9, "changed": [], "not_repeated": [], "loop_calls": [8, 8, 8]}, "4096": {"tensors": 9, "changed": [], "not_repeated": [], "loop_calls": [8, 8, 8]}}}
+[22:44:07] fetch Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[22:53:14] training steps, deterministic mode
+OLN_STRICT {"GRADS": "UNTESTED", "strict": {"2048": {"tensors": 193, "changed": [], "not_repeated": [], "loop_calls": [58, 58, 58]}}, "strict_defect": "4096 tokens: steps missing, out of order, or without their gradients"}
+OLN_STRICT {"GRADS": "HELD", "strict": {"2048": {"tensors": 193, "changed": [], "not_repeated": [], "loop_calls": [58, 58, 58]}, "4096": {"tensors": 193, "changed": [], "not_repeated": [], "loop_calls": [192, 192, 192]}}}
+[22:56:38] training steps, as shipped
+OLN_STEPS {"tokens": 2048, "lm4-old0": 8.14, "lm4-new1": 6.47, "lm4-new2": 6.4, "lm4-old3": 7.98, "lm4-new4": 5.77, "lm4-old5": 7.76, "lm4-old6": 7.73, "lm4-new7": 5.87, "lm4-old8": 7.85, "lm4-new9": 5.78, "lm4-new10": 6.18, "lm4-old11": 8.1, "lm1-new12": 5.74, "lm1-new13": 5.57, "calls": {"loop": 56, "padded_bucketed": 136, "adm_byte_refused": 56}}
+OLN_STEPS {"tokens": 4096, "lm4-old14": 27.76, "lm4-new15": 12.46, "lm4-new16": 12.26, "lm4-old17": 28.72, "lm4-new18": 11.97, "lm4-old19": 27.77, "lm4-old20": 28.13, "lm4-new21": 13.55, "lm4-old22": 28.07, "lm4-new23": 14.26, "lm4-new24": 12.24, "lm4-old25": 27.81, "lm1-new26": 9.46, "lm1-new27": 9.81, "calls": {"loop": 192, "adm_byte_refused": 192}}
+OLN_VERDICT {"BITS": "HELD", "PEAK": "HELD", "CALLS": "HELD", "GRADS": "HELD", "LOOP": "HELD", "STEP_4096": "HELD", "STEP_2048": "HELD", "STEP_TIME": "HELD", "STEP_PEAK": "HELD", "may_merge": true}

@@ -245,7 +245,7 @@ jobs:
 
       # The loop-node lane's box script on a CPU, its runner and its verdict rule (#623). No reading comes from here.
       - name: loop-node kit (CPU)
-        run: cd bench/loop-node && PYTHONPATH=../../kernel python -m pytest test_oln.py test_oln_run.py -q
+        run: cd bench/loop-node && PYTHONPATH=../../kernel python -m pytest test_oln.py test_oln_run.py test_oln_receipts.py -q
 
       # The device-routes lane's box script on a CPU, and its verdict rule (#596). No reading comes from here.
       - name: device-routes kit (CPU)
