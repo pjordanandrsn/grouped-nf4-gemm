@@ -65,8 +65,8 @@ def main(d, rule, data=None):
     with open(os.path.join(d, "gate", "gate.json"), "w") as f:
         json.dump({"lengths": {"4096": [{"height": h, "ms": ms} for h, ms in ((64, 0.85), (128, 1.0))]}}, f)
     took = {}
-    for ad in T.DTYPES:                                                     # so few bytes that some delta calls take the per-expert loop, whatever the dtype
-        os.environ["NF4_QLORA_PAD_BYTES_LIMIT"] = str(PADDED * 3 * B.HID * T.DTYPE[ad].itemsize)
+    os.environ["NF4_QLORA_PAD_BYTES_LIMIT"] = str(PADDED * 3 * B.HID * 4)    # so few that some delta calls take the per-expert loop. A smoke model is fp32
+    for ad in T.DTYPES:
         t = time.time()
         DECODED.clear()                                                     # another load may reuse the first one's addresses
         T.main(["model", "--out", d, "--model", ck, "--data", data, "--adapters", ad, "--smoke"])
@@ -95,7 +95,7 @@ def main(d, rule, data=None):
             assert not bad, (ad, n, bad)
         assert T.same_answer(m) == "HELD"                                   # the stand-in's output has no tiles, so the arms must agree
         seen[ad] = {n: {k: v for k, v in x.items() if k in ("heights", "price", "loop_share")} for n, x in T.report(m).items()}
-        assert 0 < seen[ad]["4096"]["loop_share"] < 1 and m["loop"]["body"]
+        assert 0 < seen[ad]["4096"]["loop_share"] < 1 and m["loop"]["body"], (ad, seen[ad])
         with open(os.path.join(d, f"model-{ad}.json"), "w") as f:
             json.dump(m, f)
     with open(os.path.join(d, "clock.json"), "w") as f:

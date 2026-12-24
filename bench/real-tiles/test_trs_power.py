@@ -176,3 +176,13 @@ def test_every_outcome_has_a_licence_row():
     table = [ln for ln in PAGE[PAGE.index("## What follows"):].splitlines() if ln.startswith("|")]
     for word in ("BITS_CHANGED", "STOPPED_EARLY", "C4 FALSIFIED", "C2 or M FALSIFIED", "X FALSIFIED", "C4, C2, X and M HELD", "UNTESTED", "STOPPED_AFTER_BF16", "No verdict"):
         assert any(word in ln.split("|")[1] for ln in table), word
+
+
+def test_the_time_estimate():
+    """BKA's steps and the dearer new rows, 445 s of loading and reading back around them as in that lane, 5 minutes of set-up and checks, and 61 GB over the link."""
+    ms = 445e3 + 300e3
+    for ad in T.DTYPES:
+        step, new = float(np.median(P.steps(ad))), P.STACKS * float(P.price(P.DTH, ad).mean())
+        ms += T.CHECKS * len(T.CHECK_ARMS) * 1.5 * step + sum(sum(len(todo) for _, todo in T.schedule(ad, n)) * step * n / 4096 + T.rows_of(ad, n) * new for n in T.LENGTHS)
+    minutes = [round(ms / 6e4 + 61e9 * 8 / rate / 60) for rate in (1e9, 5e8)]
+    assert "Estimate: {} minutes at 1 Gbit/s, {} at 500 Mbit/s, the slowest link asked for.".format(*minutes) in FLAT

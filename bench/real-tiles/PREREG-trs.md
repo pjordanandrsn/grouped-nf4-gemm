@@ -33,8 +33,8 @@ In training every row is new, and with fp32 adapters a new row costs more: an fp
 - **Host memory: at least 72 GiB,** the machine's or the container's own limit. Where lane TC1 loaded this model onto the card, the peak was 60.3 GiB at most, on hosts with 108 GiB or more.
 - **The card's clock:** experts4bit-qlora's rule for timed steps (`bench/common/card_clock_timed.py`), at least 575 W and at least 2,700 MHz under load before the install, and the same floor inside each arm's own timed steps.
 - **Text:** the 1,200 examples of experts4bit-qlora's lane tp4, joined. The run uses 188,416 of their 192,652 tokens, none twice.
-- **Limits:** one started box, one run, **$2.50 in total**, an estimated 26 to 41 minutes by the speed of the link. **A box has started once its install is done.** One that is refused or fails before that has read nothing, and may be
-  replaced under the registered retry ids.
+- **Limits:** one started box, one run, **$2.50 in total**. Estimate: 36 minutes at 1 Gbit/s, 44 at 500 Mbit/s, the slowest link asked for. **A box has started once its install is done.** One that is refused or fails before that has
+  read nothing, and may be replaced under the registered retry ids.
 
 `trs_run.sh`, in this order. A step that fails ends the run:
 
