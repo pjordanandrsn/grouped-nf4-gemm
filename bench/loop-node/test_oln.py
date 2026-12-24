@@ -86,6 +86,19 @@ def test_a_whole_run_in_which_every_bar_holds(tmp_path):
         "tensors": 3, "changed": [], "not_repeated": [], "loop_calls": [50, 50, 50]}
     assert set(v["steps"]["2048"]["peak_with_update"]) == {"lm4-old", "lm4-new", "lm1-new"}
     assert [v["steps"][t]["old_peak_over_ofp"] for t in ("2048", "4096")] == [1.0, 1.0] and v["tests_passed"]
+    doc = _steps()
+    for r in doc["warm"]:
+        r["peak_requested"] *= {("lm4", "old"): 2, ("lm4", "new"): 3}.get((r["loop"], r["arm"]), 1)
+    assert [s["old_peak_over_ofp"] for s in _reduce(tmp_path, _calls(), doc)[1]["steps"].values()] == [2.0, 2.0]
+
+
+def test_the_cards_tests_have_not_passed_unless_the_runner_says_so(tmp_path):
+    for name, doc in (("calls", _calls()), ("steps", _steps()), ("strict", _strict())):
+        (tmp_path / f"{name}.json").write_text(json.dumps(doc))
+    (tmp_path / "tests.log").write_text("450 passed\n")
+    assert X.main(["reduce", "--out", str(tmp_path), "--tests", str(tmp_path / "tests.log")]) == 41
+    v = json.loads((tmp_path / "verdict.json").read_text())
+    assert v["BITS"] == "UNTESTED" and v["GRADS"] == "HELD" and not v["may_merge"]
 
 
 @pytest.mark.parametrize("calls,steps,bar,want", [
@@ -260,6 +273,11 @@ def test_a_damaged_strict_file_reads_nothing(tmp_path, how):
     assert rc == 41 and v["GRADS"] == "UNTESTED" and not v["may_merge"] and v["STEP_TIME"] == "HELD"
 
 
+def test_steps_that_all_lack_the_same_gradient_say_nothing(tmp_path):
+    rc, v = _reduce(tmp_path, _calls(), _steps(), strict=_strict(new=("g",), again=("g",)) | {"names": NAMES + ["more"]})
+    assert rc == 41 and v["GRADS"] == "UNTESTED" and "without their gradients" in v["strict_defect"]
+
+
 @pytest.mark.parametrize("how", ["missing", "no field"])
 def test_a_changed_gradient_at_the_first_length_stands_whatever_the_second_lacks(tmp_path, how):
     doc = _strict(new=("x", "h"))
@@ -403,6 +421,22 @@ def test_the_calls_stage_runs_both_bodies_and_sees_a_fault_in_either(tmp_path, m
     assert len(doc["cells"]) == 4 and all(c["same"][0] == (fault is None) and all(c["old_repeats"]) for c in doc["cells"])
     assert all(r["calls"] == X.LOOPED for c in doc["cells"] for r in c["timed"])
     assert Q._lora_delta_grouped_loop is X.put.new
+
+
+@pytest.mark.parametrize("wavers", [False, True])
+def test_a_change_in_the_calls_is_confirmed_by_a_third_run_of_old(tmp_path, monkeypatch, wavers):
+    """``new`` differs in every cell. Where ``old`` then differs from its own first run as well, no bit is known to have changed."""
+    monkeypatch.setenv("NF4_QLORA_PAD_BYTES_LIMIT", "1")
+    monkeypatch.setattr(X, "ROWS", (65536,))
+    monkeypatch.setattr(X, "HOT", (0.9,))
+    seen, real, at = [], Q._lora_delta_loop_reference, X.at
+    monkeypatch.setattr(X, "at", lambda *a: (seen.append(a), at(*a)))
+    monkeypatch.setattr(Q, "_lora_delta_loop_reference", lambda *a: real(*a) * (1.05 if wavers and seen[-1][0] == "bits" and seen.count(seen[-1]) == 3 else 1))
+    X.put.new = lambda *a: NEW(*a) * 1.05
+    assert X.main(["calls", "--out", str(tmp_path), "--smoke"]) == (0 if wavers else 40)
+    cells = json.loads((tmp_path / "calls.json").read_text())["cells"]
+    assert len(cells) == 4 and all(c["old_repeats"][0] == (not wavers) and not c["same"][0] for c in cells)
+    assert [a[-1] for a in seen if a[0] == "bits"] == ["old", "old", "new", "old"] * 4
 
 
 def test_an_old_body_that_changes_from_call_to_call_is_seen_not_to_repeat(tmp_path, monkeypatch):
@@ -552,6 +586,14 @@ def test_the_strict_steps_compare_from_the_same_weights(monkeypatch, tmp_path, n
     assert all(x[6] == "1" for x in steps)
     v = X.read_strict(json.loads((tmp_path / "strict.json").read_text()))
     assert v["GRADS"] == verdict and all(s["changed"] == (["b"] if nudge else []) for s in v["strict"].values())
+
+
+def test_strict_steps_that_do_not_repeat_are_no_crash(monkeypatch, tmp_path):
+    """The runner reads any code but 0 and 40 as one. The reducer says UNTESTED."""
+    lane = _Lane()
+    lane.nudge = {("old", 0): None}
+    assert _lane(monkeypatch, tmp_path, "strict", lane) == 0
+    assert X.read_strict(json.loads((tmp_path / "strict.json").read_text()))["GRADS"] == "UNTESTED"
 
 
 def test_a_crash_at_the_second_length_keeps_the_strict_steps_of_the_first(monkeypatch, tmp_path):

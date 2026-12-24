@@ -163,6 +163,7 @@ def test_tests_that_fail_for_another_reason_still_let_the_steps_be_read(fail, tm
     rc, calls, summary = _run(tmp_path, fail)
     assert rc == 19 and all(f"oln_box.py {stage}" in calls for stage in ("calls", "tiny", "strict", "step")) and "--tests-rc 1" in calls
     assert (tmp_path / "tc1" / "verdict.json").exists() and "A BIT CHANGED" not in summary
+    assert "the loop's tests did not all pass on this card" in summary
 
 
 @pytest.mark.parametrize("fail,last", [("calls", "OLN_AT time two"), ("tiny", "OLN_AT tiny two"), ("strict", "OLN_AT strict two"), ("step", "OLN_AT step three")])

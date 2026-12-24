@@ -377,7 +377,7 @@ def reduce(a):
     if v["tiny"]["GRADS"] == "FALSIFIED" or any(x["gradients"] == "other bits" for x in v["steps"].values()):
         v["GRADS"] = "FALSIFIED"                                             # as shipped: old repeated itself in every block, and new did not match it
     bars = {k: x for k, x in v.items() if k.isupper()}
-    v["may_merge"] = v["tests_passed"] and all(bars[k] == "HELD" for k in MERGE)
+    v["may_merge"] = all(bars[k] == "HELD" for k in MERGE)
     dump(a.out, "verdict.json", v)
     print("OLN_VERDICT " + json.dumps(bars | {"may_merge": v["may_merge"]}), flush=True)
     return 40 if "FALSIFIED" in (bars["BITS"], bars["GRADS"]) else 41 if "UNTESTED" in bars.values() else 0
