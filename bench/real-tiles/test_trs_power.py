@@ -81,13 +81,14 @@ def test_the_power_table():
         if len(c) == 7 and c[1][:2] == "0.":
             limit = {"C4 (0.985)": 0.985, "B4 (0.99)": 0.99}.get(c[0], limit)
             rows[limit, float(c[1].split(",")[0])] = [float(x) for x in c[2:]]
-    assert len(rows) == 9
+    assert len(rows) == 6 and {bar for bar, _ in rows} == {0.985, 0.99}
     for (bar, true), shown in rows.items():
         got = [_got(bar, true, p) for p in PRICES]
         assert shown == [round(100 * g["HELD"], 1) for g in got], (bar, true)
-        if true < bar:
-            assert all(g["FALSIFIED"] == 0 for g in got)
-            assert all(abs(_got(bar, true, p, 5)["HELD"] - g["HELD"]) <= 0.05 for p, g in zip(PRICES, got))
+        assert all(g["FALSIFIED"] == 0 for g in got)
+        assert all(abs(_got(bar, true, p, 5)["HELD"] - g["HELD"]) <= 0.05 for p, g in zip(PRICES, got))
+    on = max(_got(bar, bar, p)["HELD"] for bar in (0.985, 0.99) for p in PRICES)
+    assert f"on a bar reads HELD in at most {100 * on:.1f} % of the runs" in FLAT
     for bar in (0.985, 0.99):
         over = [_got(bar, round(bar + 0.001, 3), p) for p in PRICES]
         assert max(g["HELD"] for g in over) == 0 and min(g["FALSIFIED"] for g in over) >= 0.98
