@@ -2305,6 +2305,32 @@ _dgrad_nf4_grouped_launch = prebind(_dgrad_nf4_grouped)
 # not a fidelity one: a re-sweep on a rented card can change speed, never results.
 _DGRAD_DEFAULT = (32, 64, 64, 2)  # BLOCK_M, BLOCK_N, BLOCK_K, num_warps
 
+#: What one M-tile of the input-gradient kernel costs, by BLOCK_M, for ``GNF4_DGRAD_TILE_RULE=cost``: the instructions its two warps
+#: issue in the compiled code (sm_120, triton 3.4.0, Qwen3-30B-A3B's gate_up; ``down`` and sm_86 have the same ratio within 2 %). A
+#: count, not a timing: ``bench/dgrad-tiles/tile_cost.py`` makes it and says why 128 rows and other warp counts are not here. Timed on an
+#: RTX 5090, a 64-row tile costs 1.52 to 1.60 of a 32-row one, not 1.36 (lane DTH, whose bar at 4,096 tokens failed: the rule stays off).
+_DGRAD_TILE_COST = {32: 36374, 64: 49646}
+#: Input-gradient launches by the M-tile height they took.
+DGRAD_BM_STATS = {32: 0, 64: 0}
+
+
+def _dgrad_config(sizes):
+    """The launch config for host ``sizes``. ``GNF4_DGRAD_TILE_RULE=fixed`` (the default): :data:`_DGRAD_DEFAULT`, tiles of 32 rows.
+    ``cost``: 64 rows where those tiles cost less in total than tiles of 32 (:data:`_DGRAD_TILE_COST`), the rest unchanged."""
+    rule = os.environ.get("GNF4_DGRAD_TILE_RULE", "fixed").strip().lower()
+    if rule not in ("fixed", "cost"):
+        raise ValueError(f"GNF4_DGRAD_TILE_RULE={rule!r}: expected fixed | cost")
+    if rule == "fixed":
+        return _DGRAD_DEFAULT
+    memo = _PREBIND and type(sizes) is list    # as _prefill_block_m_cost: one grouping's two calls share the answer
+    config = _BLOCK_M_FAST.get((sizes,), "dgrad") if memo else None
+    if config is None:
+        cost = {h: c * sum(-(-int(r) // h) for r in sizes) for h, c in _DGRAD_TILE_COST.items()}
+        config = (min(cost, key=cost.get),) + _DGRAD_DEFAULT[1:]
+        if memo:
+            _BLOCK_M_FAST.put((sizes,), "dgrad", config)
+    return config
+
 
 def dgrad_eligible(grad_out, B, absmax, block_k: int = 64):
     """None if this problem can take the dgrad kernel, else the reason it cannot.
@@ -2340,9 +2366,8 @@ def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None, tile
     exactly as the forward does, so this preserves the "packed bytes are the only
     residency" property that a whole-stack dequantize would spend.
 
-    ``config`` overrides ``(BLOCK_M, BLOCK_N, BLOCK_K, num_warps)``; see
-    ``_DGRAD_DEFAULT`` for where the default came from. Benchmark support — the
-    output does not depend on it.
+    ``config`` overrides ``(BLOCK_M, BLOCK_N, BLOCK_K, num_warps)``; without it :func:`_dgrad_config` decides. Benchmark support —
+    the output does not depend on it, except on sm_90 at 4 or more warps with 64 or more rows, where Triton multiplies another way.
 
     ``tiles`` is a prebuilt device table ``(t_row0, t_rows, t_group)`` for this ``BLOCK_M`` and takes the place of ``sizes``, which
     is then not read. Tiles of 0 rows write nothing.
@@ -2358,13 +2383,14 @@ def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None, tile
             f"(got device '{dev.type}'). The CPU-checkable equivalent is "
             f"grad_out @ dequant_ref(packed, absmax, N, K) per group."
         )
-    block_m, block_n, block_k, warps = config or _DGRAD_DEFAULT
+    block_m, block_n, block_k, warps = config or (_dgrad_config(sizes) if tiles is None else _DGRAD_DEFAULT)
     why = dgrad_eligible(grad_out, B, absmax, block_k)
     if why is not None:
         raise ValueError(
             f"dgrad_4bit_grouped cannot run this problem: {why}. Callers that can "
             "fall back should check dgrad_eligible() first rather than catching this."
         )
+    DGRAD_BM_STATS[block_m] = DGRAD_BM_STATS.get(block_m, 0) + 1
     t_row0, t_rows, t_group = tiles if tiles is not None else build_group_tiles(sizes, block_m, dev)
     # Same boundary conversion as the forward's: a CUDA tensor passes through,
     # anything host (list or CPU tensor) converts once through a pinned

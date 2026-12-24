@@ -1,0 +1,489 @@
+{
+ "runs": 20000,
+ "noise": {
+  "512": {
+   "bf16": {
+    "r2": 0.8894711793226449,
+    "sd": {
+     "own": 0.01533888113184006,
+     "shared": 0.005077400835723655
+    }
+   },
+   "fp32": {
+    "r2": 0.960708088787057,
+    "sd": {
+     "own": 0.0257661355551523,
+     "shared": 0.005175204547050722
+    }
+   }
+  },
+  "4096": {
+   "bf16": {
+    "r2": 0.026820557212166585,
+    "sd": {
+     "own": 0.003225200335072463,
+     "shared": 0.0031821416440889973
+    }
+   },
+   "fp32": {
+    "r2": 0.00037399659735737334,
+    "sd": {
+     "own": 0.0037727616008454584,
+     "shared": 0.003772008815298547
+    }
+   }
+  }
+ },
+ "outcomes": [
+  {
+   "noise_of": 512,
+   "routing": "own",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.0,
+   "HELD": 0.3249,
+   "FALSIFIED": 0.0429,
+   "UNTESTED": 0.6322
+  },
+  {
+   "noise_of": 512,
+   "routing": "own",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.003,
+   "HELD": 0.28505,
+   "FALSIFIED": 0.08035,
+   "UNTESTED": 0.6346
+  },
+  {
+   "noise_of": 512,
+   "routing": "own",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.02,
+   "HELD": 0.0002,
+   "FALSIFIED": 0.36585,
+   "UNTESTED": 0.63395
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.0,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.003,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.006,
+   "HELD": 0.99945,
+   "FALSIFIED": 0.00055,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.015,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.02,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.0,
+   "HELD": 0.9885,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0115
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.003,
+   "HELD": 0.98605,
+   "FALSIFIED": 0.00215,
+   "UNTESTED": 0.0118
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.006,
+   "HELD": 0.9099,
+   "FALSIFIED": 0.0797,
+   "UNTESTED": 0.0104
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.015,
+   "HELD": 5e-05,
+   "FALSIFIED": 0.9896,
+   "UNTESTED": 0.01035
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.02,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9897,
+   "UNTESTED": 0.0103
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.0,
+   "HELD": 0.85545,
+   "FALSIFIED": 0.00315,
+   "UNTESTED": 0.1414
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.003,
+   "HELD": 0.82915,
+   "FALSIFIED": 0.03175,
+   "UNTESTED": 0.1391
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.006,
+   "HELD": 0.6588,
+   "FALSIFIED": 0.2011,
+   "UNTESTED": 0.1401
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.015,
+   "HELD": 0.0051,
+   "FALSIFIED": 0.85805,
+   "UNTESTED": 0.13685
+  },
+  {
+   "noise_of": 512,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.02,
+   "HELD": 0.0,
+   "FALSIFIED": 0.8625,
+   "UNTESTED": 0.1375
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.0,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.003,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.006,
+   "HELD": 0.99995,
+   "FALSIFIED": 5e-05,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.015,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 1,
+   "bar": 1.01,
+   "true": 1.02,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.0,
+   "HELD": 0.99965,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.00035
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.003,
+   "HELD": 0.99925,
+   "FALSIFIED": 0.0003,
+   "UNTESTED": 0.00045
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.006,
+   "HELD": 0.9654,
+   "FALSIFIED": 0.03435,
+   "UNTESTED": 0.00025
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.015,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99955,
+   "UNTESTED": 0.00045
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 2,
+   "bar": 1.01,
+   "true": 1.02,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9994,
+   "UNTESTED": 0.0006
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.0,
+   "HELD": 0.9735,
+   "FALSIFIED": 0.0005,
+   "UNTESTED": 0.026
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.003,
+   "HELD": 0.9646,
+   "FALSIFIED": 0.0123,
+   "UNTESTED": 0.0231
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.006,
+   "HELD": 0.83995,
+   "FALSIFIED": 0.13625,
+   "UNTESTED": 0.0238
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.015,
+   "HELD": 0.0013,
+   "FALSIFIED": 0.979,
+   "UNTESTED": 0.0197
+  },
+  {
+   "noise_of": 4096,
+   "routing": "shared",
+   "times": 3,
+   "bar": 1.01,
+   "true": 1.02,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9775,
+   "UNTESTED": 0.0225
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 1,
+   "bar": 0.97,
+   "true": 0.95,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 1,
+   "bar": 0.97,
+   "true": 0.96,
+   "HELD": 1.0,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 1,
+   "bar": 0.97,
+   "true": 0.98,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 1,
+   "bar": 0.97,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 1.0,
+   "UNTESTED": 0.0
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 2,
+   "bar": 0.97,
+   "true": 0.95,
+   "HELD": 0.9998,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0002
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 2,
+   "bar": 0.97,
+   "true": 0.96,
+   "HELD": 0.9995,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0005
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 2,
+   "bar": 0.97,
+   "true": 0.98,
+   "HELD": 0.0,
+   "FALSIFIED": 0.99985,
+   "UNTESTED": 0.00015
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 2,
+   "bar": 0.97,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 0.9995,
+   "UNTESTED": 0.0005
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 3,
+   "bar": 0.97,
+   "true": 0.95,
+   "HELD": 0.9717,
+   "FALSIFIED": 0.0,
+   "UNTESTED": 0.0283
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 3,
+   "bar": 0.97,
+   "true": 0.96,
+   "HELD": 0.97265,
+   "FALSIFIED": 0.0002,
+   "UNTESTED": 0.02715
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 3,
+   "bar": 0.97,
+   "true": 0.98,
+   "HELD": 0.0,
+   "FALSIFIED": 0.97205,
+   "UNTESTED": 0.02795
+  },
+  {
+   "noise_of": 4096,
+   "routing": "own",
+   "times": 3,
+   "bar": 0.97,
+   "true": 0.99,
+   "HELD": 0.0,
+   "FALSIFIED": 0.97105,
+   "UNTESTED": 0.02895
+  }
+ ]
+}
