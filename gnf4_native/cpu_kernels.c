@@ -75,6 +75,10 @@
 
 #ifdef _OPENMP
 #include <omp.h>
+/* The team of one parallel region: the call's own `threads`, or for 0 the
+ * caller's OpenMP count. It goes into the region's num_threads clause;
+ * omp_set_num_threads() would change the caller's count for good. */
+#define OMP_TEAM(threads) ((threads) > 0 ? (threads) : omp_get_max_threads())
 #endif
 
 #define EXPORT __attribute__((visibility("default")))
@@ -733,10 +737,7 @@ static int gemv_common(GemvCtx *c, int G, int threads, pool_fn range,
         pool_run(range, c, total, threads);
         return 0;
     }
-#ifdef _OPENMP
-    omp_set_num_threads(threads > 0 ? threads : omp_get_max_threads());
-#endif
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) num_threads(OMP_TEAM(threads))
     for (int64_t u = 0; u < total; u++)
         range(u, u + 1, c);
     return 0;
@@ -976,10 +977,7 @@ EXPORT int gnf4_gemv_nf4_ffn_grouped(
         pool_run(ffn_range, &c, items, threads);
         return c.err ? -2 : 0;
     }
-#ifdef _OPENMP
-    omp_set_num_threads(threads > 0 ? threads : omp_get_max_threads());
-#endif
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) num_threads(OMP_TEAM(threads))
     for (int64_t u = 0; u < items; u++)
         ffn_range(u, u + 1, &c);
     return c.err ? -2 : 0;
@@ -1358,10 +1356,7 @@ static int dgrad_common(DgradCtx *c, int G, int threads, pool_fn range,
         pool_run(range, c, total, threads);
         return 0;
     }
-#ifdef _OPENMP
-    omp_set_num_threads(threads > 0 ? threads : omp_get_max_threads());
-#endif
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) num_threads(OMP_TEAM(threads))
     for (int64_t u = 0; u < total; u++)
         range(u, u + 1, c);
     return 0;

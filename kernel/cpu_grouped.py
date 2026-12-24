@@ -260,7 +260,8 @@ def gemv_nf4_grouped_cpu(a, packed, absmax, sizes, expert_ids, *, threads=0):
     ``threads`` under an ACTIVE pool engages that many workers for THIS
     call (0 = all; oversized clamps) — the join waits only on the
     engaged subset, so small calls can stop paying the full pool's join
-    tail. Without the pool it is the OpenMP thread count, as before.
+    tail. Without the pool it is the OpenMP thread count of THIS call (0 =
+    the caller's); the caller's own count stays what it was.
     Bit-identical output for every value (test-pinned).
     """
     import torch

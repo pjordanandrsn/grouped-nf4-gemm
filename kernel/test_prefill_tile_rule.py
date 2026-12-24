@@ -59,6 +59,38 @@ def test_rule_env(monkeypatch):
     assert _prefill_block_m_cost([20] * 100 + [200]) == _brute([20] * 100 + [200], 512.0)
 
 
+def test_the_cap_moves_only_the_calls_that_take_a_taller_tile(monkeypatch):
+    calls = [[24] * 127 + [400], [5, 500], [64] * 128, [256] * 128, [3, 17, 33, 65, 129, 1000], [20] * 64]
+    monkeypatch.delenv("GNF4_PREFILL_TILE_MAX", raising=False)
+    shipped = [_prefill_block_m_cost(list(s)) for s in calls]
+    assert {64, 128} < set(shipped)
+    for top in (16, 32, 64, 128):                                          # the memo keeps the answers of two caps apart
+        monkeypatch.setenv("GNF4_PREFILL_TILE_MAX", str(top))
+        got = [_prefill_block_m_cost(s) for s in calls]
+        assert max(got) <= top and all(g == s for g, s in zip(got, shipped) if s <= top)
+    for bad in ("0", "48", "tall", ""):
+        monkeypatch.setenv("GNF4_PREFILL_TILE_MAX", bad)
+        with pytest.raises(ValueError, match="expected 16 | 32 | 64 | 128"):
+            _prefill_block_m_cost([64] * 128)
+
+
+@pytest.mark.skipif(not CUDA, reason="the fused kernel needs CUDA")
+def test_the_cap_computes_the_same_product(monkeypatch):
+    from nf4_pack_ref import quantize_pack_nf4
+    torch.manual_seed(1)
+    E, N, K = 16, 256, 512
+    p, a = quantize_pack_nf4(torch.randn(E * N, K) * 0.02)
+    B, A = p.reshape(E, N, K // 2).cuda(), a.reshape(E, N, K // 64).float().cuda()
+    sizes, out = [200, 1, 64, 65, 127, 128, 129, 300] * 2, {}
+    x = torch.randn(sum(sizes), K, device="cuda", dtype=torch.bfloat16)
+    for top in ("128", "64", "32"):
+        monkeypatch.setenv("GNF4_PREFILL_TILE_MAX", top)
+        before = dict(ng.PREFILL_BM_STATS)
+        out[top] = ng.gemm_4bit_grouped(x, B, A, sizes, list(range(E)))
+        assert ng.PREFILL_BM_STATS[int(top)] == before[int(top)] + 1
+        assert torch.equal(out[top], out["128"])
+
+
 @pytest.mark.skipif(not CUDA, reason="the fused kernel needs CUDA")
 def test_both_rules_compute_the_same_product(monkeypatch):
     from nf4_pack_ref import quantize_pack_nf4
