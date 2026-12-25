@@ -820,13 +820,13 @@ def measurement_class(busy_by_arm: dict):
 # which is the opposite of the intuition that random input spreads load. Fewer
 # hit experts means fewer iterations of the baseline's python loop, i.e. less of
 # exactly the cost the fused path removes.
-RANDOM_ID_UNDERSTATEMENT = "1.6-1.7x, measured on every matched pair"
+RANDOM_ID_UNDERSTATEMENT = "1.40-1.80x over eight matched pairs (OLMoE-1B-7B, seq 512)"
 RANDOM_ID_UNDERSTATEMENT_NOTE = (
-    "Random token ids understate the fused advantage by 1.6-1.7x on every "
-    "matched pair (RESULTS-e2e-training.md): routing is content-dependent, and "
+    "Random token ids understated the fused advantage in all eight matched pairs "
+    "measured (OLMoE-1B-7B, seq 512), by 1.40-1.80x (RESULTS-e2e-training.md): routing is content-dependent, and "
     "random ids hit fewer experts (occupancy 0.875 vs 0.984) and far more "
     "unevenly (cv 1.463 vs 0.687). Any results table citing a random-id cell "
-    "must state this factor beside it.")
+    "must say so beside it.")
 
 
 def routing_summary(sizes, E: int, fixture: str):
