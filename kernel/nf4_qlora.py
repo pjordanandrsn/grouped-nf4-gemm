@@ -279,9 +279,10 @@ class FusedGroupedNf4(torch.autograd.Function):
     @staticmethod
     def forward(ctx, a_cat, packed, absmax, sizes, expert_ids, weights_fn=None,
                 dgrad_kernel=True):
-        from nf4_grouped import gemm_4bit_grouped
+        from nf4_grouped import gemm_4bit_grouped, grouping_tables
 
         ctx.dgrad_kernel = dgrad_kernel
+        ctx.tables = None
         # GNF4_TRAIN_GEMM (nf4_route.py): `auto`, the default, takes the grouped_mm route -- dequantize + torch._grouped_mm,
         # forward and dgrad alike -- on compute capability 9.0; elsewhere the dense route (one expert at a time) for a call with
         # at most DENSE_AUTO_MAX_GROUPS present groups, the fused kernel above that; `fused` / `grouped_mm` / `dense` force one, and
@@ -299,7 +300,10 @@ class FusedGroupedNf4(torch.autograd.Function):
             from nf4_route import decoded_forward
             out = decoded_forward(a_cat, packed, absmax, sizes, expert_ids)
         else:
-            out = gemm_4bit_grouped(a_cat, packed, absmax, sizes, expert_ids)
+            # GNF4_ONE_UPLOAD=1: this grouping's tables from one upload, kept for the backward; None otherwise
+            ctx.tables = t = grouping_tables(sizes, expert_ids, packed.shape[1], packed.shape[2] * 2, a_cat.shape[0], a_cat.device)
+            out = (gemm_4bit_grouped(a_cat, packed, absmax, sizes, expert_ids) if t is None else
+                   gemm_4bit_grouped(a_cat, packed, absmax, sizes, t.ids, block_m=t.block_m, tiles=t.forward))
         # DO NOT stash the weight tensors themselves when a weights_fn is
         # supplied. e4b's expert offload keeps a SINGLE layer GPU-resident:
         # staging a layer evicts the previous one by reassigning ``.data``.
@@ -393,6 +397,9 @@ class FusedGroupedNf4(torch.autograd.Function):
                     return ((decoded_dgrad(grad_out, packed, absmax, ctx.sizes, ctx.expert_ids),) + (None,) * 6)
                 if packed.device == grad_out.device:
                     DGRAD_STATS["kernel"] += 1
+                    t = getattr(ctx, "tables", None)
+                    if t is not None:
+                        return (dgrad_4bit_grouped(grad_out, packed, absmax, ctx.sizes, t.ids, t.config, t.backward),) + (None,) * 6
                     return ((dgrad_4bit_grouped(grad_out, packed, absmax,
                                                 ctx.sizes, ctx.expert_ids),)
                             + (None,) * 6)
@@ -579,7 +586,7 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
     LORA_PATH_STATS["padded"] += 1
 
     dev = a_cat.device
-    from nf4_grouped import to_device_i32, _host_reuse_enabled, _stream_key, HOST_REUSE_STATS
+    from nf4_grouped import to_device_i32, grouping_found, _host_reuse_enabled, _stream_key, HOST_REUSE_STATS
     host_ids = None if (torch.is_tensor(expert_ids) and expert_ids.is_cuda) else [int(expert_ids[g]) for g in nz]
     # NF4_QLORA_SINGLE_LADDER=1: the block's width on a rung (the plan's `flat` is built at that width) and, in the body, its
     # group count too. Lean single block only (not the previous body, not the compact node).
@@ -603,8 +610,9 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
             if ladder:
                 return _lora_delta_padded_ladder(a_cat, lora_A, lora_B, eid, flat, len(rows), widest, unique, scaling)
             return _lora_delta_padded(a_cat, lora_A, lora_B, eid, flat, len(rows), widest, unique, scaling)
+    tables = None if host_ids is None else grouping_found(rows, host_ids, dev)      # GNF4_ONE_UPLOAD=1: already there
     if once:
-        eid, flat, unique = _one_write_plan(rows, nz, host_ids, expert_ids, widest, once, dev)
+        eid, flat, unique = _one_write_plan(rows, nz, host_ids, expert_ids, widest, once, dev, tables)
         if pkey is not None:
             _PLAN_MEMO.clear()
             _PLAN_MEMO[pkey] = (eid, flat, unique)
@@ -614,6 +622,8 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
         # Select the surviving groups ON DEVICE. One index_select, no round trip.
         sz_i32, nz_i = to_device_i32((rows, nz), dev)
         eid = expert_ids[nz_i.to(torch.int64)].to(torch.int64)
+    elif tables is not None:
+        sz_i32, eid = tables.sizes64, tables.ids64
     else:
         # Host data: a list, or a CPU tensor (Bugbot, PR #85 — the old
         # per-element path accepted CPU tensors and indexing one with the CUDA
@@ -727,9 +737,12 @@ class _Starts:
     flat: torch.Tensor | None
 
 
-def _one_write_plan(rows, nz, host_ids, expert_ids, widest, level, dev):
-    """``(eid, _Starts, distinct ids)`` with one upload, as the plan without the switch."""
+def _one_write_plan(rows, nz, host_ids, expert_ids, widest, level, dev, tables=None):
+    """``(eid, _Starts, distinct ids)`` with one upload, as the plan without the switch; with none where ``tables`` already hold them."""
     from nf4_grouped import to_device_i32
+    if tables is not None:
+        flat = _flat_index(tables.sizes64, len(rows), widest, sum(rows), dev) if level == 1 else None
+        return tables.ids64, _Starts(tables.starts, flat), len(set(host_ids)) == len(host_ids)
     starts = [0, *itertools.accumulate(rows)]
     ids = nz if host_ids is None else host_ids
     if level == 1:
