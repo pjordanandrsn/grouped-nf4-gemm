@@ -860,7 +860,8 @@ def build_group_tiles(sizes, block_m: int, device):
 # upload memo widened (its layer-major step with offloaded experts): that cache keeps a forward's uploads for the recompute, while this
 # keeps the last grouping only, so a recompute would send its tables again. `1` is on whatever the card and the memo.
 # ONE_UPLOAD_STATS: each forward with the switch on counts as one of built / found / not_served, each backward that read its tables as
-# backward. "auto" counts the forwards where the default switched it on and no setting did.
+# backward. "auto" counts the forwards where the default switched it on and no setting did, whether served or not: with nothing set it is
+# built + found + not_served.
 ONE_UPLOAD_STATS = {"built": 0, "found": 0, "not_served": 0, "backward": 0, "auto": 0}
 #: What the default of GNF4_ONE_UPLOAD does on an RTX 5090.
 _ONE_UPLOAD_AUTO = True

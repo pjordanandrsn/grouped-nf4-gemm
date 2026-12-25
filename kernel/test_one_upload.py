@@ -489,15 +489,16 @@ def test_on_an_rtx_5090_both_defaults_engage(monkeypatch):
         g = torch.Generator().manual_seed(9)
         a, A, B, out = (torch.randn(*s, generator=g).to(torch.bfloat16).cuda() for s in ((sum(sizes), K), (E, R, K), (E, N1, R), (sum(sizes), N1)))
         leaves = [t.requires_grad_(True) for t in (a, A, B)]
-        before = ONE_UPLOAD_STATS["auto"], nf4_qlora.ONE_WRITE_STATS["auto"]
+        before = dict(ONE_UPLOAD_STATS), nf4_qlora.ONE_WRITE_STATS["auto"]
         y = fused_grouped_lora(a, *stack, sizes, ids, A, B)
         y.backward(out)
-        return [_bits(t).cpu() for t in (y, *(t.grad for t in leaves))], (ONE_UPLOAD_STATS["auto"] - before[0], nf4_qlora.ONE_WRITE_STATS["auto"] - before[1])
+        counted = {k: v - before[0][k] for k, v in ONE_UPLOAD_STATS.items() if v != before[0][k]}
+        return [_bits(t).cpu() for t in (y, *(t.grad for t in leaves))], counted, nf4_qlora.ONE_WRITE_STATS["auto"] - before[1]
     for k in ("GNF4_ONE_UPLOAD", "NF4_QLORA_ONE_WRITE"):
         monkeypatch.delenv(k, raising=False)
-    got, engaged = run()
-    assert engaged == (int(G._ONE_UPLOAD_AUTO), int(nf4_qlora._ONE_WRITE_AUTO != "0"))
+    got, counted, written = run()                       # built and read by the backward, not only asked for: a quiet fallback counts as not_served
+    assert counted == ({"built": 1, "backward": 1, "auto": 1} if G._ONE_UPLOAD_AUTO else {}) and written == int(nf4_qlora._ONE_WRITE_AUTO != "0")
     for k in ("GNF4_ONE_UPLOAD", "NF4_QLORA_ONE_WRITE"):
         monkeypatch.setenv(k, "0")
-    want, engaged = run()
-    assert engaged == (0, 0) and all(torch.equal(p, q) for p, q in zip(want, got))
+    want, counted, written = run()
+    assert counted == {} and written == 0 and all(torch.equal(p, q) for p, q in zip(want, got))
