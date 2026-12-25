@@ -8,5 +8,6 @@ The backward's peak on a CPU falls from 116.7 to 60.8 MiB with bf16 adapters and
 
 - **What no longer works on this path:** `create_graph=True` raises, and the message names the way out. So do `torch.func` transforms, forward-mode gradients, calling `out.grad_fn` by hand, and a
   backward after `a_cat` was changed in place when it and the adapters differ in dtype. Only calls too big to pad take the loop, so whether you meet this depends on the batch.
-- **Can differ:** with uneven groups the forward can peak higher, by rows x rank values at most. Transposed views (of the adapters or of `a_cat`) and widths of 1 can differ in the last bit.
+- **Can differ:** with uneven groups the forward can peak higher, by rows x rank values at most; on a CPU that needs a buffer for bf16 products, by the output block too, and
+  the backward by rows x rank values. Transposed views (of the adapters or of `a_cat`) and widths of 1 can differ in the last bit.
 - The old body stays as `_lora_delta_loop_reference`: the tests' oracle, what a tensor `scaling` still runs, and the loop arm of lane BEX's kit.
