@@ -46,6 +46,9 @@ DENSE_AUTO_MAX_GROUPS = 16
 MIN_CAPABILITY = (8, 0)
 #: The one compute capability ``torch._grouped_mm`` has a kernel for (torch 2.8), so the only place ``auto`` takes that route.
 GROUPED_MM_CAPABILITY = (9, 0)
+#: Major compute capabilities ``torch._grouped_mm`` has a grouped bf16 kernel for, with the first torch that has it (read in torch's
+#: source, 2.8.0 to 2.16.0). Anywhere else torch 2.8 raises, and 2.9 or newer runs one product per expert without saying so.
+GROUPED_MM_KERNEL_SINCE = {9: (2, 8), 10: (2, 9)}
 ROUTES = ("auto", "fused", "grouped_mm", "dense", "decoded")
 
 #: ``GNF4_DECODED_MAX_BYTES``'s default: the decoded route's bf16 decode transient per chunk of groups (256 MiB, the cap
@@ -113,6 +116,20 @@ def route_for(capability, *, has_grouped_mm: bool, requested: str = "auto", n_gr
     if n_groups is not None:
         return "fused", f"{why}; {int(n_groups)} present groups > {DENSE_AUTO_MAX_GROUPS} stay fused"
     return "fused", f"{why} (a call with 1 to {DENSE_AUTO_MAX_GROUPS} present groups takes the dense route)"
+
+
+def grouped_mm_refusal(capability, torch_version, *, amd: bool = False):
+    """Why ``torch._grouped_mm`` would not run its grouped kernel on this device, or ``None`` where it does. Asked before the call:
+    from torch 2.9 on the call itself no longer fails there. ``nf4_qlora``'s ``grouped_mm`` adapter path refuses with these words."""
+    if amd:
+        return "not supported on AMD: a capability there is a gfx number, and no AMD card has run the suites"
+    major, minor = int(capability[0]), int(capability[1])
+    since = GROUPED_MM_KERNEL_SINCE.get(major)
+    if since is None:
+        return f"torch._grouped_mm has no grouped kernel for compute capability {major}.{minor}, only for {' and '.join(f'{m}.x' for m in GROUPED_MM_KERNEL_SINCE)}"
+    if tuple(int(x) for x in str(torch_version).split(".")[:2]) < since:
+        return f"torch._grouped_mm has a grouped kernel for compute capability {major}.x from torch {since[0]}.{since[1]} on; this is {torch_version}"
+    return None
 
 
 def train_gemm_route(dev=None, n_groups=None) -> str:

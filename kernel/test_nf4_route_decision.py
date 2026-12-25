@@ -4,7 +4,7 @@ import pytest
 import torch
 
 import nf4_route
-from nf4_route import route_for
+from nf4_route import grouped_mm_refusal, route_for
 
 
 @pytest.mark.parametrize("cap,has,want", [
@@ -123,3 +123,13 @@ def test_decoded_tiles_split_on_mean_rows():
     assert nf4_route.decoded_tiles(10, 0) == nf4_route.DECODED_TILES_SMALL
     # BLOCK_K is shared, so the two tilings accumulate each output over the same K slices
     assert nf4_route.DECODED_TILES_SMALL[2] == nf4_route.DECODED_TILES_LARGE[2]
+
+
+@pytest.mark.parametrize("cap,torch_version,amd,has_kernel", [
+    ((9, 0), "2.8.0+cu128", False, True), ((9, 0), "2.16.0+cu133", False, True),
+    ((10, 0), "2.8.0+cu128", False, False), ((10, 0), "2.9.0+cu128", False, True), ((10, 3), "2.10.0a0+git1", False, True),
+    ((12, 0), "2.8.0+cu128", False, False), ((12, 0), "2.16.0+cu133", False, False), ((8, 6), "2.14.1", False, False),
+    ((9, 0), "2.9.0+rocm6.4", True, False)])
+def test_where_torch_grouped_mm_has_a_kernel(cap, torch_version, amd, has_kernel):
+    why = grouped_mm_refusal(cap, torch_version, amd=amd)
+    assert (why is None) is has_kernel, why
