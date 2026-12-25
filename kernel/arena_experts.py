@@ -26,6 +26,8 @@ and leaves the forward pass to the caller.
 
 from __future__ import annotations
 
+import threading
+from concurrent.futures import wait
 from typing import Optional, Sequence
 
 import torch
@@ -74,6 +76,11 @@ class ArenaExpertSource:
     per expert and they overlap, so qd should be >= the routing top-k to keep
     the device busy. Reads land in page-aligned buffers (O_DIRECT where the
     platform has it), one per in-flight expert.
+
+    **One caller at a time.** The landing buffers and the staging are this
+    object's and are reused by every fetch, so a second ``fetch_raw`` while one
+    is running would have both writing the same rows. It is refused by name
+    rather than left to corrupt a result; use one source per thread.
     """
 
     def __init__(self, arena: str, *, qd: int = 16,
@@ -94,6 +101,8 @@ class ArenaExpertSource:
         # expert count because routing is top-k and that count is stable, so in
         # steady state this allocates once. See `_staging`.
         self._stage: dict = {}
+        self._fetching = threading.Lock()   # held for the whole of one fetch_raw
+        self._in_flight: list = []          # the last batch's reads; the next batch waits for them. See `_drained`
 
     # -- geometry ---------------------------------------------------------
     @property
@@ -226,7 +235,69 @@ class ArenaExpertSource:
         writes of the next call — the CPU could overwrite staging while the DMA
         is still reading it. Making it async needs an event recorded here and
         waited on before the next reuse; it is not free correctness.
+
+        **A failed fetch leaves no read in flight.** Every read this call
+        submitted has finished by the time it raises (see :meth:`_drained`), so
+        a caller that catches the error and fetches again cannot have a late
+        read from the failed call land in the staging the retry is filling. The
+        one exception is a second interrupt during that wait: it leaves at once,
+        and the next fetch waits for the reads instead.
         """
+        if not self._fetching.acquire(blocking=False):
+            raise RuntimeError(
+                "ArenaExpertSource.fetch_raw is already running on another "
+                "thread. Its landing buffers and staging are reused by every "
+                "fetch, so two at once would write the same rows; use one "
+                "source per thread.")
+        try:
+            return self._fetch_raw(layer, expert_ids)
+        finally:
+            self._fetching.release()
+
+    def _drained(self, submits) -> None:
+        """Start every read in ``submits`` (callables, each returning a Future),
+        wait for ALL of them, then raise the first failure in submission order. A
+        read that cannot be submitted (an expert the arena does not hold, an
+        unaligned view) counts in that order too, and none is started after it.
+
+        The reads write into buffers this object reuses, and a read that is
+        still running when its fetch raises keeps writing: into the staging row
+        (or landing buffer) the caller's NEXT fetch is filling. That returned a
+        row holding another expert's bytes under the requested expert's name,
+        with nothing wrong in its shape or dtype. So nothing leaves here while a
+        read is in flight, the way ``ColdTier`` drains a failed batch before it
+        reclaims a slot.
+
+        The ``finally`` is the part that must not be optimised away: a
+        ``KeyboardInterrupt`` leaves the loop early, with reads already started.
+        A second interrupt leaves the ``finally`` too, which is the only way out
+        of a read that never returns. So the reads stay on ``_in_flight``, and
+        the next batch waits for them before it starts one of its own.
+        """
+        wait(self._in_flight)
+        self._in_flight = futs = []
+        first = refused = None
+        try:
+            for submit in submits:
+                try:
+                    futs.append(submit())
+                except Exception as exc:      # noqa: BLE001 - raised below, after the drain
+                    refused = exc
+                    break
+            for f in futs:
+                try:
+                    f.result()
+                except Exception as exc:      # noqa: BLE001 - raised below, after the drain
+                    if first is None:
+                        first = exc
+        finally:
+            wait(futs)
+        if first is None:
+            first = refused
+        if first is not None:
+            raise first
+
+    def _fetch_raw(self, layer: int, expert_ids: Sequence[int]) -> dict:
         # Routing hands ids as a device tensor; row_offset keys on plain ints,
         # and a 0-dim tensor key misses the map with an opaque KeyError.
         ids = [int(e) for e in expert_ids]
@@ -237,21 +308,22 @@ class ArenaExpertSource:
             # DMA straight into staging: the CPU never touches these bytes, so
             # neither the memcpy nor the dirty-page penalty on the H2D exists.
             scratch = self._scratch()
-            futs = [self.reader.read_row_scatter(
-                        layer, e, self._scatter_views(stage, r, scratch))
-                    for r, e in enumerate(ids)]
-            for f in futs:
-                f.result()
+            self._drained(
+                (lambda r=r, e=e: self.reader.read_row_scatter(
+                    layer, e, self._scatter_views(stage, r, scratch)))
+                for r, e in enumerate(ids))
             self.last_fetch_path = "scatter"
             return self._to_device(stage, n)
 
         self.last_fetch_path = "copy"
         for base in range(0, n, self._qd):
             chunk = ids[base:base + self._qd]
-            futs = [self.reader.read_row(layer, e, self._landing[i])
-                    for i, e in enumerate(chunk)]
-            for i, f in enumerate(futs):
-                f.result()
+            # The whole chunk lands before any of it is copied out, and before
+            # the next chunk reuses these landing buffers.
+            self._drained(
+                (lambda i=i, e=e: self.reader.read_row(layer, e, self._landing[i]))
+                for i, e in enumerate(chunk))
+            for i in range(len(chunk)):
                 # Aliases the landing buffer — no copy here. The copy_ below is
                 # the single one, and it must happen before this landing slot is
                 # reused by the next chunk, which the serial loop guarantees.
