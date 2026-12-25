@@ -62,7 +62,7 @@ body:
       label: Anything that might explain the gap
       description: >-
         Shared GPU, thermal throttling, a different model or sequence length,
-        random token ids instead of real text (that one is worth 1.6-1.7x on
-        MoE routing by itself), offload on or off.
+        random token ids instead of real text (that one was worth 1.4-1.8x on
+        OLMoE by itself), offload on or off.
     validations:
       required: false
