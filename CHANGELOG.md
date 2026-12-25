@@ -12,6 +12,8 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 **With experts4bit-qlora 0.60.0 or older:** its option `E4B_DOWN_SKIP=1` (off by default) does not recognise this kernel and leaves the step as it is without the option: the training is right, the option's small memory saving is gone.
 
+**With Triton 3.8 or 3.9** (what a fresh install gets): the shortcut for launching the training kernels is off, because it covers Triton 3.4, 3.6 and 3.7. The results are the same and a step takes a little longer. #633 is to add both, once its tests have passed on a card.
+
 **What changes without a setting**
 
 | Change | Whom it reaches | What was measured | The old way back |
