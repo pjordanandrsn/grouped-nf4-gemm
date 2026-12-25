@@ -25,6 +25,7 @@ def _single_block_without_its_ladder(monkeypatch):
     ``auto`` by default: engaged on fp32 adapters) changes the products' shapes, so it is off here; test_single_ladder.py
     holds it to the single block to rounding."""
     monkeypatch.setenv("NF4_QLORA_SINGLE_LADDER", "0")
+    monkeypatch.setenv("NF4_QLORA_ONE_WRITE", "0")         # on by default on an RTX 5090; this file is about the body without it (test_one_write.py)
 CASES = [
     ([3, 3, 3, 3], [0, 1, 2, 3]),
     ([5, 0, 1, 7], [2, 0, 3, 1]),
