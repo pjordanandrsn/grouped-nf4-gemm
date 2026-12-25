@@ -699,7 +699,7 @@ def _one_write_level(a_cat, lora_B, rows, widest) -> int:
     """``NF4_QLORA_ONE_WRITE`` for this call: ``0`` (the default), ``1`` or ``2``. Read by the compact node only
     (``NF4_QLORA_COMPACT_DELTA=1``); every other path ignores it. Set it at a step's edge: a backward pads as its own forward did, but
     between a non-reentrant checkpoint's forward and its recompute the node would save other tensors, and torch raises CheckpointError.
-    ``create_graph=True`` is refused. An experiment, not timed yet.
+    ``create_graph=True`` takes the body without the switch. An experiment, not timed yet.
 
     The node pads three times a pass: the input block in the forward and again in the backward, and the output gradient. Each time it
     fills ``[G, W, *]`` with zeros and then copies the real rows in: two launches, and every real slot written twice. With ``1`` one
@@ -1097,14 +1097,20 @@ class _CompactPaddedDelta(torch.autograd.Function):
         # experts4bit-qlora TC1 amendment 75: with fp32 adapters at Qwen3-30B-A3B's field recipe the two were 0.811 GB each
         # and together held the training peak once the padded delta and the LM loss were lean.
         a_cat, lora_A, lora_B, eid, flat, h, *starts = ctx.saved_tensors   # `starts`: one tensor under NF4_QLORA_ONE_WRITE, else none
-        if starts and torch.is_grad_enabled():                             # create_graph=True: torch has no backward for the operation
-            raise RuntimeError("create_graph=True is not supported by the compact LoRA delta under NF4_QLORA_ONE_WRITE; set "
-                               "NF4_QLORA_ONE_WRITE=0 to take a second gradient")
         G, W, unique = ctx.G, ctx.widest, ctx.unique
+        second = torch.is_grad_enabled()                                   # create_graph=True: only operations torch has a backward for
+        if second and starts:
+            if flat is None:
+                flat = _flat_index((starts[0][1:] - starts[0][:-1]).to(torch.int64), G, W, a_cat.shape[0], a_cat.device)
+            starts = []
         if unique:
             A, B = lora_A.index_select(0, eid), lora_B.index_select(0, eid)
         else:
             A, B = lora_A[eid], lora_B[eid]
+        if second:                                                         # the saved `h` is a constant to autograd: a gradient of these
+            x = torch.zeros(G * W, a_cat.shape[1], dtype=A.dtype, device=a_cat.device)       # gradients would miss what runs through it
+            x.index_copy_(0, flat, a_cat.to(A.dtype))
+            h = torch.bmm(x.view(G, W, -1), A.transpose(1, 2))
         if starts:
             gd = _JAGGED_TO_PADDED(g, starts, [W], 0.0)
         else:

@@ -229,13 +229,26 @@ def test_groupings_and_levels_that_look_alike(monkeypatch, dev):
     assert len(set(keys)) == 4
 
 
-@pytest.mark.parametrize("level", LEVELS)
-def test_a_second_gradient_is_refused_in_words(monkeypatch, level):
-    monkeypatch.setenv("NF4_QLORA_ONE_WRITE", level)
-    a = torch.randn(4, K, requires_grad=True)
-    y = lora_delta_grouped(a, torch.randn(E, R, K), torch.randn(E, N, R), [2, 2], [0, 1]).sum()
-    with pytest.raises(RuntimeError, match="create_graph=True is not supported by the compact LoRA delta under NF4_QLORA_ONE_WRITE"):
-        torch.autograd.grad(y, a, create_graph=True)
+@pytest.mark.parametrize("dev", DEVICES)
+@pytest.mark.parametrize("level", ["0", *LEVELS])
+@pytest.mark.parametrize("eids", [[2, 0, 1, 3], [2, 0, 2, 3]])
+def test_a_second_gradient_is_the_plain_bodys(monkeypatch, dev, level, eids):
+    """``create_graph=True``: the first gradients keep their bytes and the second ones are those of autograd's own body. The node saves a
+    product that autograd takes for a constant; until this test, second gradients missed what runs through it, in silence."""
+    def grads(compact, level):
+        monkeypatch.setenv("NF4_QLORA_COMPACT_DELTA", compact)
+        monkeypatch.setenv("NF4_QLORA_ONE_WRITE", level)
+        _fresh()
+        g = torch.Generator().manual_seed(5)
+        leaves = [torch.randn(*s, generator=g, dtype=torch.float64).to(dev).requires_grad_(True) for s in ((14, K), (E, R, K), (E, N, R))]
+        out = lora_delta_grouped(*leaves, [5, 2, 0, 7], eids)
+        plain = torch.autograd.grad((out ** 2).sum(), leaves, retain_graph=True)
+        first = torch.autograd.grad((out ** 2).sum(), leaves, create_graph=True)
+        assert all(torch.equal(p, q) for p, q in zip(plain, first))
+        return first, torch.autograd.grad(sum((t ** 2).sum() for t in first), leaves)
+    want, got = grads("0", "0"), grads("1", level)
+    for p, q in zip((*want[0], *want[1]), (*got[0], *got[1])):
+        assert torch.allclose(p, q, rtol=1e-10, atol=0)
 
 
 def test_the_plan_for_ids_that_live_on_the_device():
