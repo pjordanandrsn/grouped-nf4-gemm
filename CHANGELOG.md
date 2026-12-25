@@ -10,6 +10,8 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 **Coming from 0.52.0:** 0.53.0 was tagged but never published on PyPI or as a GitHub release. Its section below is new to you too. One change there can stop code that ran: `fused_grouped_lora` raises when it gets only one of `lora_A` and `lora_B`.
 
+**With experts4bit-qlora 0.60.0 or older:** its option `E4B_DOWN_SKIP=1` (off by default) does not recognise this kernel and leaves the step as it is without the option: the training is right, the option's small memory saving is gone.
+
 **What changes without a setting**
 
 | Change | Whom it reaches | What was measured | The old way back |
