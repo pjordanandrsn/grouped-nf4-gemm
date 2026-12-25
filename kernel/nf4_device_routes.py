@@ -73,6 +73,12 @@ def device_routes(expert_ids, n_experts: int) -> DeviceRoutes:
     return DeviceRoutes(expert_ids, n_experts)
 
 
+def _refuse_second_gradient():
+    if torch.is_grad_enabled():                                            # create_graph=True
+        raise RuntimeError("create_graph=True is not supported by the device routes: second gradients would be wrong (#640). Use "
+                           "nf4_qlora.fused_grouped_lora with dgrad_kernel=False")
+
+
 class _FrozenDeviceRouted(torch.autograd.Function):
     """``FusedGroupedNf4`` on a device table: the fused forward, and the fused input gradient at backward. ``weights_fn`` as there."""
 
@@ -88,6 +94,7 @@ class _FrozenDeviceRouted(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, g):
+        _refuse_second_gradient()
         packed, absmax = ctx.weights_fn()
         ids = torch.arange(packed.shape[0], dtype=torch.int32, device=g.device)
         config = (ctx.routes.height,) + _DGRAD_DEFAULT[1:]
@@ -110,6 +117,7 @@ class _TiledDelta(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, g):
+        _refuse_second_gradient()                                          # `h` is a constant to autograd
         a_cat, lora_A, lora_B, h, flat, owner = ctx.saved_tensors
         t, height, _ = h.shape
         mine = (owner == torch.arange(lora_A.shape[0], device=owner.device)[:, None]).float()       # [E, tiles]
