@@ -8,11 +8,16 @@ GPU back to its 3 GB resident baseline.
 
 Five backends now measured, not two: `dequant_grouped` (the e4b product path),
 `gemv_4bit` (bnb in-kernel dequant, bs1), `dequant_grouped_mm`
-(`torch._grouped_mm` — the native grouped GEMM), `unsloth`
+(`torch._grouped_mm`; on these cards a loop of one product per expert, see the correction below), `unsloth`
 (`grouped_gemm.ops.gmm`, the kernel Unsloth's MoE backend rides), `marlin`
 (vLLM `apply_gptq_marlin_linear`, W4A16). Timing only here (`--no-energy`) —
 the J/token receipts are the first-pass table; this pass is about the backend
 field and the second card.
+
+> **Corrected 2026-12-24.** `torch._grouped_mm` has a grouped kernel on compute capability 9.0 (and 10.0 in later
+> releases) only. The A5000 is 8.6, and torch 2.11 runs one product per expert there. So its column is not a second grouped
+> GEMM, and its closeness to `unsloth` does not confirm one execution class: both arms also share the step that decodes and
+> stacks the experts, which was not timed on its own. The times stand.
 
 ## decode bs1 — the registered target regime (median ms, A5000)
 
@@ -28,8 +33,8 @@ Three findings that sharpen the registered claims:
 1. **The grouped path — Unsloth's execution class — is the SLOWEST at decode,
    ~2.5–2.9× the naive dequant loop.** `unsloth` (grouped_gemm.ops.gmm) and
    `dequant_grouped_mm` (torch._grouped_mm) track each other to within a few
-   percent across every cell, confirming they are the same execution class: a
-   padded grouped GEMM over k=8 groups of M=1. At the skinny decode extreme
+   percent across every cell. `unsloth` is a padded grouped GEMM over k=8 groups
+   of M=1; `torch._grouped_mm` is not one on this card (correction above). At the skinny decode extreme
    that padding + launch is pure overhead. **This is the strongest evidence yet
    FOR the fused single-launch design** — the roofline put decode bs1 at an
    8.1× ceiling over the two-pass dequant path, and the existing "grouped"

@@ -90,7 +90,7 @@
   {
    "id": "gnf4.kernel.sm120-census-vs-grouped-mm",
    "area": "kernel",
-   "claim": "At the Qwen3-30B-A3B serving cell (E=128, top-8, B=16) on an RTX 5090, gemm_4bit_grouped runs the routed expert GEMM in 0.42 / 0.21 ms where torch._grouped_mm on unquantised bf16 takes 0.88-1.30 ms: 2.1-6.0x across two boxes. The NF4 arm reads 4.5 bits a weight (4-bit codes plus one fp32 absmax per 64) and the bf16 arm 16, so 3.56x fewer weight bytes.",
+   "claim": "At the Qwen3-30B-A3B serving cell (E=128, top-8, B=16) on an RTX 5090, gemm_4bit_grouped runs the routed expert GEMM in 0.42 / 0.21 ms where torch._grouped_mm on unquantised bf16 takes 0.88-1.30 ms: 2.1-6.0x across two boxes. On this card torch has no grouped kernel and runs one matrix product per expert, so this is a gain over torch's loop, not over another grouped kernel. The NF4 arm reads 4.5 bits a weight (4-bit codes plus one fp32 absmax per 64) and the bf16 arm 16, so 3.56x fewer weight bytes.",
    "value": "2.1-6.0",
    "unit": "x vs torch._grouped_mm",
    "status": "measured",
@@ -99,7 +99,7 @@
    "evidence": [
     "bench/sm120-census/RESULTS-sm120-grouped-census.md"
    ],
-   "notes": "measured_on is the receipt's commit date (PR #299, 2026-08-29); the receipt states no run date and ran on main 4f1db333 (2026-08-28), so the run falls on 2026-08-28/29. Recorded as '2026-08' until 0.30.2."
+   "notes": "measured_on is the receipt's commit date (PR #299, 2026-08-29); the receipt states no run date and ran on main 4f1db333 (2026-08-28), so the run falls on 2026-08-28/29. Recorded as '2026-08' until 0.30.2. Corrected 2026-12-24: the text did not say that the comparator is a per-expert loop on this card (torch 2.9 to 2.13 and 2.14.1, read in its source). The receipt page names torch 2.8.0, which refuses the call here; the version that ran was not recorded. The times are unchanged."
   },
   {
    "id": "gnf4.kernel.graphed-baseline-decode-loses",
