@@ -237,7 +237,7 @@ jobs:
       # e2e driver's burn-in plan is the registered remedy for the ten-run
       # first-mode drift; this keeps a refactor from silently dropping it.
       - name: harness unit tests
-        run: cd bench/phase1 && python -m pytest test_plan_modes.py -q
+        run: cd bench/phase1 && python -m pytest test_plan_modes.py test_random_id_factor.py -q
 
       # The bucket-admission lane's box script on a CPU, and its verdict rule (#609). No reading comes from here.
       - name: bucket-admission kit (CPU)

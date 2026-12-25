@@ -126,7 +126,7 @@
    "evidence": [
     "bench/phase1/results/dequant_forward/RESULTS-e2e-training.md"
    ],
-   "notes": "Baseline is e4b's own per-expert loop, not CUDA-graphed; peak VRAM does not improve. Random token ids understate the kernel by ~1.6x (4.50/2.75, 4.75/2.81); benchmark on real text.",
+   "notes": "Baseline is e4b's own per-expert loop, not CUDA-graphed; peak VRAM does not improve. Random token ids understate the kernel by 1.64x (4090) and 1.69x (H100) here, and by 1.40x to 1.80x over the run's eight matched pairs; benchmark on real text. Occupancy and cv were read in one warm-up step; on random ids the H100 read 88.3% and 1.471.",
    "quoted_in": [
     "README.md#what-is-measured"
    ]

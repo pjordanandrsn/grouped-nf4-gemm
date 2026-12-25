@@ -32,9 +32,9 @@ configurations, both devices, per cell:
 | | `fast_train_dgrad` | 1.806× | 2.378× |
 | | `batched` | 1.004× | 0.994× |
 
-¹ **Random-id cells UNDERSTATE the fused advantage by 1.6–1.7×** — measured on
-every matched pair in this run, mechanism below. Standing rail since 2026-08-14:
-any table citing a random-id cell states this factor beside it, and real prose is
+¹ **Random-id cells UNDERSTATE the fused advantage**, in all eight matched pairs
+of this run, by 1.40× to 1.80×; mechanism below. Standing rail since 2026-08-14:
+any table citing a random-id cell says so beside it, and real prose is
 now the harness default (`e2e_train_arms.py --data`, which defaults to `text`;
 random ids are opt-in for work that genuinely needs content-independence).
 
@@ -49,8 +49,17 @@ outside it.
 
 ## The finding that changes how this should be benchmarked
 
-**Random token ids understate the fused advantage by 1.6–1.7×, on every matched
-pair.** The driver this adapts feeds random ids, arguing that arm-vs-arm on
+**Random token ids understate the fused advantage in every matched pair, by 1.40×
+to 1.80×.** The prose speedup over the random-id one:
+
+| | RTX 4090 | H100 |
+|---|---:|---:|
+| resident, `fast_train` | 1.66 | 1.80 |
+| resident, `fast_train_dgrad` | 1.64 | 1.69 |
+| offload, `fast_train` | 1.44 | 1.75 |
+| offload, `fast_train_dgrad` | 1.40 | 1.68 |
+
+The driver this adapts feeds random ids, arguing that arm-vs-arm on
 identical inputs makes content irrelevant. That is true for a dense model. It is
 false for MoE, because routing is a function of token content:
 
@@ -60,16 +69,16 @@ false for MoE, because routing is a function of token content:
 | random ids | 0.875 | 1.463 | 2.753× | 2.813× |
 
 Random ids route to **fewer** experts and **far more unevenly** — the opposite of
-the intuition that random input spreads load. Fewer hit experts means fewer
-iterations of the baseline's Python loop, which is precisely the cost the fused
-path removes, so the fiction flatters the baseline.
+the intuition that random input spreads load. Two things move. On prose the baseline
+takes 24–33% longer a step, which fewer loop iterations on random ids can explain.
+The fused arms take 12–26% less, and why was not measured.
 
-Routing was measured off the LIVE router during the timed run and is identical
-across devices to three decimals, as it must be — routing is a property of model
-and data, not silicon. This also closes the open item asking for occupancy on the
-real model rather than derived: **OLMoE at seq 512 on prose hits 98.4% of 64
-experts, cv 0.687**, consistent with the offline 2048-token histogram's 1.000 /
-0.506.
+Routing was read off the live router in the first warm-up step of each arm, not over
+the timed steps. On prose both cards read 0.984, with cv 0.686 and 0.687. On random
+ids the RTX 4090 read 0.875 and 1.463, the H100 0.883 and 1.471. This also closes
+the open item asking for occupancy on the real model rather than derived: **OLMoE at
+seq 512 on prose hits 98.4% of 64 experts, cv 0.687**, consistent with the offline
+2048-token histogram's 1.000 / 0.506.
 
 **This makes the prior run's headline a substantial understatement.**
 [`dgrad-gate`](../../../../../experts4bit-qlora/bench/dgrad-gate/RESULTS-dgrad-gate.md)
@@ -78,7 +87,7 @@ OLMoE. The comparable cell here — random ids, offload — reads **1.806×** (4
 and **2.378×** (H100), a clean replication two e4b minor versions and two
 architectures later. But the same model on real prose with resident weights is
 **4.50–4.75×**, more than double the number that study published, because of the
-fixture rather than the kernel.
+fixture and of weights that stay on the card, not because of the kernel.
 
 ## P2 — memory does not improve, and my earlier framing was wrong
 
@@ -86,21 +95,21 @@ Registered against my own prior claim, and confirmed. Resident cells, text:
 
 | arm | 4090 peak | H100 peak |
 |---|---:|---:|
-| reference | 5.31 GB | 5.35 GB |
-| `fast_train` | 5.65 GB | 5.70 GB |
-| `fast_train_dgrad` | 5.87 GB | 5.92 GB |
-| `batched` | 6.95 GB | 7.00 GB |
+| reference | 5.31 GiB | 5.35 GiB |
+| `fast_train` | 5.65 GiB | 5.70 GiB |
+| `fast_train_dgrad` | 5.87 GiB | 5.92 GiB |
+| `batched` | 6.95 GiB | 7.00 GiB |
 
 The fused arms peak **higher**, not lower. Legs 1–4 measured 18.7–48.6×
 **transient bytes per op** against a plain-`F.linear` baseline that saves its
 weight for backward; that is a different quantity from peak VRAM in a finetune
 and does not imply it. Measured here, transient does improve consistently
-(1.581 → 0.821 GB, ~1.9×) and it does not reach peak. Any claim that this kernel
+(1.581 → 0.821 GiB, ~1.9×) and it does not reach peak. Any claim that this kernel
 lowers the memory needed to finetune is unsupported by this run.
 
 **And the self-pair says fine-grained peak claims are unsupportable anyway.**
-Under offload, `reference_selfpair` peaked at 3.567 GB where `reference` peaked
-at 2.688 GB — **1.33× apart on identical work**, allocator state alone. Every
+Under offload, `reference_selfpair` peaked at 3.567 GiB where `reference` peaked
+at 2.688 GiB — **1.33× apart on identical work**, allocator state alone. Every
 peak difference in this leg below ~1.35× is noise, which is exactly the range all
 the interesting ones sit in. Only the transient decomposition survives.
 
@@ -152,3 +161,10 @@ stand there, and on this leg's first outing the first one tripped correctly
 instead of writing a false OK.
 
 Receipts: [`leg-e2e/`](leg-e2e/) — `{E2A,E2H}-off{0,1}.json`.
+
+## Correction, 2026-12-24
+
+This page gave one factor, 1.6–1.7×, for every matched pair. Its own table holds
+1.40× to 1.80×. It also said that routing was read during the timed steps and was the
+same on both cards, it gave the baseline's loop as the whole reason, and it wrote GB
+for GiB. No receipt and no speedup changes.
