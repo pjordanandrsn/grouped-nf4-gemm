@@ -386,11 +386,11 @@ def main():
     ap.add_argument("--offload", type=int, default=1)
     # REAL TEXT IS THE DEFAULT (C5). Random ids are a fixture that flatters the
     # dequant baseline (by 1.40-1.80x over the eight matched pairs measured,
-    # OLMoE-1B-7B at seq 512), because MoE routing is
+    # OLMoE-1B-7B at seq 512). MoE routing is
     # content-dependent: random ids hit FEWER experts (occupancy 0.875 vs 0.984)
     # and far more unevenly (cv 1.463 vs 0.687), so the baseline's python loop
-    # runs fewer iterations -- which is precisely the cost the fused path
-    # removes. They stay available for work that genuinely needs
+    # runs fewer iterations. The fused arms are slower on random ids too; why was
+    # not measured. They stay available for work that genuinely needs
     # content-independence, and `both` still runs the matched pair, but a run
     # that says nothing about its fixture now gets prose.
     ap.add_argument("--data", default="text", choices=["text", "random", "both"])

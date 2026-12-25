@@ -69,9 +69,9 @@ false for MoE, because routing is a function of token content:
 | random ids | 0.875 | 1.463 | 2.753× | 2.813× |
 
 Random ids route to **fewer** experts and **far more unevenly** — the opposite of
-the intuition that random input spreads load. Fewer hit experts means fewer
-iterations of the baseline's Python loop, which is precisely the cost the fused
-path removes, so the fiction flatters the baseline.
+the intuition that random input spreads load. Two things move. On prose the baseline
+takes 24–33% longer a step, which fewer loop iterations on random ids can explain.
+The fused arms take 12–26% less, and why was not measured.
 
 Routing was read off the live router in the first warm-up step of each arm, not over
 the timed steps. On prose both cards read 0.984, with cv 0.686 and 0.687. On random
@@ -166,4 +166,5 @@ Receipts: [`leg-e2e/`](leg-e2e/) — `{E2A,E2H}-off{0,1}.json`.
 
 This page gave one factor, 1.6–1.7×, for every matched pair. Its own table holds
 1.40× to 1.80×. It also said that routing was read during the timed steps and was the
-same on both cards, and it wrote GB for GiB. No receipt and no speedup changes.
+same on both cards, it gave the baseline's loop as the whole reason, and it wrote GB
+for GiB. No receipt and no speedup changes.

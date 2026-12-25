@@ -63,11 +63,12 @@ python bench/phase1/train_dequant_forward.py --no-busy         # opt out, labell
 
 `e2e_train_arms.py --data` now defaults to **`text`** (wikitext-2). Random token
 ids **understated the fused advantage in all eight matched pairs, by 1.40–1.80×**
-(OLMoE, seq 512), because MoE routing is content-dependent: random ids hit *fewer* experts
+(OLMoE, seq 512). MoE routing is content-dependent: random ids hit *fewer* experts
 (occupancy 0.984 → 0.875) and far more unevenly (cv 0.687 → 1.463), so the
-baseline's per-expert Python loop runs fewer iterations — which is precisely the
-cost the fused path removes. They remain available (`--data random`, or `both`
-for the matched pair) for work that genuinely needs content-independence.
+baseline's per-expert Python loop runs fewer iterations. The fused arms are also
+slower on random ids, and why was not measured. Random ids remain available
+(`--data random`, or `both` for the matched pair) for work that genuinely needs
+content-independence.
 
 Every leg now emits `routing` — occupancy, cv, hit experts, and the **name of
 the fixture they came from** — into every receipt, so a constructed fixture can

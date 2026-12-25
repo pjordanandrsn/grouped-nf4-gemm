@@ -818,8 +818,8 @@ def measurement_class(busy_by_arm: dict):
 # (RESULTS-e2e-training.md): random token ids route to FEWER experts and far
 # more unevenly than real prose -- occupancy 0.875 vs 0.984, cv 1.463 vs 0.687 --
 # which is the opposite of the intuition that random input spreads load. Fewer
-# hit experts means fewer iterations of the baseline's python loop, i.e. less of
-# exactly the cost the fused path removes.
+# hit experts means fewer iterations of the baseline's python loop. The fused arms
+# are slower on random ids too; why was not measured.
 RANDOM_ID_UNDERSTATEMENT = "1.40-1.80x over eight matched pairs (OLMoE-1B-7B, seq 512)"
 RANDOM_ID_UNDERSTATEMENT_NOTE = (
     "Random token ids understated the fused advantage in all eight matched pairs "

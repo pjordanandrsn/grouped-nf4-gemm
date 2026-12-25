@@ -27,3 +27,15 @@ def test_the_range_is_the_receipts():
         text = (HERE / name).read_text()
         assert text.count(f"{low}-{high}x") == times and "1.6-1.7x" not in text
     assert f"{low}–{high}×" in (HERE / "README.md").read_text()
+
+
+def test_both_sides_move():
+    page = " ".join((LEG / "RESULTS-e2e-training.md").read_text().split())
+    longer, shorter = [], []
+    for path in sorted((LEG / "leg-e2e").glob("*.json")):
+        cells = json.loads(path.read_text())["cells"]
+        change = {arm: 100 * (cells["text"][arm]["s_per_step"] / cells["random"][arm]["s_per_step"] - 1) for arm in ("reference", "fast_train", "fast_train_dgrad")}
+        longer.append(change.pop("reference"))
+        shorter += [-x for x in change.values()]
+    assert len(longer) == 4 and f"takes {min(longer):.0f}–{max(longer):.0f}% longer a step" in page
+    assert f"The fused arms take {min(shorter):.0f}–{max(shorter):.0f}% less" in page
