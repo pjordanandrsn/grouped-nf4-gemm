@@ -26,6 +26,7 @@ and leaves the forward pass to the caller.
 
 from __future__ import annotations
 
+import threading
 from typing import Optional, Sequence
 
 import torch
@@ -83,17 +84,26 @@ class ArenaExpertSource:
         self.device = device
         self.row_stride = self.index["row_stride"]
         self.segments = {g["suffix"]: g for g in self.index["segments"]}
-        # alloc_landing returns (memoryview, keepalive); the keepalive must
-        # outlive the view or the mapping is collected under the reader.
-        pairs = [alloc_landing(self.row_stride, pinned=pin) for _ in range(qd)]
-        self._landing = [mv for mv, _k in pairs]
-        self._keepalive = [k for _mv, k in pairs]
         self._qd = qd
         self._pin = pin
+        self._fetching = threading.Lock()   # one fetch at a time: they share the buffers below
+        self._new_buffers()
+        self._finished = True               # False from the start of a fetch until its last byte is out of the buffers
+
+    def _new_buffers(self) -> None:
+        """Every buffer a read writes into. A read still running keeps its old
+        one alive through the view it was handed."""
+        # alloc_landing returns (memoryview, keepalive); the keepalive must
+        # outlive the view or the mapping is collected under the reader.
+        pairs = [alloc_landing(self.row_stride, pinned=self._pin) for _ in range(self._qd)]
+        self._landing = [mv for mv, _k in pairs]
+        self._keepalive = [k for _mv, k in pairs]
         # Per-segment host staging, allocated on first use and reused. Keyed by
         # expert count because routing is top-k and that count is stable, so in
         # steady state this allocates once. See `_staging`.
         self._stage: dict = {}
+        self._stage_keep: list = []
+        self._scratch_cache = None
 
     # -- geometry ---------------------------------------------------------
     @property
@@ -140,7 +150,6 @@ class ArenaExpertSource:
                 got[s] = view
                 keep.append(t)          # the view aliases it; it must outlive
             self._stage[n] = got
-            self._stage_keep = getattr(self, "_stage_keep", [])
             self._stage_keep.append(keep)
         return got
 
@@ -226,7 +235,27 @@ class ArenaExpertSource:
         writes of the next call — the CPU could overwrite staging while the DMA
         is still reading it. Making it async needs an event recorded here and
         waited on before the next reuse; it is not free correctness.
+
+        **A fetch that did not finish gives up its buffers.** When a read fails,
+        or an interrupt ends the call, other reads may still be running, and they
+        go on writing where they were told to. The next fetch therefore allocates
+        its own buffers. Reusing them returned another expert's bytes under the
+        requested expert's name, with nothing wrong in their shape or dtype.
+        Waiting for the reads instead is not enough: a read can be queued without
+        its Future ever reaching this call (an interrupt, or a thread that cannot
+        be started, inside ``submit``).
+
+        Callers on several threads take turns.
         """
+        with self._fetching:
+            if not self._finished:
+                self._new_buffers()
+            self._finished = False
+            out = self._fetch_raw(layer, expert_ids)
+            self._finished = True
+            return out
+
+    def _fetch_raw(self, layer: int, expert_ids: Sequence[int]) -> dict:
         # Routing hands ids as a device tensor; row_offset keys on plain ints,
         # and a 0-dim tensor key misses the map with an opaque KeyError.
         ids = [int(e) for e in expert_ids]
@@ -264,7 +293,7 @@ class ArenaExpertSource:
 
     def _scratch(self) -> dict:
         """One aligned throwaway buffer per distinct gap/padding size."""
-        got = getattr(self, "_scratch_cache", None)
+        got = self._scratch_cache
         if got is None:
             got = {}
             for suffix, ln in (self._scatter_layout() or []):

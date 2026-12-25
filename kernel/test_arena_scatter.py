@@ -189,3 +189,153 @@ def test_unaligned_staging_falls_back_instead_of_raising(aligned_arena, monkeypa
         out = src.fetch_raw(1, [0, 1])
         assert src.last_fetch_path == "copy"
         assert out["w1.weight_packed"].shape[0] == 2
+
+
+# ------------------------------------------- a fetch that did not finish --
+#
+# The landing buffers and the staging are reused by every fetch. A read still
+# running when its fetch ends goes on writing, so a retry that reused them
+# returned another expert's bytes under the requested expert's name. Each test
+# ends a fetch with the read of expert 2 still held, and lets it land in the
+# middle of the retry, after the row it used to overwrite was read.
+
+import signal  # noqa: E402
+import threading  # noqa: E402
+
+from nvme_arena import row_offset  # noqa: E402
+
+LAYER = L_ROUTED[0]
+PATHS = ("scatter", "copy")
+WAIT = 30                  # a held read gives up after this many seconds, so a broken build fails instead of hanging
+
+
+@pytest.fixture(params=PATHS)
+def rig(aligned_arena, monkeypatch, request):
+    arena, ground = aligned_arena
+    with ArenaExpertSource(arena, qd=4) as src:
+        if request.param == "copy":
+            monkeypatch.setattr(src, "_scatter_layout", lambda: None)   # force the fallback
+        r = _Rig(src, ground, request.param)
+        yield r
+        r.release.set()
+
+
+class _Rig:
+    """The reader's own read functions, with a hook on chosen experts."""
+
+    def __init__(self, src, ground, path):
+        self.src, self.ground, self.path = src, ground, path
+        self.started, self.landed = ({e: threading.Event() for e in range(E)} for _ in range(2))
+        self.release = threading.Event()
+        self.before = {2: lambda: self.release.wait(WAIT)}
+        expert_at = {row_offset(src.index, LAYER, e): e for e in range(E)}
+
+        def wrap(real):
+            def read(offset, dst):
+                e = expert_at[offset]
+                self.started[e].set()
+                self.before.get(e, lambda: None)()
+                out = real(offset, dst)
+                self.landed[e].set()
+                return out
+            return read
+        src.reader._readv, src.reader._read = wrap(src.reader._readv), wrap(src.reader._read)
+
+    def fail(self, exc):
+        def raises():
+            raise exc
+        return raises
+
+    def check(self, raw, ids):
+        assert self.src.last_fetch_path == self.path
+        for kind in K3_KINDS:
+            for i, e in enumerate(ids):
+                want = self.ground[K3_TEMPLATE.format(layer=LAYER, expert=e, kind=kind)]
+                assert torch.equal(raw[kind][i], want), f"{kind} row {i} does not hold the bytes of expert {e}"
+
+    def retry(self, ids):
+        """Fetch ``ids``, expert 0 first and 3 last. The held read lands once 3 is in, and before 0 is."""
+        assert not self.landed[2].is_set(), "the fetch waited for the held read"
+
+        def late():
+            assert self.landed[3].wait(WAIT)
+            self.release.set()
+            assert self.landed[2].wait(WAIT)
+        self.landed[3].clear()
+        self.before[0] = late
+        self.check(self.src.fetch_raw(LAYER, ids), ids)
+        self.before.clear()
+        self.check(self.src.fetch_raw(LAYER, [2, 1]), [2, 1])           # and the source serves on
+
+
+@pytest.mark.parametrize("exc", [OSError("injected"), KeyboardInterrupt()])
+def test_the_retry_after_a_failed_read_gets_its_own_rows(rig, exc):
+    rig.before[1] = rig.fail(exc)
+    with pytest.raises(type(exc)):
+        rig.src.fetch_raw(LAYER, [1, 2])
+    rig.retry([0, 3])
+
+
+def test_the_retry_after_a_read_that_could_not_be_submitted_gets_its_own_rows(rig):
+    with pytest.raises(KeyError):
+        rig.src.fetch_raw(LAYER, [1, 2, E + 95])
+    rig.retry([0, 1, 3])
+
+
+def test_the_retry_after_a_queued_read_nobody_holds_a_future_for(rig, monkeypatch):
+    """``ThreadPoolExecutor.submit`` queues the work, then starts a thread, and that can raise: the read runs, its Future is lost."""
+    pool, n = rig.src.reader._pool, [0]
+    real = pool._adjust_thread_count
+
+    def third_fails():
+        n[0] += 1
+        if n[0] == 3:
+            raise RuntimeError("can't start new thread")
+        real()
+    monkeypatch.setattr(pool, "_adjust_thread_count", third_fails)
+    with pytest.raises(RuntimeError, match="can't start new thread"):
+        rig.src.fetch_raw(LAYER, [0, 1, 2])
+    assert rig.started[2].wait(WAIT)
+    rig.retry([0, 1, 3])
+
+
+@pytest.mark.skipif(threading.current_thread() is not threading.main_thread() or not hasattr(signal, "pthread_kill"),
+                    reason="signals reach the main thread only")
+def test_the_retry_after_an_interrupt_gets_its_own_rows(rig):
+    def interrupt():
+        rig.started[2].wait(WAIT)
+        signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)   # a shell's background job starts with it ignored
+    try:
+        sender = threading.Thread(target=interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            sender.start()
+            rig.src.fetch_raw(LAYER, [1, 2])
+        sender.join(WAIT)
+    finally:
+        signal.signal(signal.SIGINT, before)
+    rig.retry([0, 3])
+
+
+def test_two_callers_take_turns_and_each_gets_its_own_rows(rig):
+    out = {}
+    first, second = (threading.Thread(target=lambda ids=ids: out.update({ids: rig.src.fetch_raw(LAYER, ids)}))
+                     for ids in ((2, 0), (1, 3)))
+    first.start()
+    assert rig.started[2].wait(WAIT)
+    second.start()
+    second.join(0.2)                 # time enough to spoil the first one's rows if it did not wait
+    rig.release.set()
+    for t in (first, second):
+        t.join(WAIT)
+    for ids, raw in out.items():
+        rig.check(raw, ids)
+    assert len(out) == 2
+
+
+def test_a_fetch_that_finished_keeps_its_buffers(rig):
+    rig.before.clear()
+    rig.check(rig.src.fetch_raw(LAYER, [0, 3]), [0, 3])
+    landing, stage = rig.src._landing, rig.src._stage[2]
+    rig.check(rig.src.fetch_raw(LAYER, [2, 1]), [2, 1])
+    assert rig.src._landing is landing and rig.src._stage[2] is stage
