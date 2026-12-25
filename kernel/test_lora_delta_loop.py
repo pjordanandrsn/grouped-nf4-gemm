@@ -418,18 +418,51 @@ def _memory(fn, dev, sizes, ad_dtype, wants=(1, 1, 1), K=2048, N=1536, R=16):
     return peak, held, last
 
 
+def _makes_a_buffer(ad_dtype, n, N, R=16):
+    """Whether this CPU makes a group's delta in a buffer as large as the delta itself. Some do for bf16, in fp32; GitHub's machines are of both kinds."""
+    h, b = (torch.ones(rows, R, dtype=ad_dtype) for rows in (n, N))
+    _, top, kept = _trace(lambda: h @ b.T)
+    return top - kept >= n * N * ad_dtype.itemsize
+
+
 @pytest.mark.parametrize("dev", DEVICES)
 @pytest.mark.parametrize("ad_dtype", [torch.float32, torch.bfloat16])
 @pytest.mark.parametrize("wants", [(1, 1, 1), *WANTS])
 @pytest.mark.parametrize("sizes", [[256] * 32, [6000] + [70] * 31], ids=["even", "hot"])
 def test_no_peak_rises_and_nothing_more_is_held(dev, ad_dtype, wants, sizes):
     """The rank-wide block is whole from the first group on, where the old body's pieces added up. So the forward may peak that block higher when
-    the widest group is not the last, and no higher when the groups are even."""
+    the widest group is not the last, and no higher when the groups are even.
+
+    Where a product takes a buffer of its own, the widest group's product is the peak in both directions, and with that group first two things
+    more are there: in the forward the output block, which the old body made after that product; in the backward the rank-wide block, which the
+    old body had given back by then (it held a slice of each adapter's gradient instead)."""
     old, new = (_memory(fn, dev, sizes, ad_dtype, wants) for fn in (_lora_delta_loop_reference, _lora_delta_grouped_loop))
     print(f"\n{dev} {ad_dtype} {wants} {max(sizes)}: forward peak, held, backward peak: old {old}, new {new}")
-    block = sum(sizes) * 16 * ad_dtype.itemsize
-    room = 0 if len(set(sizes)) == 1 else block
-    assert new[0] <= old[0] + room and new[1] <= old[1] and new[2] <= old[2], (old, new)
+    block, output = (sum(sizes) * width * ad_dtype.itemsize for width in (16, 1536))
+    forward, backward = 0 if len(set(sizes)) == 1 else block, 0
+    if forward and dev == "cpu" and _makes_a_buffer(ad_dtype, max(sizes), 1536):
+        forward, backward = block + output, block
+    assert new[0] <= old[0] + forward and new[1] <= old[1] and new[2] <= old[2] + backward, (old, new)
+
+
+@pytest.mark.parametrize("sizes", [[256] * 32, [70] * 31 + [6000], [6000] + [70] * 31], ids=["even", "hot last", "hot first"])
+def test_the_forward_where_every_product_takes_a_buffer(monkeypatch, sizes):
+    """The case above on every machine: the products bring the buffer themselves. Only a widest group that comes first costs the output block."""
+    real, buffers = torch.Tensor.__matmul__, []
+
+    def product(a, b):
+        buffer = torch.empty(a.shape[0], b.shape[1], dtype=torch.float32)
+        buffers.append(buffer.shape)
+        return real(a, b)
+
+    monkeypatch.setattr(torch.Tensor, "__matmul__", product)
+    old, new = (_memory(fn, "cpu", sizes, torch.bfloat16)[0] for fn in (_lora_delta_loop_reference, _lora_delta_grouped_loop))
+    assert len(buffers) == 2 * 2 * len(sizes)                                   # two products a group, in both loops
+    block, output = (sum(sizes) * width * 2 for width in (16, 1536))
+    if sizes[0] == 6000:
+        assert output < new - old <= output + block, (old, new)
+    else:
+        assert new <= old, (old, new)
 
 
 @pytest.mark.parametrize("wants", [(1, 1, 1), *WANTS])
