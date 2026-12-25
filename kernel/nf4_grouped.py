@@ -26,6 +26,7 @@ from __future__ import annotations
 import collections
 import os
 
+import numpy as np
 import torch
 # ``triton`` is a Linux-only dependency (pyproject marks it
 # ``platform_system == 'Linux'``), so a supported macOS install has none and a
@@ -560,7 +561,7 @@ _RINGS: dict = {}
 # mutate the returned tensors -- already the contract: every in-tree consumer reads them as kernel indices or
 # converts them with a dtype-changing `.to()`.
 _UPLOAD_MEMO: "collections.OrderedDict" = collections.OrderedDict()
-_UPLOAD_MEMO_SIZE = 8
+_UPLOAD_MEMO_SIZE = _UPLOAD_MEMO_SHIPPED = 8
 HOST_REUSE_STATS = {"upload_hits": 0, "upload_misses": 0, "plan_hits": 0, "plan_misses": 0}
 
 
@@ -849,6 +850,128 @@ def build_group_tiles(sizes, block_m: int, device):
         _TILE_MEMO.clear()          # one entry: only the gu->dn twin repeats
         _TILE_MEMO[key] = (a, b, c)
     return a, b, c
+
+
+# GNF4_ONE_UPLOAD (auto | 0 | 1, read at every call), where it is on: everything the frozen projection's launches and the adapters' plan read about
+# one grouping -- both tile tables, the expert ids, the row counts and the groups' starts -- is built with array operations and sent in
+# ONE upload, and a backward keeps what its forward made. Today that is five uploads and a Python walk per tile. The fused route only.
+# The upload goes through the pinned ring as every other: a slot is written again only after its copy has completed.
+# `auto`, the default, is on for the RTX 5090, the card it was timed on, and not while experts4bit-qlora's E4B_BACKWARD_INDEX_CACHE holds the
+# upload memo widened (its layer-major step with offloaded experts): that cache keeps a forward's uploads for the recompute, while this
+# keeps the last grouping only, so a recompute would send its tables again. `1` is on whatever the card and the memo.
+# ONE_UPLOAD_STATS: each forward with the switch on counts as one of built / found / not_served, each backward that read its tables as
+# backward. "auto" counts the forwards where the default switched it on and no setting did, whether served or not: with nothing set it is
+# built + found + not_served.
+ONE_UPLOAD_STATS = {"built": 0, "found": 0, "not_served": 0, "backward": 0, "auto": 0}
+#: What the default of GNF4_ONE_UPLOAD does on an RTX 5090.
+_ONE_UPLOAD_AUTO = True
+
+
+def _one_upload_enabled(device) -> str:
+    """``""`` where the switch is off for a call on ``device``, else what turned it on: ``"1"`` (the setting) or ``"auto"``."""
+    v = os.environ.get("GNF4_ONE_UPLOAD", "").strip().lower() or "auto"
+    if v not in ("auto", "0", "1"):
+        raise ValueError(f"GNF4_ONE_UPLOAD={v!r}: expected auto | 0 | 1")
+    if v == "auto":
+        return v if _ONE_UPLOAD_AUTO and _UPLOAD_MEMO_SIZE <= _UPLOAD_MEMO_SHIPPED and _is_rtx_5090(device) else ""
+    return v if v == "1" else ""
+
+
+def _tile_table(sizes, block_m: int):
+    """:func:`build_group_tiles`' three columns for host ``sizes`` (an integer array, every group with a row), as integer arrays."""
+    n = (sizes + (block_m - 1)) // block_m                                 # tiles of each group
+    ends = np.cumsum(n)
+    rows = np.full(ends[-1], block_m)
+    rows[ends - 1] = sizes - (n - 1) * block_m                             # a group's last tile takes what is left
+    return np.cumsum(rows) - rows, rows, np.repeat(np.arange(len(sizes)), n)
+
+
+class GroupingTables(list):
+    """One call's group sizes -- it IS that list -- with the grouping on the device, all of it views into one upload. ``forward`` is the
+    tile table at ``block_m`` and ``backward`` the one at ``config[0]`` (``(row0, rows, group)`` each), ``ids`` the expert ids as int32,
+    ``ids64`` / ``sizes64`` the ids and row counts as int64, ``starts`` the groups' first rows and the total. Read only, like every table
+    here. The block, a few kB, stays on the device as long as the call's autograd node does: until nothing refers to its output or a loss
+    made from it. A private copy of the caller's list, and a list, so that an autograd node carries it in the ``ctx.sizes`` it has anyway:
+    experts4bit-qlora's ``engines/down_skip.py`` runs the node's backward with a context of its own and refuses a node that needs a field
+    it does not know."""
+    __slots__ = ("expert_ids", "context", "block_m", "config", "forward", "backward", "ids", "ids64", "sizes64", "starts")
+
+
+_GROUPING: list = [None]        # the last grouping: gate_up's is down's, and the adapters'
+
+
+def _grouping_context(device):
+    """The device and stream a grouping's upload was queued on, or None under capture (a captured graph stages its own copies)."""
+    if device.type != "cuda":
+        return str(device)
+    if torch.cuda.is_current_stream_capturing():
+        return None
+    return _raw_stream_key(device)
+
+
+def grouping_found(sizes, expert_ids, device):
+    """The :class:`GroupingTables` for these host lists on this device and stream, else None. A call's own forward left it in ``sizes``;
+    for plain lists it is the last one made, if that holds these very values (a checkpoint's recompute has just made it) and the switch is
+    on. Never under capture: a captured graph would read tables it does not own."""
+    if type(sizes) is GroupingTables:
+        found = sizes
+    else:
+        found = _GROUPING[0] if type(sizes) is list and _one_upload_enabled(device) else None
+        if found is None or found != sizes:
+            return None
+    ours = type(expert_ids) is list and found.expert_ids == expert_ids and found.context == _grouping_context(device)
+    return found if ours else None
+
+
+def grouping_tables(sizes, expert_ids, N: int, K: int, rows: int, device):
+    """:class:`GroupingTables` for one training projection, or None: with the switch off, and for a call today's path must serve (sizes
+    or ids that are not lists of plain ints, a group of no rows, one row a group, a capture, the pinned ring or the host reuse turned
+    off, more integers than a ring slot holds)."""
+    on = _one_upload_enabled(device)
+    if not on:
+        return None
+    if on == "auto":
+        ONE_UPLOAD_STATS["auto"] += 1
+    context, last, counts = _grouping_context(device), _GROUPING[0], None
+    served = (context is not None and type(sizes) is list and type(expert_ids) is list and len(sizes) == len(expert_ids)
+              and (device.type != "cuda" or (_pinned_ring_enabled() and _host_reuse_enabled())))
+    same = served and last is not None and last.context == context and last == sizes and last.expert_ids == expert_ids
+    if served and not same:
+        served = (set(map(type, sizes)) == {int} and set(map(type, expert_ids)) == {int} and min(sizes) > 0 and max(sizes) > 1)
+        counts = np.array(sizes, dtype=np.int64) if served else None
+    if not served:
+        ONE_UPLOAD_STATS["not_served"] += 1
+        return None
+    block_m, config = _prefill_height(sizes, N, K, rows, device, counts), _dgrad_config(sizes)
+    if same and last.block_m == block_m and last.config == config:
+        ONE_UPLOAD_STATS["found"] += 1
+        return last
+    counts, ids = np.array(sizes, dtype=np.int64) if counts is None else counts, np.array(expert_ids, dtype=np.int64)
+    forward = _tile_table(counts, block_m)
+    backward = forward if config[0] == block_m else _tile_table(counts, config[0])
+    starts = np.zeros(len(sizes) + 1, dtype=np.int64)
+    np.cumsum(counts, out=starts[1:])
+    parts = [ids.view(np.int32), counts.view(np.int32), ids, starts, *forward]
+    if backward is not forward:
+        parts.extend(backward)
+    # Every part starts on 16 bytes: Triton compiles a kernel once per pattern of aligned pointers, and int64 views need 8.
+    lens = [n for p in parts for n in (len(p), -len(p) % 4)]
+    block, at = np.zeros(sum(lens), dtype=np.int32), 0
+    for p, n in zip(parts, lens[1::2]):
+        block[at:at + len(p)] = p
+        at += len(p) + n
+    sent = _ring(device).stage(block, len(block)) if device.type == "cuda" else torch.from_numpy(block)
+    if sent is None:
+        ONE_UPLOAD_STATS["not_served"] += 1
+        return None
+    views = sent.split(lens)[::2]
+    out = GroupingTables(sizes)
+    out.expert_ids, out.context, out.block_m, out.config = list(expert_ids), context, block_m, config
+    out.ids64, out.sizes64, out.ids, out.starts = views[0].view(torch.int64), views[1].view(torch.int64), views[2], views[3]
+    out.forward, out.backward = views[4:7], views[-3:]
+    ONE_UPLOAD_STATS["built"] += 1
+    _GROUPING[0] = out
+    return out
 
 
 def build_group_tiles_device(expert_ids, n_experts: int, block_m: int,
@@ -1859,11 +1982,16 @@ _CAP64_SHAPES: frozenset = frozenset({(1536, 2048), (2048, 768)})
 _CAP64_ROWS = (12_288, 65_536)
 
 
+def _is_rtx_5090(device) -> bool:
+    """Compute capability 12.0 with an RTX 5090's SM count: the card several defaults were timed on. Never the CPU or the interpreter."""
+    return _sm_count(device) == _CAP64_SMS and _capability(device) == (12, 0)
+
+
 def _prefill_tile_auto(N: int, K: int, rows: int, device) -> int:
     """The tallest M-tile for one call when ``GNF4_PREFILL_TILE_MAX`` leaves it open: 64 where the lanes read it, else 128 (no cap)."""
     if (N, K) not in _CAP64_SHAPES or not _CAP64_ROWS[0] <= rows <= _CAP64_ROWS[1]:
         return 128
-    return 64 if _sm_count(device) == _CAP64_SMS and _capability(device) == (12, 0) else 128
+    return 64 if _is_rtx_5090(device) else 128
 
 
 def _prefill_tile_max() -> int | None:
@@ -1875,26 +2003,36 @@ def _prefill_tile_max() -> int | None:
     return None if v == "auto" else int(v)
 
 
+def _prefill_height(sizes, N: int, K: int, rows: int, device, counts=None) -> int:
+    """The M-tile height one call takes for its group ``sizes`` (``counts``: as an array, if there is one) under ``GNF4_PREFILL_TILE_RULE``."""
+    if _prefill_tile_rule() == "cost":
+        return _prefill_block_m_cost(sizes, auto=_prefill_tile_auto(N, K, rows, device), counts=counts)
+    return _prefill_block_m(max(sizes))
+
+
 _BLOCK_M_FAST = _ValueMemo(4)
 
 
-def _prefill_block_m_cost(sizes, d: float | None = None, auto: int = 128) -> int:
+def _prefill_block_m_cost(sizes, d: float | None = None, auto: int = 128, counts=None) -> int:
     """The M-tile height in (16, 32, 64, 128) minimising ``sum(ceil(rows / BLOCK_M)) x (D + BLOCK_M)``: each tile pays a
     fixed decode of its expert's weight slice (``D`` rows' worth) plus its rows' MMA, padding included. Ties go to the
     taller tile. One pass over ``sizes`` (host ints), about 13 us for 128 groups. :func:`_prefill_tile_max` may cap it; ``auto`` is the
-    cap where that leaves it open."""
+    cap where that leaves it open. ``counts``: ``sizes`` as an integer array, for the same sums without the pass."""
     if d is None:
         v = os.environ.get("GNF4_PREFILL_TILE_D")
         d = float(v) if v else _TILE_D_DEFAULT
     top = _prefill_tile_max() or auto
     if _PREBIND and type(sizes) is list:       # GNF4_TRITON_PREBIND: one grouping's gate_up and down calls share the answer
         hit = _BLOCK_M_FAST.get((sizes,), (d, top))
-        return hit if hit is not None else _BLOCK_M_FAST.put((sizes,), (d, top), _block_m_cost(sizes, d, top))
-    return _block_m_cost(sizes, d, top)
+        return hit if hit is not None else _BLOCK_M_FAST.put((sizes,), (d, top), _block_m_cost(sizes, d, top, counts))
+    return _block_m_cost(sizes, d, top, counts)
 
 
-def _block_m_cost(sizes, d: float, top: int = 128) -> int:
+def _block_m_cost(sizes, d: float, top: int = 128, counts=None) -> int:
     t16 = t32 = t64 = t128 = 0
+    if counts is not None:
+        t16, t32, t64, t128 = (int(((counts + (h - 1)) // h).sum()) for h in (16, 32, 64, 128))
+        sizes = ()
     for r in sizes:
         r = int(r)
         t16 += (r + 15) >> 4
@@ -1927,6 +2065,7 @@ def gemm_4bit_grouped(
     prefill_groups: int = 1,
     bw_config: tuple | None = None,
     gather_div: int = 1,
+    tiles: tuple | None = None,
 ):
     """Single-launch grouped NF4 GEMM. ``a_cat [T,K]`` bf16/fp16 in group-sorted
     order, ``B [E,N,K//2]`` uint8, ``absmax [E,N,K//64]`` fp32, ``sizes`` the
@@ -1962,7 +2101,13 @@ def gemm_4bit_grouped(
     caller's ``index_select`` expanding them. The bandwidth GEMV reads the token rows where they are; the other
     single-row routes make that expansion here, so every route's output is bitwise the expanded call's
     (experts4bit-qlora#1313, lane P127).
+
+    ``tiles`` is a prebuilt device table ``(t_row0, t_rows, t_group)`` for ``sizes`` at the ``block_m`` given with it. It is not read
+    where every group has one row, or where a card with little shared memory needs a lower tile: that table is built here.
     """
+    if tiles is not None and block_m is None:
+        raise ValueError("tiles= needs the block_m its table was built for")
+    tiles_m = block_m
     E, N, _ = B.shape
     gd = int(gather_div)
     if gd < 1:
@@ -2114,8 +2259,7 @@ def gemm_4bit_grouped(
         out.copy_(ws.sum(dim=0))  # fp32 partial reduce, single bf16 downcast
         return out
     if block_m is None:
-        block_m = (_prefill_block_m_cost(sizes, auto=_prefill_tile_auto(N, K, T, dev)) if _prefill_tile_rule() == "cost"
-                   else _prefill_block_m(max(sizes)))
+        block_m = _prefill_height(sizes, N, K, T, dev)
     if prefill_variant is None:
         prefill_variant = 1 if HAS_TL_GATHER else 0
     if prefill_config is not None:
@@ -2173,7 +2317,7 @@ def gemm_4bit_grouped(
         block_m, stages = prefill_fit(block_m, block_n, block_k, stages,
                                       prefill_variant, _device_shared_limit(dev))
     PREFILL_BM_STATS[block_m] = PREFILL_BM_STATS.get(block_m, 0) + 1
-    t_row0, t_rows, t_group = build_group_tiles(sizes, block_m, dev)
+    t_row0, t_rows, t_group = tiles if tiles is not None and block_m == tiles_m else build_group_tiles(sizes, block_m, dev)
     grid = (t_row0.numel(), triton.cdiv(N, block_n))
     _gemm_nf4_grouped_launch[grid](
         a_cat,
