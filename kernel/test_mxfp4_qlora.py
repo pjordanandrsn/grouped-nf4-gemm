@@ -83,7 +83,7 @@ def _transformers_ref(m, device):
     # reference numerics we are gating against).
     cfg = SimpleNamespace(hidden_size=m["H"], intermediate_size=m["I"],
                           num_local_experts=m["E"], _experts_implementation="eager",
-                          swiglu_alpha=1.702, swiglu_limit=7.0)    # read since transformers 5.23.0
+                          swiglu_alpha=1.702, swiglu_limit=7.0)    # read since transformers 5.19.0
     ref = GptOssExperts(cfg)
     with torch.no_grad():
         gu = torch.stack([_dense_bf16(m, "gu", e) for e in range(m["E"])])

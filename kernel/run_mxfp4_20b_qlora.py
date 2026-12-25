@@ -118,7 +118,7 @@ def read_layer_native(snap: str, weight_map: dict, layer: int, verify: bool):
 
 def build_wrapper(native: dict, r: int, alpha: int, cfg=None) -> ExpertsMxfp4LoRA:
     """One layer's native bytes as the adapter-carrying expert block. ``cfg``: the model's config; its ``swiglu_alpha`` and
-    ``swiglu_limit`` (in transformers' gpt-oss config since 5.23.0) set the expert gate. Without them: 1.702 and 7.0."""
+    ``swiglu_limit`` (in transformers' gpt-oss config since 5.19.0) set the expert gate. Without them: 1.702 and 7.0."""
     gate = {k: getattr(cfg, f"swiglu_{k}", d) for k, d in (("alpha", GPTOSS_ALPHA), ("limit", GPTOSS_LIMIT))}
     gu_b, gu_s = to_kernel_shapes(native["gate_up_proj_blocks"],
                                   native["gate_up_proj_scales"])
