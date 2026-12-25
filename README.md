@@ -36,12 +36,19 @@ GPU kernels need **Linux, an NVIDIA sm_80+ GPU, torch ≥ 2.8 and Triton ≥ 3.4
 CI tests Python 3.11. CPU pack/decode and provenance tools work without CUDA;
 macOS and Windows are not exercised by CI. ROCm and XPU are port targets.
 
-**New in 0.52.0:** `build_group_tiles` keys its twin memo on the device and the current CUDA stream, and a graph
-capture neither reads nor fills it (#602): a caller that built tiles for the same sizes on two streams without
-ordering them could read a table before its upload landed. The grouped NF4 and MXFP4 GEMMs reach it when given host
-(list) group sizes on CUDA; tile values are unchanged, and the same-stream gate_up -> down twin still reuses its table.
-Also: `ColdTier` page-ins now equal misses, and the bucketed compact delta's backward frees its padded output grad
-before the block is rebuilt. No speed or memory number is claimed in this package.
+**New in 0.54.0:**
+
+- On an RTX 5090 the fused forward cuts tiles of at most 64 rows, at Qwen3-30B-A3B's expert shapes. A training step takes
+  0.958 of its time at 4,096 tokens and 0.921 at 2,048 with bf16 adapters. `GNF4_PREFILL_TILE_MAX=128` turns it off.
+- An adapter call too big to pad no longer copies its whole block for every expert. A pooled step takes 0.456 of its time
+  at 4,096 tokens a micro-batch and 0.752 at 2,048; one micro-batch at a time is still faster there.
+- The launch shortcut covers Triton 3.8 and 3.9, which a fresh install brings: the same results, less host time for each
+  launch.
+- Second gradients (`create_graph=True`) through fused training were wrong without an error. Now they are right or raise.
+  Ordinary training never asks for one.
+
+The times were measured on one RTX 5090 each, forward and backward without the optimizer update. 0.53.0 was never
+published on PyPI; its changes are in this release too.
 [Release notes](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/CHANGELOG.md)
 
 ## Try it on your GPU
