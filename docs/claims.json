@@ -206,7 +206,7 @@
    "value": 4,
    "unit": "GPU cases past 2^31 words, passing shipped and failing unpromoted",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 575 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (Vast)",
+   "hardware": "RTX 5090 (sm_120, 575 W), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "conditions": "grouped-nf4-gemm 0.33.1 installed at 94a9ff4; wide: N=256, K=1024, 1 MiB expert stride, target expert 8192 (base exactly 2^31 words); dot-pad: N=1536, K=2048 (census gate_up), 1.5 MiB stride, target expert 5462; a real 16 GiB device buffer per case with a decoy tile at the wrapped address; each case in its own process; the unpromoted pass imports a copy of the installed nf4_grouped with 4 eid.to + 2 dot-pad load promotions removed (unpromote.diff)",
    "measured_on": "2026-09-23",
    "evidence": [
@@ -238,7 +238,7 @@
    "value": 144,
    "unit": "census cases within the fp32-summation accuracy bound (of 144); max bound ratio 0.996",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (Vast)",
+   "hardware": "RTX 5090 (sm_120, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "conditions": "grouped-nf4-gemm 0.33.2 installed at 69bb93f; (top_k, hidden) of Qwen3 8/2048, OLMoE 8/2048, Granite 8/1536, Mixtral 2/4096, gpt-oss 4/2880, Gemma-4 8/2816; T = 1, 16, 17, 64; 3 seeds; a heavy-tailed variant; bf16 dn, fp32 softmax-normalised w; bound = 2^-8 |exact| + (k+1) 2^-24 sum|term| (1 + 2^-8) against the fp64 exact sum",
    "measured_on": "2026-09-23",
    "evidence": [
@@ -274,7 +274,7 @@
    "value": 270,
    "unit": "census cases bit-equal to the slot-order sum (of 270)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (Vast)",
+   "hardware": "RTX 5090 (sm_120, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "conditions": "grouped-nf4-gemm 0.33.2 installed at 69bb93f; sk in {2, 3, 4, 8, 16}, R in {1, 4, 16}, N in {768, 1536, 2048, 2816, 2880, 4096}, 3 seeds; fp32 partials; the RTX A2000 figures are the lane's disclosed rehearsal on the pre-merge branch, case-for-case identical",
    "measured_on": "2026-09-23",
    "evidence": [
@@ -594,7 +594,7 @@
    "value": 9.82,
    "unit": "GB peak VRAM",
    "status": "confirmed",
-   "hardware": "RunPod L40S (Run B); A2000 (Run A, 20b)",
+   "hardware": "rented L40S (Run B); A2000 (Run A, 20b)",
    "measured_on": "2026-07-20",
    "evidence": [
     "docs/mxfp4/RESULTS-mxfp4-train.md",
@@ -744,7 +744,7 @@
    "value": 2.912,
    "unit": "x faster than this package's bf16 dequant path on o_proj at M=16 (q_proj 1.63x)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs), torch 2.8.0+cu128 / triton 3.4.0, rented host (vast instance 51522950)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "measured_on": "2026-09-19",
    "evidence": [
     "kernel/PREREG-k16-smallm-int4-gemm.md",
@@ -768,7 +768,7 @@
    "value": 2.04,
    "unit": "us saved per call at R=1 on expert_gate_up (the largest of six shapes; 0.00-0.87 on the others), launch floor 3.67 us",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 595.91.07), torch 2.8.0+cu128 / triton 3.4.0, rented host (vast instance 51979470)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 595.91.07), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "measured_on": "2026-09-21",
    "evidence": [
     "kernel/PREREG-k17-fused-splitk-gemv.md",
@@ -785,7 +785,7 @@
     "docs/STATUS.md",
     "CHANGELOG.md#0330--2026-09-23--two-opt-in-int4-b32-gemv-variants-both-exact-and-neither-a-default-k17-fused_reducetrue-k18-gemv_int4_b32_grouped-319-was-a-mislabelled-test-arm-not-an-f32-kernel-defect-87s-int64-expert-offset-promotion-is-now-guarded-by-a-cpu-test-ci-runs"
    ],
-   "notes": "A negative-result row on purpose: the kernel is exact and ships, the hypothesis that its launch was the cost did not survive the card. The P54 census row it targeted (_reduce_partials 0.300 ms/step at B=1 in experts4bit-qlora) is GPU time the kernel spends either way, not a launch removal recovers. Lane k17-5090-1 cost $0.0888 (estimate $0.65); receipts in adertha-receipts 4aff79c. An A2000 pilot ran before the launch (receipts-k17/a2000-pilot.json). Edited 2026-10-05: its timings, quoted here before and recorded as a pre-launch warning, are not speed evidence under the testbed policy (the A2000 is a correctness-only testbed)."
+   "notes": "A negative-result row on purpose: the kernel is exact and ships, the hypothesis that its launch was the cost did not survive the card. The P54 census row it targeted (_reduce_partials 0.300 ms/step at B=1 in experts4bit-qlora) is GPU time the kernel spends either way, not a launch removal recovers. Lane k17-5090-1 cost $0.0888 (estimate $0.65); receipts in the receipt store 4aff79c. An A2000 pilot ran before the launch (receipts-k17/a2000-pilot.json). Edited 2026-10-05: its timings, quoted here before and recorded as a pre-launch warning, are not speed evidence under the testbed policy (the A2000 is a correctness-only testbed)."
   },
   {
    "id": "gnf4.kernel.k18-grouped-expert-gemv.5090.2026-09-22",
@@ -794,7 +794,7 @@
    "value": -3.169,
    "unit": "ms/step saved by the grouped GEMV over the served one on the recorded B=16 routing (negative = slower; served 6.520, grouped 9.689)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 580.119.02), torch 2.8.0+cu128 / triton 3.4.0, rented host (vast instance 52118802)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 580.119.02), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "measured_on": "2026-09-22",
    "evidence": [
     "kernel/PREREG-k18-grouped-expert-gemv.md",
@@ -811,7 +811,7 @@
     "docs/STATUS.md",
     "CHANGELOG.md#0330--2026-09-23--two-opt-in-int4-b32-gemv-variants-both-exact-and-neither-a-default-k17-fused_reducetrue-k18-gemv_int4_b32_grouped-319-was-a-mislabelled-test-arm-not-an-f32-kernel-defect-87s-int64-expert-offset-promotion-is-now-guarded-by-a-cpu-test-ci-runs"
    ],
-   "notes": "A negative-result row on purpose, like K17's: the kernel is exact and stays dormant, and the hypothesis it was built on did not survive the card. Lane k18-5090-1 cost $0.1269 (estimate $0.66); receipts in adertha-receipts 542a4ce. Mechanism not profiled: the rows establish that the loss exists with zero sharing (R=8), and the design runs the same per-row arithmetic on about one program per distinct expert at R=128; which of the added costs dominates was not measured."
+   "notes": "A negative-result row on purpose, like K17's: the kernel is exact and stays dormant, and the hypothesis it was built on did not survive the card. Lane k18-5090-1 cost $0.1269 (estimate $0.66); receipts in the receipt store 542a4ce. Mechanism not profiled: the rows establish that the loss exists with zero sharing (R=8), and the design runs the same per-row arithmetic on about one program per distinct expert at R=128; which of the added costs dominates was not measured."
   },
   {
    "id": "gnf4.kernel.int4-gemv-row-invariant.5090.2026-09-24",
@@ -820,7 +820,7 @@
    "value": 1544,
    "unit": "rows bit-equal to their token's T = 1 call, of 1,544 (128 + 136 + 1,280)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host (Vast)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "conditions": "grouped-nf4-gemm 0.33.2 installed at f88df1e (experts4bit-qlora 0.37.3 at 75c83bd); Qwen/Qwen3-30B-A3B layer-0 gate_up (N 1536, K 2048), the model's own layer-0 activations and top-8 routing over a 160-token fixture; each path at T = 1 per token (8 rows) against one call over T in {16, 17, 160} tokens (128, 136, 1,280 rows); every row compared bit for bit with the token's own T = 1 call, and every path scored against the exact fp64 product of its logical operands; the two-launch split-K reduce (GNF4_GEMV_FUSED_REDUCE unset)",
    "measured_on": "2026-09-24",
    "evidence": [
@@ -854,7 +854,7 @@
    "value": 1544,
    "unit": "rows bit-equal to their token's T = 1 call, of 1,544 (128 + 136 + 1,280)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host (Vast)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "conditions": "grouped-nf4-gemm 0.33.2 installed at f88df1e (experts4bit-qlora 0.37.3 at 75c83bd); Qwen/Qwen3-30B-A3B layer-0 gate_up (N 1536, K 2048), the model's own layer-0 activations and top-8 routing over a 160-token fixture; each path at T = 1 per token (8 rows) against one call over T in {16, 17, 160} tokens (128, 136, 1,280 rows); every row compared bit for bit with the token's own T = 1 call, and every path scored against the exact fp64 product of its logical operands; dispatch read off nf4_grouped.dispatch_counts() (dot-pad engaged); GNF4_GEMV_SPLITK unset",
    "measured_on": "2026-09-24",
    "evidence": [
@@ -888,7 +888,7 @@
    "value": 5,
    "unit": "row counts T > 1 at which every row is bit-equal to its T = 1 call (of 5)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host (Vast)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "conditions": "grouped-nf4-gemm 0.33.2 installed at f88df1e; random bf16 expert outputs and fp32 softmax routing weights (seed 0) at (top_k 8, hidden 2048), T in {1, 2, 16, 17, 64, 160}; the same census in each of the lane's three stacks",
    "measured_on": "2026-09-24",
    "evidence": [
@@ -922,7 +922,7 @@
    "value": 0.000442,
    "unit": "max row relative L2 vs the int4 GEMV's T = 1 rows (reorder class)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host (Vast)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "conditions": "grouped-nf4-gemm 0.33.2 installed at f88df1e (experts4bit-qlora 0.37.3 at 75c83bd); Qwen/Qwen3-30B-A3B layer-0 gate_up (N 1536, K 2048), the model's own layer-0 activations and top-8 routing over a 160-token fixture; each path at T = 1 per token (8 rows) against one call over T in {16, 17, 160} tokens (128, 136, 1,280 rows); every row compared bit for bit with the token's own T = 1 call, and every path scored against the exact fp64 product of its logical operands; expert-major tiles from build_group_tiles_device (block_m 16)",
    "measured_on": "2026-09-24",
    "evidence": [
@@ -954,7 +954,7 @@
    "value": 0.000239,
    "unit": "max row relative L2 vs its own T = 1 rows (reorder class)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host (Vast)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, 475 W power limit, driver 595.71.05), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "conditions": "grouped-nf4-gemm 0.33.2 installed at f88df1e (experts4bit-qlora 0.37.3 at 75c83bd); Qwen/Qwen3-30B-A3B layer-0 gate_up (N 1536, K 2048), the model's own layer-0 activations and top-8 routing over a 160-token fixture; each path at T = 1 per token (8 rows) against one call over T in {16, 17, 160} tokens (128, 136, 1,280 rows); every row compared bit for bit with the token's own T = 1 call, and every path scored against the exact fp64 product of its logical operands; GNF4_GEMV_DOTPAD=0, split-K from _decode_plan (the sm >= 160 K1 winners at T = 8)",
    "measured_on": "2026-09-24",
    "evidence": [
@@ -986,7 +986,7 @@
    "value": 0.917,
    "unit": "link_eff = h2d_64mb_single / h2d_64mb, mean of two runs (0.873, 0.960) on one host; P66's other 5090 host 0.638",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 600 W, driver 580.95.05, PCIe gen 4 x16) on an AMD EPYC 7663 (224 CPUs, 2 NUMA nodes), one rented Vast.ai verified/secure host (instance 52492112)",
+   "hardware": "RTX 5090 (sm_120, 600 W, driver 580.95.05, PCIe gen 4 x16) on an AMD EPYC 7663 (224 CPUs, 2 NUMA nodes), one rented host",
    "conditions": "grouped-nf4-gemm bench/calibrate.py at 54ac2a44 (sha256 2cb420c3...), --skip-cpu (GPU benches only), twice back to back in the pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel image (torch 2.8.0+cu128), nothing installed; h2d_64mb = 40 non-blocking 64 MB pinned copies timed by CUDA events; h2d_64mb_single = 12 copies each synchronized on both sides, host clock, median of the last 10; nvidia-smi read PCIe gen 1 current / gen 4 max at the idle pre-run read",
    "measured_on": "2026-09-24",
    "evidence": [
@@ -1021,7 +1021,7 @@
    "value": 0.736,
    "unit": "best-plan K19 route / served int8 GEMV route, ms per B=16 decode step on recorded routing (steps 8-15 medians: 5.200 / 7.062)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 580.119.02, 475 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (vast instance 53653777)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 580.119.02, 475 W), torch 2.8.0+cu128 / triton 3.4.0, rented host",
    "measured_on": "2026-10-01",
    "evidence": [
     "kernel/PREREG-k20-k19-plan-sweep-5090.md",
@@ -1035,7 +1035,7 @@
    "quoted_in": [
     "docs/STATUS.md"
    ],
-   "notes": "Lane k20-5090-1 cost $0.0615 (estimate $0.5625); receipts in adertha-receipts. Mechanism not profiled: the plan grid does not separate load size, loop overhead and register footprint; every top-ten plan has KC 256. Two plans (BLOCK_N 256 x KC 256, 4 stages) did not compile (shared memory)."
+   "notes": "Lane k20-5090-1 cost $0.0615 (estimate $0.5625); receipts in the receipt store. Mechanism not profiled: the plan grid does not separate load size, loop overhead and register footprint; every top-ten plan has KC 256. Two plans (BLOCK_N 256 x KC 256, 4 stages) did not compile (shared memory)."
   },
   {
    "id": "gnf4.kernel.k26-nf4-decode-ablation.5090.2026-10-01",
@@ -1044,7 +1044,7 @@
    "value": 0.383,
    "unit": "select-tree K25 / K25 as merged, ms per B=16 decode step, the larger of the two families (OLMoE; Granite 0.373)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, driver 580.95.05, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (vast instance 53739655, AMD)",
+   "hardware": "RTX 5090 (sm_120, driver 580.95.05, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (AMD)",
    "measured_on": "2026-10-01",
    "evidence": [
     "kernel/RESULTS-k26-nf4-decode-ablation.md",
@@ -1061,7 +1061,7 @@
    "value": 0.502,
    "unit": "TF32 select-tree K25 / served NF4 GEMM, ms per B=16 decode step, the larger of the two families (OLMoE; Granite 0.448)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, driver 595.91.07, 545 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (vast instance 53751313, AMD)",
+   "hardware": "RTX 5090 (sm_120, driver 595.91.07, 545 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (AMD)",
    "measured_on": "2026-10-01",
    "evidence": [
     "kernel/RESULTS-k27-nf4-tree-precision.md",
@@ -1078,7 +1078,7 @@
    "value": 0.323,
    "unit": "us saved per grouped-nf4-gemm kernel in the CUDA-graph replay (GNF4_PDL off minus on, over 912 kernels)",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, driver 580.95.05, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (vast instance 54112990, AMD EPYC 7C13)",
+   "hardware": "RTX 5090 (sm_120, driver 580.95.05, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (AMD EPYC 7C13)",
    "measured_on": "2026-10-04",
    "evidence": [
     "kernel/RESULTS-k28-pdl-decode-chain.md",
@@ -1095,7 +1095,7 @@
    "value": 1.0054,
    "unit": "median pinned charge / pow2ceil(request) under cgroup v2 (memory.current), 18 rows",
    "status": "measured",
-   "hardware": "RTX 5090, driver 590.48.01, kernel 6.8.0-138-generic, cgroup v2 container (memory.max 183350853632), torch 2.8.0+cu128, rented host (vast machine 26157)",
+   "hardware": "RTX 5090, driver 590.48.01, kernel 6.8.0-138-generic, cgroup v2 container (memory.max 183350853632), torch 2.8.0+cu128, rented host",
    "measured_on": "2026-10-04",
    "evidence": [
     "kernel/RESULTS-k29-pinned-charge-cgroup-v2.md",
@@ -1113,7 +1113,7 @@
    "value": 1.0101,
    "unit": "summed time, R-aware pick / N-only pick, over the 24 cells at R >= 16, pooled over two passes (KEEP needed <= 0.97); worst cell 1.1781",
    "status": "measured",
-   "hardware": "NVIDIA L4 (sm_89, 58 SMs, 72 W power limit, driver 615.71.09, PCIe gen 3 x16), torch 2.8.0+cu128 / triton 3.4.0, rented Vast verified/secure host (machine 77226, Xeon Silver 4114)",
+   "hardware": "NVIDIA L4 (sm_89, 58 SMs, 72 W power limit, driver 615.71.09, PCIe gen 3 x16), torch 2.8.0+cu128 / triton 3.4.0, rented host (Xeon Silver 4114)",
    "conditions": "grouped-nf4-gemm aa562718 (prereg/k30; kernel/ and bench/int4/ byte-identical to main's ccf4de91, #478's squash), runner experts4bit-qlora 13232663 (bench/k30/, identical to main's ca9141b8); E = 128 synthetic int4-b32 experts; 60 graph replays after 12 warm-ups per (R, sk); one shape per process; two passes back to back",
    "measured_on": "2026-10-05",
    "evidence": [
@@ -1128,7 +1128,7 @@
    "quoted_in": [
     "docs/STATUS.md"
    ],
-   "notes": "Lanes k30-prove-1 ($0.009) and k30-l4-1 ($0.030), teardown proven; receipts in adertha-receipts (c719ea31). Gates before timing: 138 compiled GEMV/reduce/plan tests, every swept sk within the fp32 reorder class of sk = 1, the rule self-test 8/8, the installed _plan cross-checked on all 48 cells. Post hoc and not claimed: by R the ratio is 0.9710 / 0.8980 / 0.9627 / 1.0543 at R = 16 / 32 / 64 / 128, so a capped term might win on <=64-SM parts -- a new registration, not a re-read. The registered prediction (KEEP, driven by R >= 64) is refuted. The RTX A4000 second card was not rented: an L4 OFF decides the lane (Amendment 2). The retired A2000 row gnf4.serve.int4-b32-splitk-row-term.a2000.2026-09-10 is not superseded by this one: this row measures the opposite."
+   "notes": "Lanes k30-prove-1 ($0.009) and k30-l4-1 ($0.030), teardown proven; receipts in the receipt store (c719ea31). Gates before timing: 138 compiled GEMV/reduce/plan tests, every swept sk within the fp32 reorder class of sk = 1, the rule self-test 8/8, the installed _plan cross-checked on all 48 cells. Post hoc and not claimed: by R the ratio is 0.9710 / 0.8980 / 0.9627 / 1.0543 at R = 16 / 32 / 64 / 128, so a capped term might win on <=64-SM parts -- a new registration, not a re-read. The registered prediction (KEEP, driven by R >= 64) is refuted. The RTX A4000 second card was not rented: an L4 OFF decides the lane (Amendment 2). The retired A2000 row gnf4.serve.int4-b32-splitk-row-term.a2000.2026-09-10 is not superseded by this one: this row measures the opposite."
   },
   {
    "id": "gnf4.kernel.k32-splitk-r-term.a4000.2026-10-05",
@@ -1137,7 +1137,7 @@
    "value": 1.0965,
    "unit": "worst cell, R-aware pick / N-only pick, over the 24 cells at R >= 16 pooled over two passes (KEEP needed <= 1.02); summed-time ratio S = 0.9396 (KEEP needed <= 0.97)",
    "status": "measured",
-   "hardware": "RTX A4000 (sm_86, 48 SMs, 140 W power limit, driver 535.154.05), torch 2.8.0+cu128 / triton 3.4.0, rented Vast verified/secure host (machine 19242, AMD Athlon 3000G)",
+   "hardware": "RTX A4000 (sm_86, 48 SMs, 140 W power limit, driver 535.154.05), torch 2.8.0+cu128 / triton 3.4.0, rented host (AMD Athlon 3000G)",
    "conditions": "grouped-nf4-gemm aa562718 (K30's measured cut; kernel/ and bench/int4/ byte-identical to main's ccf4de91), runner experts4bit-qlora 298224fd (bench/k30/, K30_CARD=A4000); E = 128 synthetic int4-b32 experts; 60 graph replays after 12 warm-ups per (R, sk); one shape per process; two passes back to back",
    "measured_on": "2026-10-05",
    "evidence": [
@@ -1152,7 +1152,7 @@
    "quoted_in": [
     "docs/STATUS.md"
    ],
-   "notes": "Lane k32-a4000-1 cost $0.016, teardown proven; receipt in adertha-receipts (aafc263b). Gates before timing: 138 compiled GEMV/reduce/plan tests, every swept sk within the fp32 reorder class of sk = 1, the rule self-test 8/8, the installed _plan cross-checked on all 48 cells at 48 SMs. Registered consequence: none -- the lane could not change the default (K30 OFF, KEEP needs both; #482 plans N-only on every part). Registered expectation OFF held, but for a different reason than predicted: the large R = 64-128 cells that decided the L4 are wins here, and the losses are at R = 16. Post hoc and not claimed: by R the ratio is 1.0272 / 0.9680 / 0.9535 / 0.9144 at R = 16 / 32 / 64 / 128, the opposite pattern to the L4's (gnf4.kernel.k30-splitk-r-term.l4.2026-10-05)."
+   "notes": "Lane k32-a4000-1 cost $0.016, teardown proven; receipt in the receipt store (aafc263b). Gates before timing: 138 compiled GEMV/reduce/plan tests, every swept sk within the fp32 reorder class of sk = 1, the rule self-test 8/8, the installed _plan cross-checked on all 48 cells at 48 SMs. Registered consequence: none -- the lane could not change the default (K30 OFF, KEEP needs both; #482 plans N-only on every part). Registered expectation OFF held, but for a different reason than predicted: the large R = 64-128 cells that decided the L4 are wins here, and the losses are at R = 16. Post hoc and not claimed: by R the ratio is 1.0272 / 0.9680 / 0.9535 / 0.9144 at R = 16 / 32 / 64 / 128, the opposite pattern to the L4's (gnf4.kernel.k30-splitk-r-term.l4.2026-10-05)."
   },
   {
    "id": "gnf4.kernel.k33-nf4-decode-gemv-bw.5090.2026-10-07",
@@ -1161,7 +1161,7 @@
    "value": 0.341,
    "unit": "bw_prmt32 / incumbent (dot-pad) on Qwen3-30B-A3B's gate_up + down pair, medians of 200 CUDA-graph replays over 48 layers",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 595.91.07, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented Vast verified host (instance 54693772, machine 151831, AMD Ryzen Threadripper PRO 7965WX)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 595.91.07, 600 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (AMD Ryzen Threadripper PRO 7965WX)",
    "conditions": "grouped-nf4-gemm 5a60c37 (0.42.0 + #500 + #501), runner experts4bit-qlora 598c0013 (bench/k33/); 16 synthetic NF4 experts per layer (stores beyond L2), 8 activation rows; plans selected on 40 rounds then timed afresh over 200 rounds, order reversed each round; premise kernel/test_nf4_gemv_bw.py compiled on the card, 27 passed; copy floor 1,515 GB/s",
    "measured_on": "2026-10-07",
    "evidence": [
@@ -1175,7 +1175,7 @@
    "quoted_in": [
     "docs/STATUS.md"
    ],
-   "notes": "Lane k33-5090-1 cost $0.037, teardown proven; receipt in adertha-receipts (ffe99352). Predictions held for numerics, prmt32 as the faster decode, the plan shape (BLOCK_N 16, split-K 1), Granite/OLMoE <= 0.50, the instrument (0.9999 / 1.0004) and the verdict; missed toward faster for the Qwen3 per-launch times and ratios (Q2, Q3); missed for the int4-b32 comparator (int4 / bw 1.03-1.22, predicted 0.75-1.0) and PDL (1.17x slower on Qwen3's and OLMoE's down). Registered consequence: GNF4_GEMV_BW stays opt-in until experts4bit-qlora's served lane P116 reads it."
+   "notes": "Lane k33-5090-1 cost $0.037, teardown proven; receipt in the receipt store (ffe99352). Predictions held for numerics, prmt32 as the faster decode, the plan shape (BLOCK_N 16, split-K 1), Granite/OLMoE <= 0.50, the instrument (0.9999 / 1.0004) and the verdict; missed toward faster for the Qwen3 per-launch times and ratios (Q2, Q3); missed for the int4-b32 comparator (int4 / bw 1.03-1.22, predicted 0.75-1.0) and PDL (1.17x slower on Qwen3's and OLMoE's down). Registered consequence: GNF4_GEMV_BW stays opt-in until experts4bit-qlora's served lane P116 reads it."
   },
   {
    "id": "gnf4.kernel.k34-k16-wide-plan-census.5090.2026-10-09",
@@ -1184,7 +1184,7 @@
    "value": 0.794,
    "unit": "best / shipped K16 plan at the o projection (2048 x 4096), 64-row tile, medians of 200 CUDA-graph replays over 48 layers",
    "status": "measured",
-   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 595.91.07, 575 W), torch 2.8.0+cu128 / triton 3.4.0, rented Vast verified host (instance 55038608, machine 153193, AMD Ryzen 9 9950X)",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 595.91.07, 575 W), torch 2.8.0+cu128 / triton 3.4.0, rented host (AMD Ryzen 9 9950X)",
    "conditions": "grouped-nf4-gemm e21a712 (0.44.0 + #524 + #525), runner experts4bit-qlora 058f98eb (v0.51.0, bench/k34/); per-layer synthetic int4-b32 stores (48 layers, beyond L2), one workspace sized for 64 rows; every tested layer-0 plan passed max absolute error <= 2^-7 times the max absolute fp32 reference output (sanity gate; none refused); plans selected on 40 rounds then the arms timed afresh over 200 rounds, order reversed each round; instrument shipped2/shipped 0.998-1.000; premise kernel/test_int4_smallm_interp.py compiled on the card, 25 passed; copy floor 1,513 GB/s",
    "measured_on": "2026-10-09",
    "evidence": [

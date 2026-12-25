@@ -1,6 +1,6 @@
 # Phase-1 first pass — sm_86 (RTX A5000), OLMoE + Qwen3-30B cells
 
-**2026-07-13** · RunPod SECURE A5000 (capability 8.6, driver 570.211.01, torch
+**2026-07-13** · rented A5000 (capability 8.6, driver 570.211.01, torch
 2.11.0+cu128, bnb 0.49.1) · receipts `phase1_A5000_sm86.json` (32 cells) ·
 harness `bench/phase1/harness.py @ 1ed90d6` · pod torn down, 404-verified;
 piggybacked on the axolotl #3797 gate pod (~$0 marginal).

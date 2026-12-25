@@ -2,7 +2,7 @@
 
 Pre-registration: [`PREREG-b393-combine-reduce-bitwise.md`](PREREG-b393-combine-reduce-bitwise.md), merged in #396
 (`69bb93f`) before the rental. Runner: experts4bit-qlora `bench/b393/`, merged in experts4bit-qlora#715 (`20bf934`).
-Run **`b393-5090-1`**: one RTX 5090 (sm_120, 600 W, driver 595.91.07) on Vast verified/secure, instance 52285900.
+Run **`b393-5090-1`**: one RTX 5090 (sm_120, 600 W, driver 595.91.07) on a rented host.
 Installed cut: grouped-nf4-gemm 0.33.2 at `69bb93f`. `int4_b32` resolved to site-packages, not the clone. torch
 2.8.0+cu128, Triton 3.4.0. Actual cost **$0.0299**, teardown proven (`receipts-b393/5090/teardown-proof.json`).
 Everything below is read from [`receipts-b393/5090/census.json`](receipts-b393/5090/census.json); nothing is hand-transcribed.

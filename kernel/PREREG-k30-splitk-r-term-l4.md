@@ -113,11 +113,11 @@ receipts.
 ## Budget and launch
 
 - **Provider and card.**
-  - One NVIDIA L4 (58 SMs, sm_89, 24 GB) on `vast:verified-secure`.
+  - One NVIDIA L4 (58 SMs, sm_89, 24 GB) on the lane's host class.
   - Host-RAM band [32, 128] GB: the policy's 98 GB floor matches no L4 offer.
   - `preflight_bandwidth: none`: there is no Hugging Face checkpoint.
   - Declared ≤ $0.40/h; verified offers were $0.27–0.34/h on 2026-10-05.
-- **Prerequisite.** `L4` must be in `adertha-agents` `adertha/compute/policy.json` `allowed_gpus`, with its RunPod
+- **Prerequisite.** `L4` must be in the launcher's policy file `allowed_gpus`, with its host class
   mapping row. It is not yet, and the change is the owner's to make.
 - **Guard and estimate.**
   - `R`, `SK` and `K` are `constexpr` in the GEMV, so the first pass compiles about 330 kernel variants. The
@@ -192,7 +192,7 @@ fixed, a seventh self-test case covers it, and the rehearsal is re-run on the fi
   - KEEP now means: the card's rows become the receipt behind the constant, and a kernel-level row on that card is
     registered.
   - OFF now means: `SPLITK_R_TERM_MAX_SMS` is set so that no part takes the R term.
-- **adertha-agents #167 added the classes.** `L4` and `RTX A4000` are in `allowed_gpus`.
+- **A control-plane change added the classes.** `L4` and `RTX A4000` are in `allowed_gpus`.
 - **The question's reach is narrower than §1 implied.**
   - Since P88, e4b's int4 server sends device-grouped decode rows at B > 1 to K19's small-M GEMM.
   - So the split-K GEMV, and the R term with it, is reached only by three paths: `E4B_INT4_GROUPED_SMALLM=0`, the
@@ -223,3 +223,5 @@ fixed, a seventh self-test case covers it, and the rehearsal is re-run on the fi
   - The A4000 box gets the same 1.5 h guard at a declared ≤ $0.40/h.
   - The L4's proving rental covers the provider class and image for both cards.
   - The lane's hard stop rises to **$4**.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

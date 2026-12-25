@@ -3,7 +3,7 @@
 
 Measured 2026-08-26 under PREREG-k10-decode-router. Receipts in
 `receipts-k10/` (RTX 5090, anchor 7.25 ms, all arms knob-ON;
-instance destroyed, vast zero by-id and list).
+instance destroyed, none left running by-id and list).
 
 ```
 K10 VERDICT: REFUSE

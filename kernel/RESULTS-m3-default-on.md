@@ -1,6 +1,6 @@
 # RESULTS — M3: PASS, both defaults may move
 
-Measured 2026-08-26 on one RTX 5090 (machine 34046), one provisioning,
+Measured 2026-08-26 on one RTX 5090, one provisioning,
 all four arms. Receipts in `receipts-m3/`; the verdict reproduces from
 them with `python kernel/m3_verdict.py kernel/receipts-m3/m3_report.json`.
 

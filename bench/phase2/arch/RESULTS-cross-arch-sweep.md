@@ -2,7 +2,7 @@
 
 **2026-07-15 · Exploratory (NOT a blind confirmatory)** — a breadth shakedown to
 surface cross-architecture bugs and stumbling blocks before external users do.
-Eleven RunPod SECURE cards, one unmodified image (`torch 2.8.0+cu128 / triton
+Eleven rented cards, one unmodified image (`torch 2.8.0+cu128 / triton
 3.4.0 / bitsandbytes 0.49.2`), the frozen v6 tree. (A twelfth — the RTX 5090,
 whose provisioning wedged four times during the original sweep — landed
 2026-07-16 on a fifth attempt and is folded into the tables below; see the
@@ -128,7 +128,7 @@ sweep window (pods created, never received an IP — all SECURE, all at Low/None
 listed stock). On 2026-07-16 stock read **Medium**; attempt 5 tried COMMUNITY
 first (twice — both bounced instantly with `machine does not have the
 resources`, a per-machine capacity error, not a wedge) and then **SECURE
-created AND provisioned normally** (pod `83r70st31jo1ia`). Working hypothesis
+created AND provisioned normally** (the pod). Working hypothesis
 from the 5-attempt record: the wedge variable was **stock level, not cloud
 type** — at Low stock the scheduler places pods it can't ever bring up.
 Run: same tarball, same runner, same image as the other eleven cards.

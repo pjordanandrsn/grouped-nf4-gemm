@@ -3,7 +3,7 @@
 Read 2026-09-23 against `kernel/PREREG-b374-word-boundary-gpu.md`, which was registered before the run and
 merged in #384 at `94a9ff4`. Run `b374-5090-1`:
 
-- **Box:** Vast instance 52214324, an RTX 5090 at 575 W, driver 580.119.02, with 31,602 MiB free at start.
+- **Box:** a rented instance, an RTX 5090 at 575 W, driver 580.119.02, with 31,602 MiB free at start.
 - **Stack:** torch 2.8.0+cu128, triton 3.4.0, gnf4 installed at `94a9ff4`. The runner is experts4bit-qlora
   `bench/b374/` at `cf80b0f`.
 - **Time and cost:** 10:34:09–10:37:44Z, $0.0354 against a $0.66 estimate.

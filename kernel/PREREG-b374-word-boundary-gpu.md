@@ -74,7 +74,7 @@ the clone's `kernel/` would resolve to the clone and shadow the stripped copy.
 
 ## Box and cost
 
-- **Box:** one RTX 5090 (170 SMs, ≥ 17.5 GiB free needed per case) on Vast verified/secure, image
+- **Box:** one RTX 5090 (170 SMs, ≥ 17.5 GiB free needed per case) on rented, image
   `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`.
 - **Cost:** guard 1 h at ≤ $0.66/h, so ≤ $0.66 (expected ~10–15 min). A guard ≤ 1 h needs no proving run.
 - **Runner:** experts4bit-qlora `bench/b374/`, the K18 pattern. It installs gnf4 at `GNF4_SHA`, clones the
@@ -84,3 +84,5 @@ the clone's `kernel/` would resolve to the clone and shadow the stripped copy.
   `summary.txt` and the teardown proof.
 - **Exit codes:** 10 dud box, 15 wrong class, 9 install/tripwire, 31 P1 not met (the lane still runs the
   unpromoted pass and fetches both), 32 P2 not met, 30 no time.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.
