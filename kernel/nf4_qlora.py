@@ -53,8 +53,11 @@ COMPACT_BUCKETS_STATS = {"calls": 0}
 # The paired runtime may budget the compact path more tightly only when the
 # last output-gradient view dies before the input block is reconstructed.
 COMPACT_BUCKETS_RELEASES_OUTPUT_GRAD = True
-#: Calls whose compact node made its padded blocks with one write per slot, by ``NF4_QLORA_ONE_WRITE`` level (:func:`_one_write_level`).
-ONE_WRITE_STATS = {"1": 0, "2": 0}
+#: Calls whose compact node made its padded blocks with one write per slot, by ``NF4_QLORA_ONE_WRITE`` level (:func:`_one_write_level`);
+#: "auto" counts those of them where the default chose the level and no setting did.
+ONE_WRITE_STATS = {"1": 0, "2": 0, "auto": 0}
+#: The level the default of ``NF4_QLORA_ONE_WRITE`` takes on an RTX 5090: ``"2"``, ``"1"``, or ``"0"`` for off.
+_ONE_WRITE_AUTO = "2"
 # Which backward served each frozen-GEMM dgrad: the single-launch kernel, the grouped_mm route, the dense route, or the
 # per-expert decode loop -- with the loop's reason (`dgrad_eligible`'s, offload-staged storage, or dgrad_kernel=False). The loop is
 # exact and slow; it used to be taken silently, so a run asking for the kernel could not tell it had not had it.
@@ -300,7 +303,7 @@ class FusedGroupedNf4(torch.autograd.Function):
             from nf4_route import decoded_forward
             out = decoded_forward(a_cat, packed, absmax, sizes, expert_ids)
         else:
-            # GNF4_ONE_UPLOAD=1: the sizes with this grouping's tables from one upload, kept for the backward; None otherwise
+            # GNF4_ONE_UPLOAD: the sizes with this grouping's tables from one upload, kept for the backward; None otherwise
             t = grouping_tables(sizes, expert_ids, packed.shape[1], packed.shape[2] * 2, a_cat.shape[0], a_cat.device)
             out = (gemm_4bit_grouped(a_cat, packed, absmax, sizes, expert_ids) if t is None else
                    gemm_4bit_grouped(a_cat, packed, absmax, sizes, t.ids, block_m=t.block_m, tiles=t.forward))
@@ -600,7 +603,7 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
     # host grouping itself, plus device and stream). Host ids only (a device `expert_ids` would need a read to
     # key on), never under capture, lean path only.
     pkey = None
-    once = _one_write_level(a_cat, lora_B, rows, widest)       # 0 unless NF4_QLORA_ONE_WRITE is set and the compact node serves this call
+    once = _one_write_level(a_cat, lora_B, rows, widest)       # NF4_QLORA_ONE_WRITE, 0 unless the compact node serves this call
     if (host_ids is not None and _lean_delta_enabled() and dev.type == "cuda" and _host_reuse_enabled()
             and not torch.cuda.is_current_stream_capturing()):
         pkey = _single_plan_key(rows, host_ids, _stream_key(dev), ladder, once)
@@ -611,7 +614,7 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
             if ladder:
                 return _lora_delta_padded_ladder(a_cat, lora_A, lora_B, eid, flat, len(rows), widest, unique, scaling)
             return _lora_delta_padded(a_cat, lora_A, lora_B, eid, flat, len(rows), widest, unique, scaling)
-    tables = None if host_ids is None else grouping_found(rows, host_ids, dev)      # GNF4_ONE_UPLOAD=1: already there
+    tables = None if host_ids is None else grouping_found(rows, host_ids, dev)      # GNF4_ONE_UPLOAD: already there
     if once:
         eid, flat, unique = _one_write_plan(rows, nz, host_ids, expert_ids, widest, once, dev, tables)
         if pkey is not None:
@@ -696,10 +699,11 @@ def _one_write_ops(device_type: str) -> bool:
 
 
 def _one_write_level(a_cat, lora_B, rows, widest) -> int:
-    """``NF4_QLORA_ONE_WRITE`` for this call: ``0`` (the default), ``1`` or ``2``. Read by the compact node only
-    (``NF4_QLORA_COMPACT_DELTA=1``); every other path ignores it. Set it at a step's edge: a backward pads as its own forward did, but
-    between a non-reentrant checkpoint's forward and its recompute the node would save other tensors, and torch raises CheckpointError.
-    ``create_graph=True`` takes the body without the switch. An experiment, not timed yet.
+    """What ``NF4_QLORA_ONE_WRITE`` (``auto``, ``0``, ``1`` or ``2``) makes of this call: ``0``, ``1`` or ``2``. ``auto``, the default, is
+    :data:`_ONE_WRITE_AUTO` on the RTX 5090, the card it was timed on, and ``0`` on any other and where torch lacks the operation. Read by
+    the compact node only (``NF4_QLORA_COMPACT_DELTA=1``); every other path ignores it. Set it at a step's edge: a backward pads as its
+    own forward did, but between a non-reentrant checkpoint's forward and its recompute the node would save other tensors, and torch
+    raises CheckpointError. ``create_graph=True`` takes the body without the switch.
 
     The node pads three times a pass: the input block in the forward and again in the backward, and the output gradient. Each time it
     fills ``[G, W, *]`` with zeros and then copies the real rows in: two launches, and every real slot written twice. With ``1`` one
@@ -714,12 +718,20 @@ def _one_write_level(a_cat, lora_B, rows, widest) -> int:
     out, because torch's operation makes one it does not use. In the backward that adds ``rows x K x item size`` to the node's own peak:
     33 MB with bf16 adapters at 8,080 rows of 2,048, 66 MB with fp32. A block of 2**31 elements or more keeps today's body: the
     operation indexes with 32 bits."""
-    v = os.environ.get("NF4_QLORA_ONE_WRITE", "").strip() or "0"
+    from nf4_grouped import _is_rtx_5090
+    v = os.environ.get("NF4_QLORA_ONE_WRITE", "").strip().lower() or "auto"
     if v == "0" or not (_compact_delta_enabled() and _lean_delta_enabled()):
         return 0
-    if v not in ("1", "2"):
-        raise ValueError(f"NF4_QLORA_ONE_WRITE={v!r}: expected 0 | 1 | 2")
+    if v not in ("auto", "1", "2"):
+        raise ValueError(f"NF4_QLORA_ONE_WRITE={v!r}: expected auto | 0 | 1 | 2")
+    auto = v == "auto"
+    if auto:
+        v = _ONE_WRITE_AUTO
+        if v == "0" or not _is_rtx_5090(a_cat.device):
+            return 0
     if not _one_write_ops(a_cat.device.type):
+        if auto:
+            return 0
         raise RuntimeError(f"NF4_QLORA_ONE_WRITE={v}: torch {torch.__version__} has no jagged-to-padded operation for "
                            f"{a_cat.device.type} tensors; unset it")
     if len(rows) * widest * max(a_cat.shape[1], lora_B.shape[1]) >= 2 ** 31:
@@ -727,6 +739,7 @@ def _one_write_level(a_cat, lora_B, rows, widest) -> int:
     if a_cat.shape[0] != sum(rows):        # today's index_copy_ refuses this; the operation would read past the end
         raise ValueError(f"the groups hold {sum(rows)} rows and a_cat has {a_cat.shape[0]}")
     ONE_WRITE_STATS[v] += 1
+    ONE_WRITE_STATS["auto"] += auto
     return int(v)
 
 

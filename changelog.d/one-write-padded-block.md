@@ -1,5 +1,6 @@
-### `NF4_QLORA_ONE_WRITE`: the compact LoRA delta writes its padded blocks once (an experiment, off by default, not timed)
+### `NF4_QLORA_ONE_WRITE`: the compact LoRA delta writes its padded blocks once (on by default on the RTX 5090)
 
-With `NF4_QLORA_COMPACT_DELTA=1` the padded delta fills each block with zeros and then copies the real rows in. `NF4_QLORA_ONE_WRITE=1` writes every slot once, with one PyTorch operation: three launches fewer a forward and backward.
+With `NF4_QLORA_COMPACT_DELTA=1` the padded delta filled each block with zeros and then copied the real rows in. With `NF4_QLORA_ONE_WRITE=1` one PyTorch operation writes every slot once: three launches fewer a forward and backward.
 `2` also takes the real rows out by the groups' start positions, so the row index is not built: at least eleven launches fewer for each new grouping, and for a moment one more buffer of the real rows.
-Output and gradients have the same bytes, and the products read the same operands in the same layout (`kernel/test_one_write.py`, on a CPU). Set it between steps. It has not run on a card and no speed is claimed.
+The default, `auto`, is `2` on the RTX 5090 and off on every other card and where torch lacks the operation. `0` is the way back. `ONE_WRITE_STATS["auto"]` counts the calls the default served. Output and gradients have the same bytes (`kernel/test_one_write.py`). Change the setting between steps only.
+TIMING OPEN: this line gives way to the card's numbers, for both defaults together, before the merge.

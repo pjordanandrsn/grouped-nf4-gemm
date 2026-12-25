@@ -561,7 +561,7 @@ _RINGS: dict = {}
 # mutate the returned tensors -- already the contract: every in-tree consumer reads them as kernel indices or
 # converts them with a dtype-changing `.to()`.
 _UPLOAD_MEMO: "collections.OrderedDict" = collections.OrderedDict()
-_UPLOAD_MEMO_SIZE = 8
+_UPLOAD_MEMO_SIZE = _UPLOAD_MEMO_SHIPPED = 8
 HOST_REUSE_STATS = {"upload_hits": 0, "upload_misses": 0, "plan_hits": 0, "plan_misses": 0}
 
 
@@ -852,21 +852,28 @@ def build_group_tiles(sizes, block_m: int, device):
     return a, b, c
 
 
-# GNF4_ONE_UPLOAD=1 (off by default, read at every call): everything the frozen projection's launches and the adapters' plan read about
+# GNF4_ONE_UPLOAD (auto | 0 | 1, read at every call), where it is on: everything the frozen projection's launches and the adapters' plan read about
 # one grouping -- both tile tables, the expert ids, the row counts and the groups' starts -- is built with array operations and sent in
 # ONE upload, and a backward keeps what its forward made. Today that is five uploads and a Python walk per tile. The fused route only.
 # The upload goes through the pinned ring as every other: a slot is written again only after its copy has completed.
-# Leave it off where experts4bit-qlora's E4B_BACKWARD_INDEX_CACHE is on (its layer-major step with offloaded experts): that cache keeps a
-# forward's uploads for the recompute, while this keeps the last grouping only, so a recompute would send its tables again.
-# ONE_UPLOAD_STATS: each forward with the switch on counts as one of built / found / not_served, each backward that read its tables as backward.
-ONE_UPLOAD_STATS = {"built": 0, "found": 0, "not_served": 0, "backward": 0}
+# `auto`, the default, is on for the RTX 5090, the card it was timed on, and not while experts4bit-qlora's E4B_BACKWARD_INDEX_CACHE holds the
+# upload memo widened (its layer-major step with offloaded experts): that cache keeps a forward's uploads for the recompute, while this
+# keeps the last grouping only, so a recompute would send its tables again. `1` is on whatever the card and the memo.
+# ONE_UPLOAD_STATS: each forward with the switch on counts as one of built / found / not_served, each backward that read its tables as
+# backward. "auto" counts the forwards where the default switched it on and no setting did.
+ONE_UPLOAD_STATS = {"built": 0, "found": 0, "not_served": 0, "backward": 0, "auto": 0}
+#: What the default of GNF4_ONE_UPLOAD does on an RTX 5090.
+_ONE_UPLOAD_AUTO = True
 
 
-def _one_upload_enabled() -> bool:
-    v = os.environ.get("GNF4_ONE_UPLOAD", "").strip() or "0"
-    if v not in ("0", "1"):
-        raise ValueError(f"GNF4_ONE_UPLOAD={v!r}: expected 0 | 1")
-    return v == "1"
+def _one_upload_enabled(device) -> str:
+    """``""`` where the switch is off for a call on ``device``, else what turned it on: ``"1"`` (the setting) or ``"auto"``."""
+    v = os.environ.get("GNF4_ONE_UPLOAD", "").strip().lower() or "auto"
+    if v not in ("auto", "0", "1"):
+        raise ValueError(f"GNF4_ONE_UPLOAD={v!r}: expected auto | 0 | 1")
+    if v == "auto":
+        return v if _ONE_UPLOAD_AUTO and _UPLOAD_MEMO_SIZE <= _UPLOAD_MEMO_SHIPPED and _is_rtx_5090(device) else ""
+    return v if v == "1" else ""
 
 
 def _tile_table(sizes, block_m: int):
@@ -908,7 +915,7 @@ def grouping_found(sizes, expert_ids, device):
     if type(sizes) is GroupingTables:
         found = sizes
     else:
-        found = _GROUPING[0] if type(sizes) is list and _one_upload_enabled() else None
+        found = _GROUPING[0] if type(sizes) is list and _one_upload_enabled(device) else None
         if found is None or found != sizes:
             return None
     ours = type(expert_ids) is list and found.expert_ids == expert_ids and found.context == _grouping_context(device)
@@ -919,8 +926,11 @@ def grouping_tables(sizes, expert_ids, N: int, K: int, rows: int, device):
     """:class:`GroupingTables` for one training projection, or None: with the switch off, and for a call today's path must serve (sizes
     or ids that are not lists of plain ints, a group of no rows, one row a group, a capture, the pinned ring or the host reuse turned
     off, more integers than a ring slot holds)."""
-    if not _one_upload_enabled():
+    on = _one_upload_enabled(device)
+    if not on:
         return None
+    if on == "auto":
+        ONE_UPLOAD_STATS["auto"] += 1
     context, last, counts = _grouping_context(device), _GROUPING[0], None
     served = (context is not None and type(sizes) is list and type(expert_ids) is list and len(sizes) == len(expert_ids)
               and (device.type != "cuda" or (_pinned_ring_enabled() and _host_reuse_enabled())))
@@ -1971,11 +1981,16 @@ _CAP64_SHAPES: frozenset = frozenset({(1536, 2048), (2048, 768)})
 _CAP64_ROWS = (12_288, 65_536)
 
 
+def _is_rtx_5090(device) -> bool:
+    """Compute capability 12.0 with an RTX 5090's SM count: the card several defaults were timed on. Never the CPU or the interpreter."""
+    return _sm_count(device) == _CAP64_SMS and _capability(device) == (12, 0)
+
+
 def _prefill_tile_auto(N: int, K: int, rows: int, device) -> int:
     """The tallest M-tile for one call when ``GNF4_PREFILL_TILE_MAX`` leaves it open: 64 where the lanes read it, else 128 (no cap)."""
     if (N, K) not in _CAP64_SHAPES or not _CAP64_ROWS[0] <= rows <= _CAP64_ROWS[1]:
         return 128
-    return 64 if _sm_count(device) == _CAP64_SMS and _capability(device) == (12, 0) else 128
+    return 64 if _is_rtx_5090(device) else 128
 
 
 def _prefill_tile_max() -> int | None:

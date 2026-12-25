@@ -6,6 +6,7 @@ import pytest
 import torch
 from torch.utils._python_dispatch import TorchDispatchMode
 
+import nf4_grouped
 import nf4_qlora
 from nf4_qlora import ONE_WRITE_STATS, lora_delta_grouped
 from test_compact_delta import CASES, DEVICES, _NEW_ORDER, _block_and_delta_together, _fresh, _most_blocks_live
@@ -112,10 +113,10 @@ def test_the_switch_may_change_between_any_two_calls(monkeypatch, dev, order):
             out.backward(gout)
         return [_bits(t) for t in (*outs, a.grad, *(t.grad for t in w))]
     want = step(("0",) * 4)
-    before = sum(ONE_WRITE_STATS.values())
+    before = ONE_WRITE_STATS["1"] + ONE_WRITE_STATS["2"]
     for got in (step(order), step(order)):
         assert all(torch.equal(p, q) for p, q in zip(want, got))
-    assert sum(ONE_WRITE_STATS.values()) - before == 2 * sum(level != "0" for level in order[:2])
+    assert ONE_WRITE_STATS["1"] + ONE_WRITE_STATS["2"] - before == 2 * sum(level != "0" for level in order[:2])
 
 
 @pytest.mark.skipif("cuda" not in DEVICES, reason="needs a CUDA allocator and stream")
@@ -179,7 +180,7 @@ def test_what_stays_for_the_backward(monkeypatch):
     assert flat in s0 and s1 == s0 + [starts] and s2 == [t for t in s0 if t != flat] + [starts]
 
 
-def test_off_by_default_and_only_the_compact_node_reads_it(monkeypatch):
+def test_off_by_default_on_a_cpu_and_only_the_compact_node_reads_it(monkeypatch):
     before = dict(ONE_WRITE_STATS)
     monkeypatch.setenv("NF4_QLORA_ONE_WRITE", "0")
     a, A, B = torch.randn(3, K), torch.randn(E, R, K), torch.randn(E, N, R)
@@ -264,12 +265,12 @@ def test_the_plan_for_ids_that_live_on_the_device():
 def test_what_it_refuses(monkeypatch):
     a, A, B = torch.randn(4, K), torch.randn(E, R, K), torch.randn(E, N, R)
     monkeypatch.setenv("NF4_QLORA_ONE_WRITE", "yes")
-    with pytest.raises(ValueError, match=r"expected 0 \| 1 \| 2"):
+    with pytest.raises(ValueError, match=r"expected auto \| 0 \| 1 \| 2"):
         lora_delta_grouped(a, A, B, [2, 2], [0, 1])
     monkeypatch.setenv("NF4_QLORA_COMPACT_DELTA", "0")         # nobody reads it
     lora_delta_grouped(a, A, B, [2, 2], [0, 1])
     monkeypatch.setenv("NF4_QLORA_COMPACT_DELTA", "1")
-    monkeypatch.setenv("NF4_QLORA_ONE_WRITE", "")              # empty is off
+    monkeypatch.setenv("NF4_QLORA_ONE_WRITE", "")              # empty is auto: off on a CPU
     before = dict(ONE_WRITE_STATS)
     lora_delta_grouped(a, A, B, [2, 2], [0, 1])
     assert ONE_WRITE_STATS == before
@@ -281,6 +282,40 @@ def test_what_it_refuses(monkeypatch):
     monkeypatch.setattr(nf4_qlora, "_one_write_ops", lambda device_type: False)      # an older torch, or a build without the kernels
     with pytest.raises(RuntimeError, match="unset it"):
         lora_delta_grouped(a, A, B, [2, 2], [0, 1])
+
+
+@pytest.mark.parametrize("env", [None, "auto", ""])
+def test_the_default_on_the_card_it_was_timed_on(monkeypatch, env):
+    """``auto``: the constant's level on an RTX 5090, counted as the default's; the plain body on any other card, with a torch that lacks
+    the operation, and under ``0``. The bytes are the same in every case."""
+    if env is not None:
+        monkeypatch.setenv("NF4_QLORA_ONE_WRITE", env)
+    leaves = [torch.randn(*s, generator=torch.Generator().manual_seed(4)).to(torch.bfloat16) for s in ((14, K), (E, R, K), (E, N, R))]
+
+    def run():
+        a, A, B = (t.clone().requires_grad_(True) for t in leaves)
+        before = dict(ONE_WRITE_STATS)
+        out = lora_delta_grouped(a, A, B, [5, 2, 7], [2, 0, 3])
+        out.float().pow(2).sum().backward()
+        return [_bits(t) for t in (out, a.grad, A.grad, B.grad)], {k: v - before[k] for k, v in ONE_WRITE_STATS.items()}
+    want, counts = run()
+    assert set(counts.values()) == {0}, "not on a CPU"
+    monkeypatch.setattr(nf4_grouped, "_is_rtx_5090", lambda device: True)
+    for level in ("2", "1", "0"):
+        monkeypatch.setattr(nf4_qlora, "_ONE_WRITE_AUTO", level)
+        got, counts = run()
+        assert all(torch.equal(p, q) for p, q in zip(want, got))
+        assert counts == {"1": int(level == "1"), "2": int(level == "2"), "auto": int(level != "0")}
+    monkeypatch.setattr(nf4_qlora, "_ONE_WRITE_AUTO", "2")
+    monkeypatch.setattr(nf4_qlora, "_one_write_ops", lambda device_type: False)
+    assert set(run()[1].values()) == {0}, "a torch without the operation: in silence"
+    monkeypatch.undo()
+    monkeypatch.setattr(nf4_grouped, "_is_rtx_5090", lambda device: True)
+    for k, v in (("NF4_QLORA_LORA_PATH", "padded"), ("NF4_QLORA_COMPACT_DELTA", "1"), ("NF4_QLORA_ONE_WRITE", "0")):
+        monkeypatch.setenv(k, v)
+    assert set(run()[1].values()) == {0}, "0 is the way back"
+    monkeypatch.setenv("NF4_QLORA_ONE_WRITE", "2")
+    assert run()[1] == {"1": 0, "2": 1, "auto": 0}, "a setting is not counted as the default"
 
 
 def test_a_block_past_32_bit_indexing_keeps_todays_body(monkeypatch):

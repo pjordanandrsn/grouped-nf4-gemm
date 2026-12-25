@@ -363,19 +363,60 @@ def test_on_a_card_it_goes_through_the_ring_once_or_not_at_all(monkeypatch):
     assert ask() is None and len(sent) == 2
 
 
-def test_off_by_default_and_what_it_does_not_serve(monkeypatch):
+def test_off_by_default_on_a_cpu_and_what_it_does_not_serve(monkeypatch):
     before = dict(ONE_UPLOAD_STATS)
     assert grouping_tables([3, 4], [0, 1], N1, K, 7, CPU) is None and ONE_UPLOAD_STATS == before
     monkeypatch.setenv("GNF4_ONE_UPLOAD", "1")
     for sizes, ids in (((3, 4), [0, 1]), ([3, 4], torch.tensor([0, 1])), ([3.0, 4], [0, 1]), ([3, 4], [torch.tensor(0), 1]), ([1, 1], [0, 1]),
                        ([3, 4], [0]), ([], []), ([0, 0], [0, 1]), ([0, 4], [0, 1]), ([-1, 4], [0, 1])):
         assert grouping_tables(sizes, ids, N1, K, 7, CPU) is None
-    monkeypatch.setenv("GNF4_ONE_UPLOAD", "")                 # empty is off
+    monkeypatch.setenv("GNF4_ONE_UPLOAD", "")                 # empty is auto: off on a CPU
     before = dict(ONE_UPLOAD_STATS)
     assert grouping_tables([3, 4], [0, 1], N1, K, 7, CPU) is None and ONE_UPLOAD_STATS == before
     monkeypatch.setenv("GNF4_ONE_UPLOAD", "yes")
-    with pytest.raises(ValueError, match=r"expected 0 \| 1"):
+    with pytest.raises(ValueError, match=r"expected auto \| 0 \| 1"):
         grouping_tables([3, 4], [0, 1], N1, K, 7, CPU)
+
+
+@pytest.mark.parametrize("env", [None, "auto", ""])
+def test_the_default_on_the_card_it_was_timed_on(monkeypatch, _launches, env):
+    """``auto``: on for an RTX 5090, counted as the default's; off while the upload memo is wider than it ships, which is how a step says
+    that it keeps its uploads (experts4bit-qlora's index cache), and on again after it."""
+    if env is not None:
+        monkeypatch.setenv("GNF4_ONE_UPLOAD", env)
+    ask, five = ([3, 4], [0, 1], N1, K, 7, CPU), {"built": 0, "found": 0, "not_served": 0, "backward": 0, "auto": 0}
+
+    def counts(call):
+        before = dict(ONE_UPLOAD_STATS)
+        got = call()
+        return got, {k: v - before[k] for k, v in ONE_UPLOAD_STATS.items()}
+    assert counts(lambda: grouping_tables(*ask)) == (None, five), "not on a CPU"
+    monkeypatch.setattr(G, "_is_rtx_5090", lambda device: True)
+    t, n = counts(lambda: grouping_tables(*ask))
+    assert t.ids.tolist() == [0, 1] and n == {**five, "built": 1, "auto": 1} and grouping_found([3, 4], [0, 1], CPU) is t
+    monkeypatch.setattr(G, "_UPLOAD_MEMO_SIZE", 9)
+    assert counts(lambda: grouping_tables(*ask)) == (None, five) and grouping_found([3, 4], [0, 1], CPU) is None
+    assert grouping_found(t, [0, 1], CPU) is t, "a backward still reads what its own forward left"
+    monkeypatch.setenv("GNF4_ONE_UPLOAD", "1")
+    assert counts(lambda: grouping_tables(*ask)) == (t, {**five, "found": 1}), "a setting is not asked about the memo, nor counted as the default"
+    monkeypatch.setattr(G, "_UPLOAD_MEMO_SIZE", 8)
+    monkeypatch.setenv("GNF4_ONE_UPLOAD", "0")
+    assert counts(lambda: grouping_tables(*ask)) == (None, five), "0 is the way back"
+    monkeypatch.setenv("GNF4_ONE_UPLOAD", "auto")
+    monkeypatch.setattr(G, "_ONE_UPLOAD_AUTO", False)
+    assert counts(lambda: grouping_tables(*ask)) == (None, five)
+
+
+def test_both_defaults_together_give_todays_bytes(monkeypatch, _launches):
+    """Nothing set but the compact node, on what the kernels take for an RTX 5090: the same launches and bytes, and both counters move."""
+    monkeypatch.setenv("NF4_QLORA_COMPACT_DELTA", "1")
+    old = _pass(monkeypatch, _launches, GROUPINGS, "0")
+    monkeypatch.setattr(G, "_is_rtx_5090", lambda device: True)
+    before = dict(ONE_UPLOAD_STATS), dict(nf4_qlora.ONE_WRITE_STATS)
+    _same(old, _pass(monkeypatch, _launches, GROUPINGS, "auto"))
+    upload, write = ({k: v - was[k] for k, v in now.items()} for now, was in zip((ONE_UPLOAD_STATS, nf4_qlora.ONE_WRITE_STATS), before))
+    assert upload["auto"] == upload["built"] + upload["found"] + upload["not_served"] > upload["built"] > 0
+    assert write["auto"] == write["2"] > 0 == write["1"]
 
 
 def test_a_table_needs_its_height_and_a_lower_tile_builds_its_own(monkeypatch, _launches):
@@ -409,13 +450,17 @@ def test_on_a_card(monkeypatch, one_write):
                                                                                      (sum(sizes), N1), (sum(sizes), N2))] for sizes, _ in groupings]
         torch.cuda.synchronize()
         staged = G._ring(CUDA0).staged
-        torch.cuda.set_sync_debug_mode(sync)
+
+        def watch(ids):                                   # a repeated id adds its adapters' gradients up in index_put_: not what is asked here
+            torch.cuda.set_sync_debug_mode(sync if len(set(ids)) == len(ids) else "default")
         try:
             for (sizes, ids), (*w, g1, g2) in zip(groupings, tensors):
+                watch(ids)
                 a, A1, B1, A2, B2 = (t.requires_grad_(True) for t in w)
                 up, down = fused_grouped_lora(a, *stacks[0], sizes, ids, A1, B1), fused_grouped_lora(a, *stacks[1], sizes, ids, A2, B2)
                 tape.append(((up, g1), (down, g2), (a, A1, B1, A2, B2)))
-            for up, down, leaves in reversed(tape):
+            for (up, down, _), (_, ids) in zip(reversed(tape), reversed(groupings)):
+                watch(ids)
                 down[0].backward(down[1])
                 up[0].backward(up[1])
         finally:
@@ -427,3 +472,32 @@ def test_on_a_card(monkeypatch, one_write):
     assert all(torch.equal(p, q) for p, q in zip(old, new))
     assert sent_new == len(groupings) < sent_old
     assert ONE_UPLOAD_STATS["backward"] - before == 2 * 2 * len(groupings), "both passes at 1, gate_up and down"
+
+
+@needs_card
+def test_on_an_rtx_5090_both_defaults_engage(monkeypatch):
+    """Neither switch set, the compiled kernels: the bytes of both switches off, and the counters say that the default did it."""
+    if not G._is_rtx_5090(CUDA0):
+        pytest.skip("not an RTX 5090: both defaults are off here")
+    monkeypatch.undo()
+    for k, v in (("NF4_QLORA_LORA_PATH", "padded"), ("NF4_QLORA_COMPACT_DELTA", "1"), ("GNF4_TRAIN_GEMM", "fused")):
+        monkeypatch.setenv(k, v)
+    stack, (sizes, ids) = tuple(t.cuda() for t in STACKS[0]), GROUPINGS[0]
+
+    def run():
+        _fresh()
+        g = torch.Generator().manual_seed(9)
+        a, A, B, out = (torch.randn(*s, generator=g).to(torch.bfloat16).cuda() for s in ((sum(sizes), K), (E, R, K), (E, N1, R), (sum(sizes), N1)))
+        leaves = [t.requires_grad_(True) for t in (a, A, B)]
+        before = ONE_UPLOAD_STATS["auto"], nf4_qlora.ONE_WRITE_STATS["auto"]
+        y = fused_grouped_lora(a, *stack, sizes, ids, A, B)
+        y.backward(out)
+        return [_bits(t).cpu() for t in (y, *(t.grad for t in leaves))], (ONE_UPLOAD_STATS["auto"] - before[0], nf4_qlora.ONE_WRITE_STATS["auto"] - before[1])
+    for k in ("GNF4_ONE_UPLOAD", "NF4_QLORA_ONE_WRITE"):
+        monkeypatch.delenv(k, raising=False)
+    got, engaged = run()
+    assert engaged == (int(G._ONE_UPLOAD_AUTO), int(nf4_qlora._ONE_WRITE_AUTO != "0"))
+    for k in ("GNF4_ONE_UPLOAD", "NF4_QLORA_ONE_WRITE"):
+        monkeypatch.setenv(k, "0")
+    want, engaged = run()
+    assert engaged == (0, 0) and all(torch.equal(p, q) for p, q in zip(want, got))
