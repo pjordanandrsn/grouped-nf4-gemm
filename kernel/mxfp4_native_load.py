@@ -95,7 +95,7 @@ def build_native_qlora_model(snap: str, r: int = 8, alpha: int = 16,
     for L in range(n_layers):
         native, hashes = read_layer_native(snap, wmap, L, verify=True)
         file_hashes.update(hashes)
-        w = build_wrapper(native, r, alpha)
+        w = build_wrapper(native, r, alpha, cfg)
         layers[L].mlp.experts = w
         wrappers.append(w)
         if L % 6 == 0:
