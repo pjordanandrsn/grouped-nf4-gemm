@@ -20,6 +20,7 @@ nf4_qlora's grouped_mm LoRA path.
 from __future__ import annotations
 
 import os
+import re
 
 import torch
 
@@ -127,7 +128,8 @@ def grouped_mm_refusal(capability, torch_version, *, amd: bool = False):
     since = GROUPED_MM_KERNEL_SINCE.get(major)
     if since is None:
         return f"torch._grouped_mm has no grouped kernel for compute capability {major}.{minor}, only for {' and '.join(f'{m}.x' for m in GROUPED_MM_KERNEL_SINCE)}"
-    if tuple(int(x) for x in str(torch_version).split(".")[:2]) < since:
+    v = re.match(r"(\d+)\.(\d+)", str(torch_version))       # a version without one is a build of torch's main: newer than both
+    if v and (int(v[1]), int(v[2])) < since:
         return f"torch._grouped_mm has a grouped kernel for compute capability {major}.x from torch {since[0]}.{since[1]} on; this is {torch_version}"
     return None
 

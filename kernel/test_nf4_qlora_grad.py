@@ -502,6 +502,7 @@ def test_p46_grouped_mm_refuses_on_cpu_and_matches_on_cuda(monkeypatch):
         q.lora_delta_grouped(a, A, B, sizes, eids, 2.0)
     if not CUDA:
         pytest.skip("grouped_mm parity needs a CUDA device")
+    a, A, B, sizes, eids = _p46_case(r=8, N=16)     # torch's grouped kernel takes strides of 16 bytes only: 8 bf16 values
     a, A, B = a.cuda().bfloat16(), A.cuda().bfloat16(), B.cuda().bfloat16()
     ref = q._lora_delta_loop_reference(a, A, B, sizes, eids, 2.0)
     from nf4_route import grouped_mm_refusal
