@@ -335,18 +335,21 @@ def prebind(fn, force: bool = False):
     override); else ``fn``."""
     if not (force or prebind_requested()) or not HAS_TRITON or prebind_unsupported():
         return fn
-    from triton.runtime.jit import JITFunction
-    if not isinstance(fn, JITFunction):
+    try:
+        from triton.runtime.jit import JITFunction
+    except Exception:              # an unknown Triton may have moved it: the package still has to import
+        JITFunction = None
+    if JITFunction is not None and not isinstance(fn, JITFunction):
         return fn                  # e.g. TRITON_INTERPRET=1's InterpretedFunction
     version = _triton_version()
     if version not in PREBIND_TRITON:
         if version not in _PREBIND_WARNED:
             _PREBIND_WARNED.add(version)
             covered = ", ".join("%d.%d" % v for v in PREBIND_TRITON)
-            warnings.warn(f"grouped-nf4-gemm's launch shortcut covers Triton {covered}, not {triton.__version__}: Triton's own launch "
+            warnings.warn(f"grouped-nf4-gemm's launch shortcut covers Triton {covered}, not {getattr(triton, '__version__', 'this one')}: Triton's own launch "
                           "runs, with the same results and slightly slower (GNF4_TRITON_PREBIND=0 silences this)", RuntimeWarning, stacklevel=2)
         return fn
-    if not all(hasattr(fn, a) for a in ("params", "used_global_vals", "pre_run_hooks")):
+    if JITFunction is None or not all(hasattr(fn, a) for a in ("params", "used_global_vals", "pre_run_hooks")):
         return fn
     return Prebound(fn)
 
