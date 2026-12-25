@@ -192,6 +192,52 @@ def test_off_by_default_and_only_the_compact_node_reads_it(monkeypatch):
     assert ONE_WRITE_STATS == before
 
 
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("ad_dtype", [torch.bfloat16, torch.float32])
+def test_each_padded_block_is_the_zero_filled_one(monkeypatch, level, ad_dtype):
+    """The operation itself against a zero fill and a copy, bit by bit, outside any dispatch mode (one drops a -0.0 padding value)."""
+    op, seen = nf4_qlora._JAGGED_TO_PADDED, []
+
+    def checked(rows, starts, widest, *pad):
+        got, at = op(rows, starts, widest, *pad), starts[0].tolist()
+        want = torch.zeros(len(at) - 1, widest[0], rows.shape[1], dtype=rows.dtype)
+        for i, (p, q) in enumerate(zip(at, at[1:])):
+            want[i, :q - p] = rows[p:q]
+        assert torch.equal(_bits(got), _bits(want))
+        seen.append(tuple(got.shape))
+        return got
+    monkeypatch.setattr(nf4_qlora, "_JAGGED_TO_PADDED", checked)
+    monkeypatch.setenv("NF4_QLORA_ONE_WRITE", level)
+    a, A, B = (torch.randn(*s).to(d).requires_grad_(True) for s, d in (((15, K), torch.bfloat16), ((E, R, K), ad_dtype), ((E, N, R), ad_dtype)))
+    lora_delta_grouped(a, A, B, [5, 2, 1, 7], [2, 0, 3, 1]).sum().backward()
+    assert seen == [(4, 7, K), (4, 7, N), (4, 7, K)]
+
+
+@pytest.mark.parametrize("dev", DEVICES)
+def test_groupings_and_levels_that_look_alike(monkeypatch, dev):
+    """As many groups and rows, the same ids, the rows cut elsewhere; and the levels in turn. Nothing is cleared between the calls."""
+    x = torch.randn(15, K, generator=torch.Generator().manual_seed(1)).to(torch.bfloat16).to(dev)
+    A, B = (torch.randn(*s, generator=torch.Generator().manual_seed(2)).to(torch.bfloat16).to(dev) for s in ((E, R, K), (E, N, R)))
+    ask = [(sizes, level) for level in ("0", "1", "2", "1", "0", "2", "0") for sizes in ([5, 2, 1, 7], [7, 5, 2, 1], [7, 1, 5, 2])]
+    got = []
+    for sizes, level in ask:
+        monkeypatch.setenv("NF4_QLORA_ONE_WRITE", level)
+        got.append(_bits(lora_delta_grouped(x, A, B, sizes, [2, 0, 3, 1])))
+    for i, (sizes, _) in enumerate(ask):
+        assert torch.equal(got[i], got[i % 3]), ask[i]
+    keys = [nf4_qlora._single_plan_key([5, 2], [0, 1], "stream", ladder, once) for ladder, once in ((False, 0), (True, 0), (False, 1), (False, 2))]
+    assert len(set(keys)) == 4
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_a_second_gradient_is_refused_in_words(monkeypatch, level):
+    monkeypatch.setenv("NF4_QLORA_ONE_WRITE", level)
+    a = torch.randn(4, K, requires_grad=True)
+    y = lora_delta_grouped(a, torch.randn(E, R, K), torch.randn(E, N, R), [2, 2], [0, 1]).sum()
+    with pytest.raises(RuntimeError, match="create_graph=True is not supported by the compact LoRA delta under NF4_QLORA_ONE_WRITE"):
+        torch.autograd.grad(y, a, create_graph=True)
+
+
 def test_the_plan_for_ids_that_live_on_the_device():
     """No host ids: the non-empty groups' ids are taken on the device. On a CPU ``lora_delta_grouped`` never asks for this."""
     ids = torch.tensor([6, 0, 3, 1, 2])
@@ -205,8 +251,15 @@ def test_the_plan_for_ids_that_live_on_the_device():
 def test_what_it_refuses(monkeypatch):
     a, A, B = torch.randn(4, K), torch.randn(E, R, K), torch.randn(E, N, R)
     monkeypatch.setenv("NF4_QLORA_ONE_WRITE", "yes")
-    with pytest.raises(ValueError, match="expected 0 | 1 | 2"):
+    with pytest.raises(ValueError, match=r"expected 0 \| 1 \| 2"):
         lora_delta_grouped(a, A, B, [2, 2], [0, 1])
+    monkeypatch.setenv("NF4_QLORA_COMPACT_DELTA", "0")         # nobody reads it
+    lora_delta_grouped(a, A, B, [2, 2], [0, 1])
+    monkeypatch.setenv("NF4_QLORA_COMPACT_DELTA", "1")
+    monkeypatch.setenv("NF4_QLORA_ONE_WRITE", "")              # empty is off
+    before = dict(ONE_WRITE_STATS)
+    lora_delta_grouped(a, A, B, [2, 2], [0, 1])
+    assert ONE_WRITE_STATS == before
     for level in LEVELS:
         monkeypatch.setenv("NF4_QLORA_ONE_WRITE", level)
         for rows in (3, 5):               # fewer or more rows than the groups hold
@@ -222,3 +275,4 @@ def test_a_block_past_32_bit_indexing_keeps_todays_body(monkeypatch):
     shape = torch.empty(2048, 1).expand(2048, 2 ** 20)          # 2 x 1024 x 2**20 = 2**31 elements, none allocated
     assert nf4_qlora._one_write_level(shape, torch.empty(1, 1, 1), [1024, 1024], 1024) == 0
     assert nf4_qlora._one_write_level(shape[:, :2 ** 20 - 1], torch.empty(1, 1, 1), [1024, 1024], 1024) == 1
+    assert nf4_qlora._one_write_level(shape[:, :1], torch.empty(1, 1, 1).expand(1, 2 ** 20, 1), [1024, 1024], 1024) == 0   # the delta's side

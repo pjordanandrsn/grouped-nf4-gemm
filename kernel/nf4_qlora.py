@@ -595,8 +595,7 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
     once = _one_write_level(a_cat, lora_B, rows, widest)       # 0 unless NF4_QLORA_ONE_WRITE is set and the compact node serves this call
     if (host_ids is not None and _lean_delta_enabled() and dev.type == "cuda" and _host_reuse_enabled()
             and not torch.cuda.is_current_stream_capturing()):
-        pkey = ((tuple(rows), tuple(host_ids), _stream_key(dev)) + (("single-ladder",) if ladder else ())
-                + ((("one-write", once),) if once else ()))
+        pkey = _single_plan_key(rows, host_ids, _stream_key(dev), ladder, once)
         plan = _PLAN_MEMO.get(pkey)
         if plan is not None:
             HOST_REUSE_STATS["plan_hits"] += 1
@@ -661,6 +660,11 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
 _PLAN_MEMO: dict = {}
 
 
+def _single_plan_key(rows, host_ids, stream, ladder, once):
+    """What one single-block plan depends on: the grouping, the device and stream, and which body its row index is for."""
+    return ((tuple(rows), tuple(host_ids), stream) + (("single-ladder",) if ladder else ()) + ((("one-write", once),) if once else ()))
+
+
 def _flat_index(sz, G, widest, total, dev):
     """Row -> padded row ``g * widest + slot``, built on the device from the groups' row counts ``sz`` (int64)."""
     shift = torch.repeat_interleave(
@@ -682,22 +686,28 @@ def _one_write_ops(device_type: str) -> bool:
 
 def _one_write_level(a_cat, lora_B, rows, widest) -> int:
     """``NF4_QLORA_ONE_WRITE`` for this call: ``0`` (the default), ``1`` or ``2``. Read by the compact node only
-    (``NF4_QLORA_COMPACT_DELTA=1``); every other path ignores it. An experiment, not timed yet.
+    (``NF4_QLORA_COMPACT_DELTA=1``); every other path ignores it. Set it at a step's edge: a backward pads as its own forward did, but
+    between a non-reentrant checkpoint's forward and its recompute the node would save other tensors, and torch raises CheckpointError.
+    ``create_graph=True`` is refused. An experiment, not timed yet.
 
     The node pads three times a pass: the input block in the forward and again in the backward, and the output gradient. Each time it
     fills ``[G, W, *]`` with zeros and then copies the real rows in: two launches, and every real slot written twice. With ``1`` one
-    launch writes each slot once, a real row or an exact zero (``aten::_jagged_to_padded_dense_forward``, which torch's nested tensors pad with). ``2`` also takes the real
-    rows back out with that operation's inverse, so the row index ``flat`` is not built: on the device that index is a cast, two
-    ``arange``, a multiply, two ``cumsum``, two subtractions, two launches of ``repeat_interleave`` and an add.
+    launch writes each slot once, a real row or an exact zero (``aten::_jagged_to_padded_dense_forward``, which torch's nested tensors
+    pad with). ``2`` also takes the real rows back out with that operation's inverse, so the row index ``flat`` is not built: on the
+    device that index is a cast, two ``arange``, a multiply, two ``cumsum``, two subtractions, two launches of ``repeat_interleave``
+    and an add: eleven launches, more where a ``cumsum`` takes two.
 
-    Both need the groups' first rows, which travel in the upload the call makes anyway. The blocks have the same bytes, strides and
-    dtype, and the products are the same calls. ``2`` allocates a second ``[rows, *]`` buffer while it takes the rows out (torch's
-    operation makes one it does not use). A block of 2**31 elements or more keeps today's body: the operation indexes with 32 bits."""
-    v = os.environ.get("NF4_QLORA_ONE_WRITE", "0").strip()
-    if v not in ("0", "1", "2"):
-        raise ValueError(f"NF4_QLORA_ONE_WRITE={v!r}: expected 0 | 1 | 2")
+    Both need the groups' first rows, which travel in the upload the call makes anyway. (On compute capability 9.0 at the default route
+    that upload was the base projection's, found again: there the starts cost one small copy of their own.) The blocks have the same
+    bytes, strides and dtype, and the products are the same calls. ``2`` allocates a second ``[rows, *]`` buffer while it takes the rows
+    out, because torch's operation makes one it does not use. In the backward that adds ``rows x K x item size`` to the node's own peak:
+    33 MB with bf16 adapters at 8,080 rows of 2,048, 66 MB with fp32. A block of 2**31 elements or more keeps today's body: the
+    operation indexes with 32 bits."""
+    v = os.environ.get("NF4_QLORA_ONE_WRITE", "").strip() or "0"
     if v == "0" or not (_compact_delta_enabled() and _lean_delta_enabled()):
         return 0
+    if v not in ("1", "2"):
+        raise ValueError(f"NF4_QLORA_ONE_WRITE={v!r}: expected 0 | 1 | 2")
     if not _one_write_ops(a_cat.device.type):
         raise RuntimeError(f"NF4_QLORA_ONE_WRITE={v}: torch {torch.__version__} has no jagged-to-padded operation for "
                            f"{a_cat.device.type} tensors; unset it")
@@ -1073,6 +1083,9 @@ class _CompactPaddedDelta(torch.autograd.Function):
         # experts4bit-qlora TC1 amendment 75: with fp32 adapters at Qwen3-30B-A3B's field recipe the two were 0.811 GB each
         # and together held the training peak once the padded delta and the LM loss were lean.
         a_cat, lora_A, lora_B, eid, flat, h, *starts = ctx.saved_tensors   # `starts`: one tensor under NF4_QLORA_ONE_WRITE, else none
+        if starts and torch.is_grad_enabled():                             # create_graph=True: torch has no backward for the operation
+            raise RuntimeError("create_graph=True is not supported by the compact LoRA delta under NF4_QLORA_ONE_WRITE; set "
+                               "NF4_QLORA_ONE_WRITE=0 to take a second gradient")
         G, W, unique = ctx.G, ctx.widest, ctx.unique
         if unique:
             A, B = lora_A.index_select(0, eid), lora_B.index_select(0, eid)
