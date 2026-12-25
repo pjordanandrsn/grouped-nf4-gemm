@@ -1175,11 +1175,16 @@ def _lora_delta_grouped_mm(a_cat, lora_A, lora_B, rows, nz, expert_ids, scaling=
     """The jagged path: two ``torch._grouped_mm`` calls over the expert-sorted rows with cumulative offsets -- no
     padding, no per-expert Python, no ``[G, widest, K]`` scratch. bf16 operands (the op's contract); the result is
     cast back to the adapter dtype so the caller's arithmetic is unchanged. Refuses, with the reason, where torch has
-    no grouped-GEMM kernel for this device (the op raises), rather than falling back silently -- the fallback is a
-    choice the caller makes by setting NF4_QLORA_LORA_PATH."""
+    no grouped-GEMM kernel for this device, rather than falling back silently -- the fallback is a choice the caller
+    makes by setting NF4_QLORA_LORA_PATH. Asked of ``nf4_route.grouped_mm_refusal`` first: from torch 2.9 on the op
+    does not raise there but loops over the experts itself."""
     dev = a_cat.device
     if not a_cat.is_cuda:
         raise RuntimeError("NF4_QLORA_LORA_PATH=grouped_mm needs CUDA tensors (torch._grouped_mm has no CPU kernel for these shapes)")
+    from nf4_route import _capability, grouped_mm_refusal, rocm_version
+    why = grouped_mm_refusal(_capability(dev), torch.__version__, amd=bool(rocm_version()))
+    if why:
+        raise RuntimeError(f"NF4_QLORA_LORA_PATH=grouped_mm: {why}")
     offs = torch.tensor(rows, device=dev, dtype=torch.int32).cumsum(0, dtype=torch.int32)
     total = int(sum(rows))
     if torch.is_tensor(expert_ids):

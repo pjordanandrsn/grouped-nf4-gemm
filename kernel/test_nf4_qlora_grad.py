@@ -478,6 +478,22 @@ def test_p46_path_env_selects_and_counts(monkeypatch):
         q.lora_delta_grouped(a, A, B, sizes, eids, 2.0)
 
 
+def test_grouped_mm_path_refuses_before_torch_can_loop(monkeypatch):
+    """From torch 2.9 on ``torch._grouped_mm`` no longer raises on a card it has no kernel for: it loops over the experts."""
+    from types import SimpleNamespace
+    import nf4_qlora as q
+    import nf4_route
+
+    def looped(*args, **kwargs):
+        raise AssertionError("torch._grouped_mm was called")
+    monkeypatch.setattr(torch, "_grouped_mm", looped, raising=False)
+    monkeypatch.setattr(nf4_route, "_capability", lambda dev: (12, 0))
+    a, A, B, sizes, eids = _p46_case()
+    on_card = SimpleNamespace(is_cuda=True, device=torch.device("cuda", 0), shape=a.shape)
+    with pytest.raises(RuntimeError, match=r"NF4_QLORA_LORA_PATH=grouped_mm: .*compute capability 12\.0"):
+        q._lora_delta_grouped_mm(on_card, A, B, [s for s in sizes if s], [g for g, s in enumerate(sizes) if s], eids, 2.0)
+
+
 def test_p46_grouped_mm_refuses_on_cpu_and_matches_on_cuda(monkeypatch):
     import nf4_qlora as q
     a, A, B, sizes, eids = _p46_case()
@@ -486,12 +502,15 @@ def test_p46_grouped_mm_refuses_on_cpu_and_matches_on_cuda(monkeypatch):
         q.lora_delta_grouped(a, A, B, sizes, eids, 2.0)
     if not CUDA:
         pytest.skip("grouped_mm parity needs a CUDA device")
+    a, A, B, sizes, eids = _p46_case(r=8, N=16)     # torch's grouped kernel takes strides of 16 bytes only: 8 bf16 values
     a, A, B = a.cuda().bfloat16(), A.cuda().bfloat16(), B.cuda().bfloat16()
     ref = q._lora_delta_loop_reference(a, A, B, sizes, eids, 2.0)
-    try:
-        got = q.lora_delta_grouped(a, A, B, sizes, eids, 2.0)
-    except RuntimeError as e:
-        pytest.skip(f"torch._grouped_mm not available on this device: {e}")
+    from nf4_route import grouped_mm_refusal
+    if grouped_mm_refusal(torch.cuda.get_device_capability(), torch.__version__, amd=bool(torch.version.hip)):
+        with pytest.raises(RuntimeError, match="NF4_QLORA_LORA_PATH=grouped_mm"):
+            q.lora_delta_grouped(a, A, B, sizes, eids, 2.0)
+        return
+    got = q.lora_delta_grouped(a, A, B, sizes, eids, 2.0)
     assert got.shape == ref.shape and torch.allclose(got.float(), ref.float(), atol=2e-2, rtol=2e-2)
 
 
