@@ -6,5 +6,5 @@ gradient, and no gradient changes.
 
 - The projection raises only where something would be lost: a loss that is linear in its output still runs.
 - The LoRA delta's compact buckets and the device-routes prototype (`GNF4_DEVICE_ROUTES=1`) refuse every `create_graph=True`. The buckets raised before as well; the message now names `NF4_QLORA_COMPACT_BUCKETS=0`.
-- In a whole experts4bit-qlora model `dgrad_kernel=False` alone is not enough: its fused RMSNorm and rotary need `E4B_FUSED_RMSNORM=0` and `E4B_FUSED_ROPE=0` as well.
+- In a whole experts4bit-qlora model, call `disable_fast_train(model)` instead, with eager attention and, if layers are checkpointed, `use_reentrant=False`.
 - Tested on a CPU, with stand-ins for the compiled kernels (`kernel/test_nf4_qlora_grad.py`, `kernel/test_device_routes.py`). Not run on a card; the routes `dense` and `grouped_mm` need one and are untested here.
