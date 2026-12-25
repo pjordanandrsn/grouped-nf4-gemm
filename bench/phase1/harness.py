@@ -262,8 +262,8 @@ def _split(out_cat, sizes):
 
 
 def bk_dequant_grouped_mm(stack: QuantStack, groups):
-    """Dequant + ONE native grouped GEMM (torch._grouped_mm) — the execution class
-    unsloth's grouped_mm backend rides. Alignment rejections (jagged M=1 groups on
+    """Dequant + torch._grouped_mm: one grouped GEMM on compute capability 9.0 (10.0 in later torch), one product per
+    expert inside torch on other cards (torch >= 2.9; 2.8 refuses there). Alignment rejections (jagged M=1 groups on
     some torch versions) surface as skips, which is itself a measured fact."""
     if not hasattr(torch, "_grouped_mm"):
         raise ImportError(f"torch {torch.__version__} has no _grouped_mm")

@@ -152,7 +152,7 @@ handles this for ordinary host-offloaded NF4 layers.
 ## Limitations
 
 - Against a CUDA-graphed per-expert baseline the fused path loses at the decode band; the memory-traffic win survives at training shape on bandwidth-limited cards (claim `gnf4.kernel.graphed-baseline-decode-loses`). Read [`STATUS.md`](../STATUS.md) before quoting a decode win.
-- Every speed figure is per card: the census is sm_86, the head-to-head and the real finetune are RTX 4090 / H100, the `torch._grouped_mm` cell is RTX 5090 (claim `gnf4.kernel.sm120-census-vs-grouped-mm`). None is an architecture-wide statement, and no cell here is a measurement of bitsandbytes' own packed 2-D inference forward.
+- Every speed figure is per card: the census is sm_86, the head-to-head and the real finetune are RTX 4090 / H100, the `torch._grouped_mm` cell is RTX 5090, where torch runs one product per expert (claim `gnf4.kernel.sm120-census-vs-grouped-mm`). None is an architecture-wide statement, and no cell here is a measurement of bitsandbytes' own packed 2-D inference forward.
 - Shapes under a weight-byte floor lose outright; `nf4_grouped.decode_dispatch(N, K, T, sm_count)` returns `("dequant",)` for them and the caller routes those cells back. The op itself never switches algorithm.
 - `top_k=1` cells are instance-unstable; peak VRAM does not improve, only the forward-to-backward transient shrinks ([`STATUS.md`](../STATUS.md)).
 - The fidelity ordering is a CUDA tensor-core statement; other backends must re-measure. No ROCm or XPU ([`PORTABILITY.md`](../PORTABILITY.md)).
