@@ -36,12 +36,13 @@ The backward's peak on a CPU falls from 116.7 to 60.8 MiB with bf16 adapters and
 
 - **What no longer works on this path:** `create_graph=True` raises, and the message names the way out. So do `torch.func` transforms, forward-mode gradients, calling `out.grad_fn` by hand, and a
   backward after `a_cat` was changed in place when it and the adapters differ in dtype. Only calls too big to pad take the loop, so whether you meet this depends on the batch.
-- **Can differ:** with uneven groups the forward can peak higher, by rows x rank values at most. Transposed views (of the adapters or of `a_cat`) and widths of 1 can differ in the last bit.
+- **Can differ:** with uneven groups the forward can peak higher, by rows x rank values at most; on a CPU that needs a buffer for bf16 products, by the output block too, and
+  the backward by rows x rank values. Transposed views (of the adapters or of `a_cat`) and widths of 1 can differ in the last bit.
 - The old body stays as `_lora_delta_loop_reference`: the tests' oracle, what a tensor `scaling` still runs, and the loop arm of lane BEX's kit.
 
 ### On the RTX 5090 the fused forward cuts tiles of at most 64 rows (default)
 
-A Qwen3-30B-A3B training step (forward and backward, without the optimizer update) takes 0.958 (bf16 adapters) and 0.971 (fp32) of the time at 4,096 tokens, and 0.921 and 0.936 at 2,048 (lane TRS, #625, `bench/real-tiles/RESULTS-trs.md`). The output keeps every bit.
+A Qwen3-30B-A3B training step (forward and backward, without the optimizer update) takes 0.958 (bf16 adapters) and 0.971 (fp32) of the time at 4,096 tokens, and 0.921 and 0.936 at 2,048 (lane TRS, #625, `bench/real-tiles/RESULTS-trs.md`, `gnf4.kernel.prefill-tile-cap.step.5090.2026-12-24`). The output keeps every bit.
 
 - **Where:** compute capability 12.0 with 170 SMs, this model's two expert shapes, 12,288 to 65,536 routed rows. At 1,536 and 8,192 tokens it rests on lane FTH's stand-in layers. Everything else keeps tiles of up to 128 rows.
 - **Way back:** `GNF4_PREFILL_TILE_MAX=128`. Unset now means `auto`; a number holds on every card, as before.

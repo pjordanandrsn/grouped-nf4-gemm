@@ -1093,7 +1093,10 @@ class _LoopDelta(torch.autograd.Function):
     - It saves what the gradients asked for need: an alias of ``a_cat``, the adapters, and the ``[T, r]`` products between
       them. The autograd body also kept every expert's rows in the adapters' dtype.
     - The forward peaks no higher than the autograd body's when the groups are even. When the widest group is not the last
-      it can peak higher, by the ``[T, r]`` block at most: that block is whole from the first group on.
+      it can peak higher, by the ``[T, r]`` block at most: that block is whole from the first group on. Some CPUs make a
+      bf16 product in an fp32 buffer of the result's size. There, when the widest group is the first, the forward can peak
+      higher by the output block too, which the autograd body made after that product, and the backward by the ``[T, r]``
+      block, which the autograd body had given back by then.
     - Every gradient is the bytes autograd gives (``kernel/test_lora_delta_loop.py``). Four things keep it so: the backward
       issues ``mm`` on the operand layouts ``MmBackward0`` uses; it copies a gradient that is not row-major, as autograd's
       slice assignment did; it goes from the last group to the first, the order in which autograd sums the gradients of an
