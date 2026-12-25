@@ -36,11 +36,12 @@ GPU kernels need **Linux, an NVIDIA sm_80+ GPU, torch ≥ 2.8 and Triton ≥ 3.4
 CI tests Python 3.11. CPU pack/decode and provenance tools work without CUDA;
 macOS and Windows are not exercised by CI. ROCm and XPU are port targets.
 
-**New in 0.51.0:** with `NF4_QLORA_COMPACT_DELTA=1`, the compact delta's forward and backward each hold one padded
-block fewer at their peaks: the forward frees the zero-padded block before the delta is built, and the backward
-frees the rebuilt block before its grad. Every output and gradient is the same bytes as 0.50.0's. experts4bit-qlora's
-fit of Qwen3-30B-A3B's field recipe on a 24 GiB RTX 4090 (its TC1 amendment 78) ran on this code. The compact delta
-stays opt-in, and no memory or speed number is claimed in this package.
+**New in 0.52.0:** `build_group_tiles` keys its twin memo on the device and the current CUDA stream, and a graph
+capture neither reads nor fills it (#602): a caller that built tiles for the same sizes on two streams without
+ordering them could read a table before its upload landed. The grouped NF4 and MXFP4 GEMMs reach it when given host
+(list) group sizes on CUDA; tile values are unchanged, and the same-stream gate_up -> down twin still reuses its table.
+Also: `ColdTier` page-ins now equal misses, and the bucketed compact delta's backward frees its padded output grad
+before the block is rebuilt. No speed or memory number is claimed in this package.
 [Release notes](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/CHANGELOG.md)
 
 ## Try it on your GPU
@@ -61,6 +62,7 @@ On CPU it explains which GPU measurement is unavailable.
 | Task | API or guide |
 | :--- | :--- |
 | Grouped NF4 forward and backward | `nf4_grouped.gemm_4bit_grouped`, `dgrad_4bit_grouped` |
+| Logical expert LoRA with a reordered frozen base | `nf4_qlora.ExpertRowOrder`, `nf4_qlora.fused_grouped_lora` |
 | NF4 single-row decode, bandwidth route (default at Qwen3-30B-A3B's, Granite-3.1-3b-a800m's, OLMoE-1B-7B's and Mixtral-8x7B's expert shapes on >= 160-SM parts; Qwen3's also on the RTX 4090: sm_89, 128 SMs) | `GNF4_GEMV_BW` (`auto`; `1` everywhere, `0` off) with `gemm_4bit_grouped`; [NF4 guide](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/nf4-grouped-gemm-without-bf16-materialization.md) |
 | Dense bf16 single-row decode GEMV (lane K35; an API only: it routes nothing, and its consumer's served read is the timing of record) | `dense_gemv.gemv_bf16_bw` |
 | Int8-weight single-row decode GEMV for an int8 lm_head (lane K36; an API only, as K35's) | `dense_gemv.gemv_i8_bw`, `dense_gemv.quantize_rows_int8` |

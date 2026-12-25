@@ -1,0 +1,14 @@
+[
+ {"arch": "sm_120", "triton": "3.4.0", "projection": "gate_up", "height": 32, "multiply": ["HMMA.1688.F32.TF32"], "registers": 164, "spills": 0},
+ {"arch": "sm_120", "triton": "3.4.0", "projection": "gate_up", "height": 64, "multiply": ["HMMA.1688.F32.TF32"], "registers": 179, "spills": 0},
+ {"arch": "sm_120", "triton": "3.4.0", "projection": "gate_up", "height": 128, "multiply": ["HMMA.1688.F32.TF32"], "registers": 252, "spills": 10},
+ {"arch": "sm_120", "triton": "3.4.0", "projection": "down", "height": 32, "multiply": ["HMMA.1688.F32.TF32"], "registers": 164, "spills": 0},
+ {"arch": "sm_120", "triton": "3.4.0", "projection": "down", "height": 64, "multiply": ["HMMA.1688.F32.TF32"], "registers": 179, "spills": 0},
+ {"arch": "sm_120", "triton": "3.4.0", "projection": "down", "height": 128, "multiply": ["HMMA.1688.F32.TF32"], "registers": 252, "spills": 10},
+ {"arch": "sm_90", "triton": "3.4.0", "projection": "gate_up", "height": 32, "multiply": ["HMMA.1688.F32.TF32"], "registers": 164, "spills": 0},
+ {"arch": "sm_90", "triton": "3.4.0", "projection": "gate_up", "height": 64, "multiply": ["HGMMA."], "registers": 252, "spills": 0},
+ {"arch": "sm_90", "triton": "3.4.0", "projection": "gate_up", "height": 128, "multiply": ["HGMMA."], "registers": 252, "spills": 120},
+ {"arch": "sm_90", "triton": "3.4.0", "projection": "down", "height": 32, "multiply": ["HMMA.1688.F32.TF32"], "registers": 164, "spills": 0},
+ {"arch": "sm_90", "triton": "3.4.0", "projection": "down", "height": 64, "multiply": ["HGMMA."], "registers": 252, "spills": 0},
+ {"arch": "sm_90", "triton": "3.4.0", "projection": "down", "height": 128, "multiply": ["HGMMA."], "registers": 252, "spills": 120}
+]

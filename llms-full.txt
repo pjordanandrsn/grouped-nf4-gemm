@@ -45,11 +45,12 @@ GPU kernels need **Linux, an NVIDIA sm_80+ GPU, torch ≥ 2.8 and Triton ≥ 3.4
 CI tests Python 3.11. CPU pack/decode and provenance tools work without CUDA;
 macOS and Windows are not exercised by CI. ROCm and XPU are port targets.
 
-**New in 0.51.0:** with `NF4_QLORA_COMPACT_DELTA=1`, the compact delta's forward and backward each hold one padded
-block fewer at their peaks: the forward frees the zero-padded block before the delta is built, and the backward
-frees the rebuilt block before its grad. Every output and gradient is the same bytes as 0.50.0's. experts4bit-qlora's
-fit of Qwen3-30B-A3B's field recipe on a 24 GiB RTX 4090 (its TC1 amendment 78) ran on this code. The compact delta
-stays opt-in, and no memory or speed number is claimed in this package.
+**New in 0.52.0:** `build_group_tiles` keys its twin memo on the device and the current CUDA stream, and a graph
+capture neither reads nor fills it (#602): a caller that built tiles for the same sizes on two streams without
+ordering them could read a table before its upload landed. The grouped NF4 and MXFP4 GEMMs reach it when given host
+(list) group sizes on CUDA; tile values are unchanged, and the same-stream gate_up -> down twin still reuses its table.
+Also: `ColdTier` page-ins now equal misses, and the bucketed compact delta's backward frees its padded output grad
+before the block is rebuilt. No speed or memory number is claimed in this package.
 Release notes <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/CHANGELOG.md>
 
 ## Try it on your GPU
@@ -70,6 +71,7 @@ On CPU it explains which GPU measurement is unavailable.
 | Task | API or guide |
 | :--- | :--- |
 | Grouped NF4 forward and backward | `nf4_grouped.gemm_4bit_grouped`, `dgrad_4bit_grouped` |
+| Logical expert LoRA with a reordered frozen base | `nf4_qlora.ExpertRowOrder`, `nf4_qlora.fused_grouped_lora` |
 | NF4 single-row decode, bandwidth route (default at Qwen3-30B-A3B's, Granite-3.1-3b-a800m's, OLMoE-1B-7B's and Mixtral-8x7B's expert shapes on >= 160-SM parts; Qwen3's also on the RTX 4090: sm_89, 128 SMs) | `GNF4_GEMV_BW` (`auto`; `1` everywhere, `0` off) with `gemm_4bit_grouped`; NF4 guide <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/nf4-grouped-gemm-without-bf16-materialization.md> |
 | Dense bf16 single-row decode GEMV (lane K35; an API only: it routes nothing, and its consumer's served read is the timing of record) | `dense_gemv.gemv_bf16_bw` |
 | Int8-weight single-row decode GEMV for an int8 lm_head (lane K36; an API only, as K35's) | `dense_gemv.gemv_i8_bw`, `dense_gemv.quantize_rows_int8` |
@@ -737,6 +739,17 @@ Both blocks finish without an assertion. The GPU block returns `[T, N]` bf16 in 
 - Training: `nf4_grouped.dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids)` is the input gradient in one launch; `nf4_qlora.gemm_4bit_grouped_train` and `nf4_qlora.fused_grouped_lora` wrap it in autograd, the latter adding the LoRA delta pre-activation.
 - [`examples/dequant_tax.py`](../../examples/dequant_tax.py) times the round trip against the fused path on your GPU, with a self-pair beside every ratio.
 
+## Reordered frozen bases
+
+`ExpertRowOrder.from_counts(tokens, hits)` ranks experts by decreasing
+window hits, then token counts and finally increasing logical ID. Give both
+arrays an entry for every expert, including zeros. Pack every frozen weight
+and scale with `layout.order`. Pass `frozen_expert_ids=layout.slots(expert_ids)`
+to `nf4_qlora.fused_grouped_lora`. The LoRA pair keeps its original ordering.
+Omitting the pair still propagates gradients to the input. Use the same
+physical mapping when restaging in backward. The paired e4b training context
+handles this for ordinary host-offloaded NF4 layers.
+
 ## Limitations
 
 - Against a CUDA-graphed per-expert baseline the fused path loses at the decode band; the memory-traffic win survives at training shape on bandwidth-limited cards (claim `gnf4.kernel.graphed-baseline-decode-loses`). Read [`STATUS.md`](../STATUS.md) before quoting a decode win.
@@ -1114,6 +1127,7 @@ Register: [`claims.json`](../claims.json). Confirmed: claim `gnf4.mxfp4.train-9.
     "nf4_grouped:repack_from_bnb",
     "nf4_pack_ref:quantize_pack_nf4",
     "nf4_qlora:gemm_4bit_grouped_train",
+    "nf4_qlora:ExpertRowOrder",
     "nf4_qlora:fused_grouped_lora",
     "nf4_route:grouped_mm_forward",
     "nf4_route:grouped_mm_dgrad",
@@ -1687,7 +1701,7 @@ Register: [`claims.json`](../claims.json). Confirmed: claim `gnf4.mxfp4.train-9.
 
 # Status — what this kernel does, what changed, what is open
 
-**As of 2026-10-24, `grouped-nf4-gemm` version 0.51.0.** This page states the current position in each area, with
+**As of 2026-12-22, `grouped-nf4-gemm` version 0.53.0.** This page states the current position in each area, with
 the claim id behind each number; [`docs/claims.json`](claims.json) holds every claim's full text and evidence. The
 dated narrative behind these positions, with the readings they replaced and why, is
 [`STATUS-RECORD.md`](STATUS-RECORD.md).
@@ -1772,6 +1786,10 @@ it has never measured less accurate than dequantise-to-bf16-then-GEMM in any reg
 - **The grouped-LoRA delta** pads by default. Calls of at least 16,384 routed rows are bucketed (0.42.0) and run as one
   compact autograd node (0.43.0); shorter calls, TC1's field recipe among them, keep the single padded block. Read on
   Qwen3-30B-A3B and one RTX 5090 under torch 2.12 and 2.8 (`e4b.train.pad-buckets.torch28.qwen3.5090.2026-10-06`).
+- **A delta call too big to pad** (its block would pass 2 GiB) runs one expert at a time, as one autograd node since #623, with
+  the old loop's bits. On one RTX 5090 a pooled Qwen3-30B-A3B step, without its optimizer update, took 0.456 of its time
+  at 4,096 tokens a micro-batch and 0.752 at 2,048. One micro-batch at a time is still faster there
+  (`gnf4.kernel.loop-one-node.step.5090.2026-12-24`).
 - **The single-block ladder is on by default for fp32 adapters.** `NF4_QLORA_SINGLE_LADDER` (#513, #514) puts the single
   block on ladder rungs so cuBLAS stops paying a new-shape host cost on nearly every call. Unset is `auto`: the ladder
   exactly when the adapters are fp32. With fp32 adapters it stepped 0.797 of the time on a host-bound box and 1.031 on a
@@ -2120,6 +2138,22 @@ fallback above a size threshold).
 with an optional 8-bit nested trio (`absmax_8bit`/`absmax_code`/`absmax_offset`). We adopt
 what is actually in the code.
 
+### Frozen row placement during training
+
+`nf4_qlora.fused_grouped_lora` accepts a keyword-only `frozen_expert_ids`.
+Each element is the physical packed-row index for the corresponding logical
+group in `expert_ids`. The packed projection, its scales, the input gradient
+and any replacement weights returned by `weights_fn` must use the same order.
+The token grouping, trainable matrices and their gradients use logical IDs.
+Omitting the keyword selects the identity mapping. Supply both LoRA matrices
+or omit both when the projection is frozen. An incomplete pair raises.
+
+`nf4_qlora.ExpertRowOrder(order)` requires a complete slot-to-ID permutation.
+`slots(ids)` maps the groups to physical slots. `plan(ids, limit)` returns a
+minimum-row covering set of at most `limit` half-open ranges. A range can
+contain unrequested rows. Keep the mapping and staged buffers alive for every
+consumer. The caller orders transfers and verifies actual coverage before reads.
+
 ## Kernel tiers (mirroring #1949's structure)
 
 | tier | target | dtype | this project's scope |
@@ -2392,8 +2426,10 @@ was a test-harness defect, and the claim that they miss their reference,
   **Kernel changes need the GPU tests run on the named hardware, with the receipt
   in the pull request.**
 - Sections 2–9 bind every contributor equally.
-- Receipts and code ship in separate pull requests. A pull request too large to
-  review in one read is a finding, not a pass.
+- Code and its receipts ship together: one pull request per feature or lane, with
+  the change, the registration, the kit, the receipts and the results file. A
+  pull request too large to review in one read is a finding, not a pass; then the
+  receipts go in a commit of their own.
 - Docs favour brevity and readability over exhaustive exactness. Say what a
   reader needs in plain sentences; give a number once, with its claim id, and
   leave conditions and caveats to the register and the bench README. A
@@ -2463,6 +2499,7 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - gnf4.kernel.k32-splitk-r-term.a4000.2026-10-05 [measured]: K32 (pre-registered 2026-10-05, #484): on one rented RTX A4000 (48 SMs, sm_86), K30's instrument and rule read int4_b32._plan's split-K R term OFF by its worst cell -- over the 24 cells at R >= 16 of the 48-cell sk_sweep.py grid (the served two-launch path, CUDA-graph replay, two passes) the R-aware pick's summed time …
 - gnf4.kernel.k33-nf4-decode-gemv-bw.5090.2026-10-07 [measured]: K33 (pre-registered 2026-10-07, #501): on the RTX 5090, the bandwidth-targeted NF4 single-row decode GEMV (GNF4_GEMV_BW=1, _gemv_nf4_bw with the prmt32 byte-permute codebook decode, #500) runs Qwen3-30B-A3B's expert projections over all 48 layers (8 rows, top-8 experts, one CUDA graph per projection) at 0.341x the …
 - gnf4.kernel.k34-k16-wide-plan-census.5090.2026-10-09 [measured]: K34 (pre-registered 2026-10-09, #525; exploratory): on the RTX 5090, a census of 48 K16 plans (BLOCK_N x KC x split-K x warps) for gemm_int4_b32_smallm's 32- and 64-row tiles (#522) at Qwen3-30B-A3B's fused qkv (5120 x 2048) and o (2048 x 4096) projections over 48 layers keeps the shipped plan (64, 128, 4, 4, 2): it is …
+- gnf4.kernel.loop-one-node.step.5090.2026-12-24 [measured]: OLN (pre-registered 2026-12-24, #623): on one RTX 5090, with the adapter delta's per-expert loop written as one autograd node, a pooled Qwen3-30B-A3B QLoRA step (offloaded experts, rank-16 bf16 adapters, four micro-batches pooled …
 
 Open items (no evidence either way):
 
@@ -2473,4 +2510,4 @@ Projections (arithmetic, not runs):
 
 - gnf4.projection.multiarch [projected]: PROJECTED (stamped pre-silicon): the pure-waterfall gen5 row is falsified; the revised gen4 band 2.4-3.0 tok/s is confirmed (L40S 2.60-2.61); the revised gen5 band 4.0-5.0 missed narrowly (H100 PCIe 3.924); unified-memory rows are ceilings only (17-22 tok/s on 128 GB boxes). …
 
-(50 active claims listed, 2 open, 1 projected; retired and superseded claims are omitted on purpose.)
+(51 active claims listed, 2 open, 1 projected; retired and superseded claims are omitted on purpose.)

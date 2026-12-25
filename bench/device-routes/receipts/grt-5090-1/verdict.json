@@ -1,0 +1,231 @@
+{
+ "void": [],
+ "cells": {
+  "bf16": {
+   "defects": [],
+   "wrong": [],
+   "device_over_reuse": 0.9190626393623015,
+   "device_over_reuse_quartiles": [
+    0.9176404154358795,
+    0.9190626393623015,
+    0.9214357649796656
+   ],
+   "self_pair": {
+    "host": 1.0006959188949889,
+    "reuse": 1.0003772062105174,
+    "device": 1.0006037744248402,
+    "device_read": 1.0000920400292226
+   },
+   "peak_rise_by_draw": [
+    9869824,
+    6990336,
+    1478144,
+    6291968,
+    5576192,
+    -1170944
+   ],
+   "worst_diff": 0.007019879580629714,
+   "reported": {
+    "device_over_host": 0.9085747837164293,
+    "reuse_over_host": 0.9881431769827098,
+    "device_over_device_read": 0.99841044139337,
+    "device_over_reuse_of_sums": 0.9191437753681793,
+    "device_over_reuse_first_and_last_8_blocks": [
+     0.9196576195577532,
+     0.9208476050551598
+    ],
+    "ms_median": {
+     "host": 240.32847746275365,
+     "reuse": 237.49553435482085,
+     "device": 218.25199504382908,
+     "device_read": 218.53429451584816
+    },
+    "issued_share": {
+     "host": 0.9235983101103226,
+     "reuse": 0.35682872224447837,
+     "device": 0.14955427329656196,
+     "device_read": 0.29863949322694766
+    },
+    "peak": {
+     "host": 1624446464,
+     "reuse": 1624446464,
+     "device": 1623275520,
+     "device_read": 1623275520
+    }
+   }
+  },
+  "fp32": {
+   "defects": [],
+   "wrong": [],
+   "device_over_reuse": 0.917081811816538,
+   "device_over_reuse_quartiles": [
+    0.9143030896230265,
+    0.917081811816538,
+    0.9184824808434444
+   ],
+   "self_pair": {
+    "host": 0.9989293006799111,
+    "reuse": 0.9993979965958844,
+    "device": 0.9997051715858422,
+    "device_read": 1.0002692744067723
+   },
+   "peak_rise_by_draw": [
+    -71364608,
+    -90551296,
+    -73626624,
+    -79125504,
+    -65288192,
+    -60235776
+   ],
+   "worst_diff": 0.0012220547568287255,
+   "reported": {
+    "device_over_host": 0.9090208960582618,
+    "reuse_over_host": 0.9908700828072706,
+    "device_over_device_read": 0.9988608205032752,
+    "device_over_reuse_of_sums": 0.9166319361717852,
+    "device_over_reuse_first_and_last_8_blocks": [
+     0.9157603777687946,
+     0.9164859647353033
+    ],
+    "ms_median": {
+     "host": 306.7891097161919,
+     "reuse": 303.84915601462126,
+     "device": 278.6638403777033,
+     "device_read": 278.9888104889542
+    },
+    "issued_share": {
+     "host": 0.9457687108161923,
+     "reuse": 0.5629361281808458,
+     "device": 0.16850942270350364,
+     "device_read": 0.2907009788997492
+    },
+    "peak": {
+     "host": 2505239552,
+     "reuse": 2505239552,
+     "device": 2414688256,
+     "device_read": 2414688256
+    }
+   }
+  }
+ },
+ "T": "HELD",
+ "M": "HELD",
+ "A": "HELD",
+ "go_on_to_e4b": true,
+ "offloaded_look_justified": false,
+ "reported_512": {
+  "void": [],
+  "cells": {
+   "bf16": {
+    "defects": [],
+    "wrong": [],
+    "device_over_reuse": 1.0955113541992159,
+    "device_over_reuse_quartiles": [
+     1.0849292749828283,
+     1.0955113541992159,
+     1.1015984518645552
+    ],
+    "self_pair": {
+     "host": 1.0107056978620692,
+     "reuse": 1.0035555079141338,
+     "device": 1.0009715603147509,
+     "device_read": 0.998486935658178
+    },
+    "peak_rise_by_draw": [
+     -154108928,
+     -166642688,
+     -175416320,
+     -182936576,
+     -145064960,
+     -152314880
+    ],
+    "worst_diff": 0.0050538513953479625,
+    "reported": {
+     "device_over_host": 1.044344092389483,
+     "reuse_over_host": 0.9549906727448765,
+     "device_over_device_read": 0.9863927336201846,
+     "device_over_reuse_of_sums": 1.0929322250462645,
+     "device_over_reuse_first_and_last_8_blocks": [
+      1.0973848341181773,
+      1.0955113541992159
+     ],
+     "ms_median": {
+      "host": 48.81209786981344,
+      "reuse": 46.672048047184944,
+      "device": 50.93969986774027,
+      "device_read": 51.58649990335107
+     },
+     "issued_share": {
+      "host": 0.9484398308785774,
+      "reuse": 0.5865208603121438,
+      "device": 0.24869512659687645,
+      "device_read": 0.41379364104240846
+     },
+     "peak": {
+      "host": 1108900864,
+      "reuse": 1108900864,
+      "device": 925964288,
+      "device_read": 925964288
+     }
+    }
+   },
+   "fp32": {
+    "defects": [],
+    "wrong": [],
+    "device_over_reuse": 1.000427195085909,
+    "device_over_reuse_quartiles": [
+     0.9864367208405461,
+     1.000427195085909,
+     1.0151035621062707
+    ],
+    "self_pair": {
+     "host": 1.0052032595308171,
+     "reuse": 0.9911421471441002,
+     "device": 1.0001995327719502,
+     "device_read": 0.9992771991173308
+    },
+    "peak_rise_by_draw": [
+     -360129536,
+     -440345600,
+     -440345600,
+     -360129536,
+     -410428416,
+     -309830656
+    ],
+    "worst_diff": 0.004044387778591603,
+    "reported": {
+     "device_over_host": 0.962332753922347,
+     "reuse_over_host": 0.9553291715964269,
+     "device_over_device_read": 0.9898568198445733,
+     "device_over_reuse_of_sums": 1.0012573080472706,
+     "device_over_reuse_first_and_last_8_blocks": [
+      1.0040478463695905,
+      1.004142836451079
+     ],
+     "ms_median": {
+      "host": 64.40905435010791,
+      "reuse": 61.56585435383022,
+      "device": 61.88834388740361,
+      "device_read": 62.51724669709802
+     },
+     "issued_share": {
+      "host": 0.9422298040180678,
+      "reuse": 0.5200746190891578,
+      "device": 0.21366032618922903,
+      "device_read": 0.39127889572461005
+     },
+     "peak": {
+      "host": 1837480960,
+      "reuse": 1837513728,
+      "device": 1397168128,
+      "device_read": 1397168128
+     }
+    }
+   }
+  }
+ },
+ "tests": {
+  "612": "PASSED",
+  "613": "PASSED"
+ }
+}

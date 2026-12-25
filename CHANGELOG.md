@@ -4,6 +4,91 @@
 
 Changes merged since the last release are one file each in [`changelog.d/`](changelog.d/); the release moves them into its section here. To add an entry, add `changelog.d/<pr-or-slug>.md`; never edit this section by hand.
 
+## 0.53.0 — 2026-12-22 — independent frozen and trainable NF4 expert layouts
+
+**0.53.0.** A training runtime can reorder packed NF4 rows while keeping the adapters in their original expert order, including during backward. This affects grouped NF4 training with host offload. Upgrade if you use profiled row placement or want the runtime to recognize the compact backward memory lifetime. Existing calls that supply both adapter matrices or omit both keep their current behavior. Callers that supplied only one must now supply the pair or omit both. Inference dispatch is unchanged.
+
+### Separate packed base placement from logical adapter order
+
+The optional frozen expert ID list addresses both the frozen projection and its input gradient. A row planner computes a minimum-row cover for a bounded number of contiguous transfers.
+
+### Expose the lifetime of compact bucket gradients
+
+The runtime planner can detect that the compact backward releases its output gradient before rebuilding the input.
+
+### Guard missing low-rank projection weights
+
+A grouped training call accepts an A/B pair or no adapter. An incomplete pair now raises before launching the base projection.
+
+## 0.52.0 — 2026-12-20 — the tile memo is per stream and never used under capture
+
+**0.52.0.** `build_group_tiles` no longer hands a tile table built on one CUDA stream to another stream, and a CUDA
+graph capture neither reads nor fills its memo (#602). Before, a caller that built tiles for the same sizes on two
+streams without ordering them could read the table before its upload landed, and a capture after an eager warm-up with
+the same sizes took the eager table. This reaches the grouped NF4 and MXFP4 GEMMs when they are given host (list) group
+sizes on CUDA; the gate_up -> down twin on one stream still reuses its table, and tile values are unchanged. Also in
+this release: `ColdTier.ensure` resolves a request's resident rows before any of its misses picks a victim, so page-ins
+equal misses; the bucketed compact delta's backward frees its padded output grad before the block is rebuilt, with every
+output and gradient the same bytes; and the claims register's `evidence_private` refuses absolute and checkout paths.
+Upgrade if you call the grouped GEMMs from more than one stream or under graph capture, serve through `ColdTier`, or
+train through the bucketed compact delta; single-stream callers see the same values either way. The memo key now reads
+the current stream on every list call, a small host cost; no timing is claimed. No floor on experts4bit-qlora changes.
+
+### build_group_tiles: the twin memo is per device and current stream, and a capture never uses it
+
+`build_group_tiles` memoizes its last list call so the down GEMM reuses the gate_up GEMM's tile table (#297). A memoized
+table is the result of an upload queued on the stream that built it, but the memo keyed on `(sizes, block_m, device)`
+only: a caller on a second stream with the same sizes got those tensors back with no dependency on that copy, and could
+read the table before it landed. A capture also took a hit on a table built eagerly, and an eager caller could be handed
+a table a capture had staged. The key now carries the device index and the raw current-stream handle, the context
+`to_device_i32`'s upload memo (#444) already keys on, and a capture neither reads nor fills the memo. The gate_up -> down
+twin runs on one stream and still hits; `"cuda"` and `cuda:<current>` now name one entry. Tile values, tensor `sizes`
+(which never used the memo) and CPU callers are unchanged. The key is built on every list call, hits included, so it
+calls the CUDA bindings directly: a `torch.device` argument is not rebuilt, and there is no `torch.cuda.is_available()`
+probe per call (a torch build without CUDA, read once at import, keeps the string key).
+
+- `kernel/test_group_tiles_readonly.py` adds five CPU tests that drive the key with the CUDA queries and the upload
+  stubbed: the same-stream twin hits; another stream builds its own table; the device index is resolved; a capture
+  neither reads nor fills the memo; a torch build without CUDA never queries a stream. Three of them fail on the
+  previous key.
+- `kernel/test_host_reuse.py` adds the CUDA run of the same contract: stream A's queue is held by a sleep so its upload
+  lands late, stream B builds the same sizes and must get its own correct table, and a captured build stages its own
+  copy, replays the right values and leaves the eager entry in place.
+
+### Compact bucketed delta: the backward frees the padded output grad before the block is rebuilt
+
+`_CompactBucketedDelta.backward` (the bucketed delta's node, on by default; `NF4_QLORA_COMPACT_BUCKETS=0` off) left each bucket
+loop's variable bound after its loop. That variable is a view of the buffer the loop walked, so `del gd` freed nothing: the padded
+output grad `gd`, `[P, N]` in the adapters' dtype, stayed allocated while the block `x` and its grad `gx` (each `[P, K]`) were
+rebuilt, and on to the return. `gh` (`[P, r]`) was held the same way after the second loop. Each view is now dropped with its buffer,
+so `gd` is freed before `x` is rebuilt and `gh` once the second loop is done. Every op, operand, layout and dtype is unchanged, so
+every output and gradient is the same bytes. No memory figure is measured here: from the rebuild of `x` to the return, the backward
+simply holds one `[P, N]` buffer fewer.
+
+- `kernel/test_compact_buckets.py` adds two tests. The first checks bit-identity of the output and every gradient with the old
+  backward, kept as a test-local reference, on every bucket case and dtype pair of `test_lora_delta_pad_buckets.py` (unique and
+  repeated ids, fp32 and bf16 adapters, scaling 1 and 0.5). The second is a `TorchDispatchMode` census that follows each buffer's
+  storage: `gd` is not live when `x` is rebuilt and `gh` is not live when the input's grad is gathered. It sees both live under the
+  old backward, and fails if either `del` leaves its view behind.
+
+### ColdTier: a request's resident rows resolve before any of its misses picks a victim
+
+`ColdTier.ensure` resolved a request's keys in request order, so a miss could choose as its victim a slot holding a row
+the same request reached later. That row was then read back from disk: two page-ins for one miss, and an unrelated row
+evicted to hold the second. Every already-resident row of the request is now resolved first (the hit counted, a
+reclaimable row resurrected, the slot protected), then the misses claim slots. Page-ins now equal misses on every
+request. Served bytes, the speculative path, reservations and in-flight fills, the lock discipline and the
+`hot_rows too small` refusal are unchanged. One accounting difference: a speculative ensure that stops early for lack of
+an evictable slot now counts hits for the resident rows after the point where it stopped.
+
+### Claims register: `evidence_private` names a private receipt the way a public reader may see it
+
+`scripts/check_claims_register.py` (shared with experts4bit-qlora, byte-identical) now refuses an `evidence_private`
+string that carries an absolute path, a URI, a receipts path under a checkout directory, a 7+ digit id, a UUID or a
+public IPv4 address (`docs/claims-schema.md`, Private runs). Two rows here named their receipt under the receipt
+store's checkout directory; they now name it by its run, `receipts/<repo>/<date>/<run>/`. The receipt's location is
+unchanged and every other field of every row is byte-equal.
+
 ## 0.51.0 — 2026-10-24 — the compact delta holds one padded block fewer in its forward and its backward
 
 ### Compact delta: free the padded block in the forward before the delta is built

@@ -18,7 +18,7 @@ from torch.utils._python_dispatch import TorchDispatchMode
 
 import nf4_grouped as NG
 import nf4_qlora
-from nf4_qlora import _lora_delta_grouped_loop, lora_delta_grouped
+from nf4_qlora import _lora_delta_loop_reference, lora_delta_grouped
 
 CUDA = torch.cuda.is_available()
 DEVICES = ["cpu"] + (["cuda"] if CUDA else [])
@@ -142,7 +142,7 @@ def test_bucketed_matches_the_per_expert_loop(monkeypatch, sizes, eids):
     monkeypatch.setenv("NF4_QLORA_LORA_PATH", "padded")
     monkeypatch.setenv("NF4_QLORA_PAD_BUCKETS", "1")
     inputs = _inputs("cpu", sizes, eids, torch.float32, torch.float32, seed=4)
-    ref = _run(_lora_delta_grouped_loop, inputs, sizes, eids, 2.0)
+    ref = _run(_lora_delta_loop_reference, inputs, sizes, eids, 2.0)
     got = _run(lora_delta_grouped, inputs, sizes, eids, 2.0)
     for name, g, r in zip(("out", "d_a", "d_A", "d_B"), got, ref):
         assert torch.allclose(g, r, rtol=1e-4, atol=1e-5), f"{name} diverged: max {(g - r).abs().max():.3e}"

@@ -14,7 +14,7 @@ import torch
 
 from nf4_grouped import dequant_ref
 from nf4_pack_ref import quantize_pack_nf4
-from nf4_qlora import (FusedGroupedNf4, fused_grouped_lora,  # noqa: F401
+from nf4_qlora import (ExpertRowOrder, FusedGroupedNf4, fused_grouped_lora,  # noqa: F401
                        lora_delta_grouped)
 
 E, N, K, R = 4, 64, 128, 8
@@ -186,7 +186,8 @@ def test_backward_holds_one_decoded_expert_at_a_time():
     a_c = torch.randn(2 * BIG_E, BIG_K, device="cuda",
                       dtype=torch.bfloat16).requires_grad_(True)
 
-    torch.cuda.synchronize(); torch.cuda.empty_cache()
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
     base = torch.cuda.memory_allocated()
     torch.cuda.reset_peak_memory_stats()
     out = FusedGroupedNf4.apply(a_c, packed_c, absmax_c, sizes, eids)
@@ -203,7 +204,7 @@ def test_backward_holds_one_decoded_expert_at_a_time():
 
 # --- lora_delta_grouped: batched padded-bmm vs the per-expert loop it replaced ---
 #
-# The loop is kept as `_lora_delta_grouped_loop` and is the oracle here. These run on
+# The loop is kept as `_lora_delta_loop_reference` and is the oracle here. These run on
 # CPU: the delta is pure torch, so CI exercises them without a GPU.
 
 def _lora_params(n_exp=E, out=N, k=K, r=R, seed=3):
@@ -231,12 +232,12 @@ def _delta_fwd_bwd(fn, a_cat, A, B, sizes, eids, scaling):
 def test_batched_lora_delta_matches_the_per_expert_loop(sizes, eids):
     """Forward AND all three gradients. A delta that is right in the forward and wrong
     in dL/dA still trains — it just trains something else."""
-    from nf4_qlora import _lora_delta_grouped_loop, lora_delta_grouped
+    from nf4_qlora import _lora_delta_loop_reference, lora_delta_grouped
 
     torch.manual_seed(4)
     a_cat = torch.randn(sum(sizes), K, dtype=torch.float32)
     A, B = _lora_params()
-    ref = _delta_fwd_bwd(_lora_delta_grouped_loop, a_cat, A, B, sizes, eids, 2.0)
+    ref = _delta_fwd_bwd(_lora_delta_loop_reference, a_cat, A, B, sizes, eids, 2.0)
     got = _delta_fwd_bwd(lora_delta_grouped, a_cat, A, B, sizes, eids, 2.0)
     for name, r, g in zip(("out", "dL/da", "dL/dA", "dL/dB"), ref, got):
         assert torch.allclose(g, r, rtol=1e-4, atol=1e-5), (
@@ -246,7 +247,7 @@ def test_batched_lora_delta_matches_the_per_expert_loop(sizes, eids):
 def test_batched_lora_delta_keeps_the_scaling():
     """alpha/r shipping as 1.0 once already made every update half-size and cost a
     48-layer parity gate to catch (see the docstring). Pin it on the batched path."""
-    from nf4_qlora import _lora_delta_grouped_loop, lora_delta_grouped
+    from nf4_qlora import _lora_delta_loop_reference, lora_delta_grouped
 
     torch.manual_seed(5)
     sizes, eids = [2, 2, 2, 2], [0, 1, 2, 3]
@@ -255,7 +256,7 @@ def test_batched_lora_delta_keeps_the_scaling():
     one = lora_delta_grouped(a_cat, A, B, sizes, eids, 1.0)
     two = lora_delta_grouped(a_cat, A, B, sizes, eids, 2.0)
     assert torch.allclose(two, 2.0 * one, rtol=1e-5, atol=1e-6)
-    assert torch.allclose(one, _lora_delta_grouped_loop(a_cat, A, B, sizes, eids, 1.0),
+    assert torch.allclose(one, _lora_delta_loop_reference(a_cat, A, B, sizes, eids, 1.0),
                           rtol=1e-4, atol=1e-5)
 
 
@@ -265,7 +266,7 @@ def test_pathological_skew_pads_when_it_fits_and_loops_when_it_would_not(monkeyp
     launch-bound, the wasted flops are rank-r) and the loop is used only past the padded-bytes limit, or past
     the flop-waste ratio when NF4_QLORA_PAD_WASTE_LIMIT is explicitly set. The route changes, never the result."""
     import nf4_qlora as q
-    from nf4_qlora import _PAD_WASTE_LIMIT, lora_delta_grouped, _lora_delta_grouped_loop
+    from nf4_qlora import _PAD_WASTE_LIMIT, lora_delta_grouped, _lora_delta_loop_reference
 
     n_exp = 8
     sizes, eids = [200] + [1] * (n_exp - 1), list(range(n_exp))   # 1600 padded for 207 real: waste 7.7x
@@ -273,7 +274,7 @@ def test_pathological_skew_pads_when_it_fits_and_loops_when_it_would_not(monkeyp
     torch.manual_seed(6)
     a_cat = torch.randn(sum(sizes), K, dtype=torch.float32)
     A, B = _lora_params(n_exp=n_exp)
-    want = _lora_delta_grouped_loop(a_cat, A, B, sizes, eids, 1.5)
+    want = _lora_delta_loop_reference(a_cat, A, B, sizes, eids, 1.5)
     monkeypatch.delenv("NF4_QLORA_PAD_WASTE_LIMIT", raising=False)
     monkeypatch.delenv("NF4_QLORA_PAD_BYTES_LIMIT", raising=False)
     monkeypatch.setenv("NF4_QLORA_LORA_PATH", "auto")
@@ -455,7 +456,7 @@ def _p46_case(seed=0, E=6, r=4, K=16, N=12):
 def test_p46_path_env_selects_and_counts(monkeypatch):
     import nf4_qlora as q
     a, A, B, sizes, eids = _p46_case()
-    ref = q._lora_delta_grouped_loop(a, A, B, sizes, eids, 2.0)
+    ref = q._lora_delta_loop_reference(a, A, B, sizes, eids, 2.0)
     for path, key in (("loop", "loop"), ("padded", "padded"), ("auto", "padded")):
         monkeypatch.setenv("NF4_QLORA_LORA_PATH", path)
         before = dict(q.LORA_PATH_STATS)
@@ -486,9 +487,76 @@ def test_p46_grouped_mm_refuses_on_cpu_and_matches_on_cuda(monkeypatch):
     if not CUDA:
         pytest.skip("grouped_mm parity needs a CUDA device")
     a, A, B = a.cuda().bfloat16(), A.cuda().bfloat16(), B.cuda().bfloat16()
-    ref = q._lora_delta_grouped_loop(a, A, B, sizes, eids, 2.0)
+    ref = q._lora_delta_loop_reference(a, A, B, sizes, eids, 2.0)
     try:
         got = q.lora_delta_grouped(a, A, B, sizes, eids, 2.0)
     except RuntimeError as e:
         pytest.skip(f"torch._grouped_mm not available on this device: {e}")
     assert got.shape == ref.shape and torch.allclose(got.float(), ref.float(), atol=2e-2, rtol=2e-2)
+
+
+@pytest.mark.skipif(not CUDA, reason="requires CUDA")
+@pytest.mark.parametrize("adapters", [False, True])
+def test_physical_row_order_keeps_logical_gradients(monkeypatch, adapters):
+    """Only base weights move. The trainable delta and its gradients stay logical."""
+    if not torch.cuda.is_bf16_supported():
+        pytest.skip("requires BF16")
+    monkeypatch.setenv("GNF4_TRAIN_GEMM", "fused")
+    p, a = (t.cuda() for t in _packed_stack(seed=315))
+    layout = ExpertRowOrder([3, 0, 2, 1])
+    ids, sizes = [0, 1, 3], [2, 4, 1]
+    x = torch.randn(sum(sizes), K, device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    dy = torch.randn(sum(sizes), N, device="cuda", dtype=torch.bfloat16)
+    pair = tuple(torch.randn(shape, device="cuda", dtype=x.dtype, requires_grad=True)
+                 for shape in ((E, R, K), (E, N, R))) if adapters else ()
+
+    def run(packed, scales, **kwargs):
+        out = fused_grouped_lora(x, packed, scales, sizes, ids, *pair, **kwargs)
+        return (out.detach(), *torch.autograd.grad(out, (x, *pair), dy))
+
+    ref = run(p, a)
+    order = list(layout.order)
+    got = run(p[order], a[order], frozen_expert_ids=layout.slots(ids))
+    for original, reordered in zip(ref, got):
+        assert original.isfinite().all() and original.count_nonzero()
+        assert torch.equal(original, reordered)
+    with pytest.raises(ValueError):
+        run(p, a, frozen_expert_ids=[0, E, 1])
+
+
+@pytest.mark.parametrize("missing", [0, 1])
+def test_half_pair_rejected_before_kernel(missing):
+    pair = [torch.zeros(1), torch.zeros(1)]
+    pair[missing] = None
+    with pytest.raises(ValueError, match="both LoRA matrices"):
+        fused_grouped_lora(None, None, None, (), (), *pair)
+
+
+def test_small_plans_minimize_rows_and_cover_all():
+    layout = ExpertRowOrder.from_counts([3, 0, 9, 2, 5, 0, 0], [3, 0, 1, 2, 3, 0, 0])
+    assert layout.order == (4, 0, 3, 2, 1, 5, 6)
+    for limit in (1, 2, 4, 8):
+        supersets = [mask for mask in range(128) if (mask & ~(mask << 1)).bit_count() <= limit]
+        for mask in range(128):
+            ids = [e for e in range(7) if mask & (1 << e)]
+            want = sum(1 << i for i in layout.slots(ids))
+            plan = layout.plan(ids, limit)
+            have = sum((1 << stop) - (1 << start) for start, stop in plan)
+            assert len(plan) <= limit and have & want == want
+            assert have.bit_count() == min(m.bit_count() for m in supersets if m & want == want)
+
+
+def test_bad_slot_order_and_ids():
+    with pytest.raises(ValueError):
+        ExpertRowOrder([1, 1])
+    with pytest.raises(ValueError):
+        ExpertRowOrder([0, 1]).plan([-1], 1)
+    with pytest.raises(ValueError):
+        ExpertRowOrder([0, 1]).plan([1], 0)
+
+
+def test_layout_is_fixed_and_supports_one_pass_id_lists():
+    order = ExpertRowOrder([1, 2, 0])
+    assert order.slots(iter([1, 0, 2])) == [0, 2, 1]
+    with pytest.raises(AttributeError):
+        order.inverse = (0, 1, 2)

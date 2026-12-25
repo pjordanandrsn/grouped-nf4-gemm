@@ -1,0 +1,5 @@
+bitsandbytes==0.50.2
+numpy==2.3.2
+torch==2.8.0+cu128
+transformers==5.18.0
+triton==3.4.0

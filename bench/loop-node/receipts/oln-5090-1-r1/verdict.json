@@ -1,0 +1,198 @@
+{
+ "BITS": "HELD",
+ "changed": [],
+ "not_repeated": [],
+ "PEAK": "HELD",
+ "CALLS": "HELD",
+ "call_ratio": {
+  "bf16 65536": 0.5537685906780387,
+  "bf16 131072": 0.3298061324420859,
+  "fp32 65536": 0.464285570648741,
+  "fp32 131072": 0.2722690593911935
+ },
+ "call_peak_mib": {
+  "old": [
+   933.6,
+   921.2,
+   940.0,
+   934.0,
+   1853.2,
+   1831.3,
+   1865.9,
+   1857.0,
+   1952.7,
+   1877.3,
+   1952.7,
+   1904.6,
+   3877.4,
+   3732.5,
+   3877.4,
+   3787.1
+  ],
+  "new": [
+   486.6,
+   373.6,
+   493.0,
+   376.0,
+   959.1,
+   736.1,
+   972.0,
+   741.0,
+   739.5,
+   659.5,
+   758.8,
+   666.8,
+   1451.1,
+   1297.1,
+   1489.7,
+   1311.7
+  ]
+ },
+ "GRADS": "HELD",
+ "strict": {
+  "2048": {
+   "tensors": 193,
+   "changed": [],
+   "not_repeated": [],
+   "loop_calls": [
+    58,
+    58,
+    58
+   ]
+  },
+  "4096": {
+   "tensors": 193,
+   "changed": [],
+   "not_repeated": [],
+   "loop_calls": [
+    192,
+    192,
+    192
+   ]
+  }
+ },
+ "LOOP": "HELD",
+ "STEP_4096": "HELD",
+ "STEP_2048": "HELD",
+ "STEP_TIME": "HELD",
+ "STEP_PEAK": "HELD",
+ "steps": {
+  "2048": {
+   "ratios": [
+    0.7981153613084244,
+    0.7518149093065574,
+    0.7496126711585512
+   ],
+   "peak_with_update": {
+    "lm4-old": 9968200516,
+    "lm4-new": 9967965096,
+    "lm1-new": 8545879460
+   },
+   "old_peak_over_ofp": 1.0000201159711075,
+   "loop_share": [
+    0.2916666666666667,
+    0.2916666666666667
+   ],
+   "calls": {
+    "loop": 56,
+    "padded_bucketed": 136,
+    "adm_byte_refused": 56
+   },
+   "peak": {
+    "old": 9976917688,
+    "new": 9976879904
+   },
+   "wall_s": {
+    "old": 7.918726586736739,
+    "new": 6.024590465705842
+   },
+   "gradients": "the old body does not repeat itself",
+   "one_micro_batch": {
+    "wall_s": [
+     5.74231225810945,
+     5.571651568636298
+    ],
+    "peak": [
+     8545741740,
+     8545673788
+    ],
+    "calls": {
+     "padded_bucketed": 768
+    }
+   }
+  },
+  "4096": {
+   "ratios": [
+    0.4376839683432144,
+    0.4564809268126892,
+    0.4742000577971239
+   ],
+   "peak_with_update": {
+    "lm4-old": 13567013868,
+    "lm4-new": 13567116712,
+    "lm1-new": 10631975052
+   },
+   "old_peak_over_ofp": 1.000001022186187,
+   "loop_share": [
+    1.0,
+    1.0
+   ],
+   "calls": {
+    "loop": 192,
+    "adm_byte_refused": 192
+   },
+   "peak": {
+    "old": 13567014932,
+    "new": 13566992688
+   },
+   "wall_s": {
+    "old": 27.94214398227632,
+    "new": 12.361009137239307
+   },
+   "gradients": "the old body does not repeat itself",
+   "one_micro_batch": {
+    "wall_s": [
+     9.462846812792122,
+     9.812952276319265
+    ],
+    "peak": [
+     10632026592,
+     10631837880
+    ],
+    "calls": {
+     "loop": 40,
+     "padded_bucketed": 728,
+     "adm_byte_refused": 40
+    }
+   }
+  }
+ },
+ "changed_in_tests": 0,
+ "tests_passed": true,
+ "tiny": {
+  "GRADS": "HELD",
+  "strict": {
+   "2048": {
+    "tensors": 9,
+    "changed": [],
+    "not_repeated": [],
+    "loop_calls": [
+     8,
+     8,
+     8
+    ]
+   },
+   "4096": {
+    "tensors": 9,
+    "changed": [],
+    "not_repeated": [],
+    "loop_calls": [
+     8,
+     8,
+     8
+    ]
+   }
+  }
+ },
+ "may_merge": true
+}

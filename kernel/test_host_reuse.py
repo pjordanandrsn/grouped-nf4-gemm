@@ -132,3 +132,50 @@ def test_capture_neither_reads_nor_fills_the_memo(monkeypatch):
     assert t.data_ptr() != warm.data_ptr()             # the capture staged its own copy
     assert out.tolist() == [6, 2, 8]
     assert len(NG._UPLOAD_MEMO) == 1 and NG.HOST_REUSE_STATS["upload_hits"] == 0
+
+
+def test_tile_memo_is_per_stream_and_capture_safe(monkeypatch):
+    """`build_group_tiles`'s twin memo: a second stream builds its own table, the same-stream twin still hits, and a
+    capture neither reads nor fills it. Stream A's queue is held by a sleep, so its upload lands late: before the memo
+    keyed on the stream, B got A's tensors back and read them before that copy landed. Only small metadata is read
+    here; nothing indexes with it."""
+    monkeypatch.setenv("GNF4_HOST_REUSE", "1")
+    _fresh()
+    NG._TILE_MEMO.clear()
+    NG._UPLOAD_FAST.entries.clear()
+    dev = torch.device("cuda", torch.cuda.current_device())
+    want = [[0, 16, 17, 22], [16, 1, 5, 12], [0, 0, 1, 2]]
+    plan = lambda: NG.build_group_tiles([17, 5, 12], 16, dev)
+    A, B = torch.cuda.Stream(), torch.cuda.Stream()
+    A.wait_stream(torch.cuda.current_stream())
+    B.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(A):
+        torch.cuda._sleep(50_000_000)
+        a = plan()
+        twin = plan()
+    with torch.cuda.stream(B):
+        b = plan()
+        snap = torch.stack(b)
+    torch.cuda.synchronize()
+    assert all(x is y for x, y in zip(a, twin))
+    assert all(x.data_ptr() != y.data_ptr() for x, y in zip(a, b))
+    assert snap.tolist() == want and torch.stack(a).tolist() == want
+
+    NG._arena(dev)                                      # the capture discipline: arena exists before capture
+    s = torch.cuda.Stream()
+    s.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(s):
+        warm = plan()                                   # eager on s: memoized
+    s.synchronize()
+    graph = torch.cuda.CUDAGraph()
+    with torch.cuda.stream(s):
+        with torch.cuda.graph(graph, stream=s):
+            cap = plan()
+            out = torch.stack(cap) + 0
+    graph.replay(); torch.cuda.synchronize()
+    assert all(x.data_ptr() != y.data_ptr() for x, y in zip(cap, warm))   # the capture staged its own copy
+    assert out.tolist() == want
+    with torch.cuda.stream(s):
+        again = plan()
+    s.synchronize()
+    assert all(x is y for x, y in zip(again, warm))      # and did not replace the eager entry

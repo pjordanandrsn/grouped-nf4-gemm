@@ -1,0 +1,7 @@
+bitsandbytes==0.50.2
+experts4bit-qlora @ git+https://github.com/pjordanandrsn/experts4bit-qlora.git@601edaf953f6be1c2be0cd9a9ed4489261e5674b
+huggingface_hub==1.33.0
+numpy @ numpy-2.3.2 (build path shortened)
+torch==2.8.0+cu128
+transformers==5.18.0
+triton==3.4.0

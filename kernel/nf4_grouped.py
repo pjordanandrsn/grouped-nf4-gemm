@@ -769,6 +769,32 @@ def _to_device_i32(seqs, device):
 
 
 _TILE_MEMO: dict = {}
+# Read once at import (a hasattr on torch._C; it initializes nothing): a torch build without CUDA keeps the string key.
+_CUDA_COMPILED = torch.cuda._is_compiled()
+
+
+def _tile_memo_key(sizes, block_m: int, device):
+    """The `_TILE_MEMO` key for a LIST call, or None when the memo must not be used.
+
+    A memoized table is the result of an upload queued on the stream that built it. On CUDA the key therefore carries
+    the device index and the raw current-stream handle (the same context `to_device_i32`'s upload memo keys on), so
+    another stream builds its own table instead of reading one whose copy it has no dependency on; the gate_up -> down
+    twin runs on one stream and still hits. Under capture there is no key: a captured graph stages its own copy, and an
+    eager caller is never handed a tensor a capture produced.
+
+    This runs on every list call, hits included, so it calls the CUDA bindings directly: a `torch.device` argument is
+    used as given rather than rebuilt, the capture query is the binding `torch.cuda.is_current_stream_capturing` wraps
+    (it creates no context), and there is no `torch.cuda.is_available()` probe, which reads an environment variable on
+    every call. A "cuda" device on a machine without one fails at the upload either way, as it did before the memo."""
+    dev = device if type(device) is torch.device else torch.device(device)
+    if dev.type != "cuda" or not _CUDA_COMPILED:
+        return (tuple(sizes), block_m, str(device))
+    if torch._C._cuda_isCurrentStreamCapturing():
+        return None
+    idx = dev.index
+    if idx is None:
+        idx = torch.cuda.current_device()
+    return (tuple(sizes), block_m, idx, torch._C._cuda_getCurrentRawStream(idx))
 
 
 def build_group_tiles(sizes, block_m: int, device):
@@ -785,7 +811,9 @@ def build_group_tiles(sizes, block_m: int, device):
     cannot corrupt a hit; tensor `sizes` bypass the memo (0-dim views are
     identity-hashed — a value key would be a hidden D2H). Callers must not
     mutate the returned tensors, which was already the contract (the kernel
-    only reads them).
+    only reads them). On CUDA a hit is per device and per current stream, and
+    a capture neither reads nor fills the memo (`_tile_memo_key`): a table
+    memoized on one stream is never returned to another.
 
     ``sizes`` is READ-ONLY here, and `int(m)` is what keeps it that way. When
     `sizes` is a tensor, `enumerate` yields 0-dim VIEWS into it, so a bare
@@ -796,13 +824,11 @@ def build_group_tiles(sizes, block_m: int, device):
     tensor — gate/up/down within a single MoE layer — saw `[0, 0]` on the
     second call.
     """
-    if isinstance(sizes, list):
-        key = (tuple(sizes), block_m, str(device))
+    key = _tile_memo_key(sizes, block_m, device) if isinstance(sizes, list) else None
+    if key is not None:
         hit = _TILE_MEMO.get(key)
         if hit is not None:
             return hit
-    else:
-        key = None
     t_row0, t_rows, t_group = [], [], []
     row = 0
     for g, m in enumerate(sizes):
@@ -1823,23 +1849,34 @@ def _prefill_tile_rule() -> str:
     return v
 
 
+def _prefill_tile_max() -> int:
+    """The tallest M-tile the ``cost`` rule may take: ``GNF4_PREFILL_TILE_MAX``, 128 (no cap) unless set. A speed choice for one card at a
+    time: in July 2026's sweeps a 128-row tile costs an RTX 5090 1.9 to 2.1 times a 64-row one, and a B200 or an H200 1.1 to 1.4 times.
+    So 64 may pay on the first and loses on the others (``bench/fwd-tiles/PREREG-fth.md``)."""
+    v = os.environ.get("GNF4_PREFILL_TILE_MAX", "128").strip()
+    if v not in ("16", "32", "64", "128"):
+        raise ValueError(f"GNF4_PREFILL_TILE_MAX={v!r}: expected 16 | 32 | 64 | 128")
+    return int(v)
+
+
 _BLOCK_M_FAST = _ValueMemo(4)
 
 
 def _prefill_block_m_cost(sizes, d: float | None = None) -> int:
     """The M-tile height in (16, 32, 64, 128) minimising ``sum(ceil(rows / BLOCK_M)) x (D + BLOCK_M)``: each tile pays a
     fixed decode of its expert's weight slice (``D`` rows' worth) plus its rows' MMA, padding included. Ties go to the
-    taller tile. One pass over ``sizes`` (host ints), about 13 us for 128 groups."""
+    taller tile. One pass over ``sizes`` (host ints), about 13 us for 128 groups. :func:`_prefill_tile_max` may cap it."""
     if d is None:
         v = os.environ.get("GNF4_PREFILL_TILE_D")
         d = float(v) if v else _TILE_D_DEFAULT
+    top = _prefill_tile_max()
     if _PREBIND and type(sizes) is list:       # GNF4_TRITON_PREBIND: one grouping's gate_up and down calls share the answer
-        hit = _BLOCK_M_FAST.get((sizes,), d)
-        return hit if hit is not None else _BLOCK_M_FAST.put((sizes,), d, _block_m_cost(sizes, d))
-    return _block_m_cost(sizes, d)
+        hit = _BLOCK_M_FAST.get((sizes,), (d, top))
+        return hit if hit is not None else _BLOCK_M_FAST.put((sizes,), (d, top), _block_m_cost(sizes, d, top))
+    return _block_m_cost(sizes, d, top)
 
 
-def _block_m_cost(sizes, d: float) -> int:
+def _block_m_cost(sizes, d: float, top: int = 128) -> int:
     t16 = t32 = t64 = t128 = 0
     for r in sizes:
         r = int(r)
@@ -1848,7 +1885,7 @@ def _block_m_cost(sizes, d: float) -> int:
         t64 += (r + 63) >> 6
         t128 += (r + 127) >> 7
     cands = ((16, t16), (32, t32), (64, t64), (128, t128))
-    return min(cands, key=lambda c: (c[1] * (d + c[0]), -c[0]))[0]
+    return min((c for c in cands if c[0] <= top), key=lambda c: (c[1] * (d + c[0]), -c[0]))[0]
 
 
 # The expert-id dtypes the grouped NF4 kernels read as they are: every one loads its id and widens it to int64
@@ -2279,6 +2316,32 @@ _dgrad_nf4_grouped_launch = prebind(_dgrad_nf4_grouped)
 # not a fidelity one: a re-sweep on a rented card can change speed, never results.
 _DGRAD_DEFAULT = (32, 64, 64, 2)  # BLOCK_M, BLOCK_N, BLOCK_K, num_warps
 
+#: What one M-tile of the input-gradient kernel costs, by BLOCK_M, for ``GNF4_DGRAD_TILE_RULE=cost``: the instructions its two warps
+#: issue in the compiled code (sm_120, triton 3.4.0, Qwen3-30B-A3B's gate_up; ``down`` and sm_86 have the same ratio within 2 %). A
+#: count, not a timing: ``bench/dgrad-tiles/tile_cost.py`` makes it and says why 128 rows and other warp counts are not here. Timed on an
+#: RTX 5090, a 64-row tile costs 1.52 to 1.60 of a 32-row one, not 1.36 (lane DTH, whose bar at 4,096 tokens failed: the rule stays off).
+_DGRAD_TILE_COST = {32: 36374, 64: 49646}
+#: Input-gradient launches by the M-tile height they took.
+DGRAD_BM_STATS = {32: 0, 64: 0}
+
+
+def _dgrad_config(sizes):
+    """The launch config for host ``sizes``. ``GNF4_DGRAD_TILE_RULE=fixed`` (the default): :data:`_DGRAD_DEFAULT`, tiles of 32 rows.
+    ``cost``: 64 rows where those tiles cost less in total than tiles of 32 (:data:`_DGRAD_TILE_COST`), the rest unchanged."""
+    rule = os.environ.get("GNF4_DGRAD_TILE_RULE", "fixed").strip().lower()
+    if rule not in ("fixed", "cost"):
+        raise ValueError(f"GNF4_DGRAD_TILE_RULE={rule!r}: expected fixed | cost")
+    if rule == "fixed":
+        return _DGRAD_DEFAULT
+    memo = _PREBIND and type(sizes) is list    # as _prefill_block_m_cost: one grouping's two calls share the answer
+    config = _BLOCK_M_FAST.get((sizes,), "dgrad") if memo else None
+    if config is None:
+        cost = {h: c * sum(-(-int(r) // h) for r in sizes) for h, c in _DGRAD_TILE_COST.items()}
+        config = (min(cost, key=cost.get),) + _DGRAD_DEFAULT[1:]
+        if memo:
+            _BLOCK_M_FAST.put((sizes,), "dgrad", config)
+    return config
+
 
 def dgrad_eligible(grad_out, B, absmax, block_k: int = 64):
     """None if this problem can take the dgrad kernel, else the reason it cannot.
@@ -2302,7 +2365,7 @@ def dgrad_eligible(grad_out, B, absmax, block_k: int = 64):
     return None
 
 
-def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None):
+def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None, tiles=None):
     """``grad_a[t, :] = grad_out[t, :] @ dequant_nf4(B[e(t)])`` in one launch.
 
     The backward companion to :func:`gemm_4bit_grouped`, taking the same
@@ -2314,14 +2377,16 @@ def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None):
     exactly as the forward does, so this preserves the "packed bytes are the only
     residency" property that a whole-stack dequantize would spend.
 
-    ``config`` overrides ``(BLOCK_M, BLOCK_N, BLOCK_K, num_warps)``; see
-    ``_DGRAD_DEFAULT`` for where the default came from. Benchmark support — the
-    output does not depend on it.
+    ``config`` overrides ``(BLOCK_M, BLOCK_N, BLOCK_K, num_warps)``; without it :func:`_dgrad_config` decides. Benchmark support —
+    the output does not depend on it, except on sm_90 at 4 or more warps with 64 or more rows, where Triton multiplies another way.
+
+    ``tiles`` is a prebuilt device table ``(t_row0, t_rows, t_group)`` for this ``BLOCK_M`` and takes the place of ``sizes``, which
+    is then not read. Tiles of 0 rows write nothing.
     """
     E, N, half = B.shape
     K = half * 2
     T = grad_out.shape[0]
-    assert sum(sizes) == T, (sum(sizes), T)
+    assert tiles is not None or sum(sizes) == T, (sum(sizes), T)
     dev = grad_out.device
     if dev.type != "cuda" and os.environ.get("TRITON_INTERPRET") != "1":
         raise RuntimeError(
@@ -2329,14 +2394,15 @@ def dgrad_4bit_grouped(grad_out, B, absmax, sizes, expert_ids, config=None):
             f"(got device '{dev.type}'). The CPU-checkable equivalent is "
             f"grad_out @ dequant_ref(packed, absmax, N, K) per group."
         )
-    block_m, block_n, block_k, warps = config or _DGRAD_DEFAULT
+    block_m, block_n, block_k, warps = config or (_dgrad_config(sizes) if tiles is None else _DGRAD_DEFAULT)
     why = dgrad_eligible(grad_out, B, absmax, block_k)
     if why is not None:
         raise ValueError(
             f"dgrad_4bit_grouped cannot run this problem: {why}. Callers that can "
             "fall back should check dgrad_eligible() first rather than catching this."
         )
-    t_row0, t_rows, t_group = build_group_tiles(sizes, block_m, dev)
+    DGRAD_BM_STATS[block_m] = DGRAD_BM_STATS.get(block_m, 0) + 1
+    t_row0, t_rows, t_group = tiles if tiles is not None else build_group_tiles(sizes, block_m, dev)
     # Same boundary conversion as the forward's: a CUDA tensor passes through,
     # anything host (list or CPU tensor) converts once through a pinned
     # transfer. `ctx` hands this whatever the caller supplied, unchanged.

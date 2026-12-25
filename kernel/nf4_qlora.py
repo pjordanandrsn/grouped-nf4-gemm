@@ -21,6 +21,7 @@ See ``fused_grouped_lora`` below, which does exactly that.
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 
 import torch
 
@@ -47,6 +48,9 @@ LORA_PATH_STATS = {"loop": 0, "padded": 0, "grouped_mm": 0, "padded_bucketed": 0
 #: Bucketed calls that took the compact node (the default; ``NF4_QLORA_COMPACT_BUCKETS=0`` off, :class:`_CompactBucketedDelta`), a subset of
 #: ``LORA_PATH_STATS["padded_bucketed"]``.
 COMPACT_BUCKETS_STATS = {"calls": 0}
+# The paired runtime may budget the compact path more tightly only when the
+# last output-gradient view dies before the input block is reconstructed.
+COMPACT_BUCKETS_RELEASES_OUTPUT_GRAD = True
 # Which backward served each frozen-GEMM dgrad: the single-launch kernel, the grouped_mm route, the dense route, or the
 # per-expert decode loop -- with the loop's reason (`dgrad_eligible`'s, offload-staged storage, or dgrad_kernel=False). The loop is
 # exact and slow; it used to be taken silently, so a run asking for the kernel could not tell it had not had it.
@@ -121,6 +125,41 @@ def _pad_buckets_enabled(total=None) -> bool:
     if mode == "1":
         return True
     return mode == "auto" and total is not None and total >= _pad_buckets_min_rows()
+
+
+#: ``NF4_QLORA_BUCKET_ADMISSION``'s record. ``byte_refused`` counts every ``auto`` call whose single padded block is over
+#: ``_pad_bytes_limit()``, with the flag on or off. With it on, ``admitted`` of them took the bucketed delta and ``too_big`` kept the
+#: loop because the bucketed block is over the limit too; the rest kept the loop because the call is not one that buckets.
+BUCKET_ADMISSION_STATS = {"byte_refused": 0, "admitted": 0, "too_big": 0}
+
+
+def _bucket_admission_enabled() -> bool:
+    """Off unless ``NF4_QLORA_BUCKET_ADMISSION=1``: where the single padded block is over the byte limit, size the BUCKETED block
+    before giving the call to the per-expert loop.
+
+    The ``auto`` rule sizes ``G * max(rows)`` rows, but a call past the bucket gate never allocates that block: it allocates
+    ``sum(G_b * W_b)`` rows, at most twice the real ones. So a call with one hot expert is refused for a block it would not have
+    built. Opt-in: on an RTX 5090 it made skewed steps 7 to 10 % faster with no higher peak, and failed its gradient bar
+    (``bench/bucket-admission/RESULTS-bka.md``). With fp32 adapters its gradients were farther from the exact ones than the loop's
+    (``RESULTS-exact.md`` there)."""
+    return os.environ.get("NF4_QLORA_BUCKET_ADMISSION", "0").strip() == "1"
+
+
+def _admit_buckets(rows, total, width, itemsize):
+    """The bucket plan for a call the byte limit refused as a single block, or ``None`` when the call keeps the loop: the flag is
+    off, the call is not one that buckets, or the bucketed block is over the limit as well. ``width`` is ``K + N``. ``itemsize`` is
+    the ALLOCATED one (the adapters' when it is wider), so fp32 adapters are sized at what they take."""
+    BUCKET_ADMISSION_STATS["byte_refused"] += 1
+    if not (_bucket_admission_enabled() and _pad_buckets_enabled(total) and _lean_delta_enabled()):
+        return None
+    plan = _pad_buckets(rows)
+    nbytes = sum(_bucket_groups(b) * b[1] for b in plan[1]) * width * itemsize
+    LORA_PAD_WASTE["last_bytes_bucketed"] = nbytes
+    if nbytes > _pad_bytes_limit():
+        BUCKET_ADMISSION_STATS["too_big"] += 1
+        return None
+    BUCKET_ADMISSION_STATS["admitted"] += 1
+    return plan
 
 
 def _pad_ladder_enabled() -> bool:
@@ -489,6 +528,10 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
     buckets only a call carrying at least ``_PAD_BUCKETS_AUTO_MIN_ROWS`` (16,384)
     routed rows (``NF4_QLORA_PAD_BUCKETS_MIN_ROWS`` overrides it) and gives every
     smaller call the single block, op for op.
+
+    ``NF4_QLORA_BUCKET_ADMISSION=1`` (off by default) sizes the bucketed block, in the dtype it is allocated in, for a call
+    the byte limit refused as a single block, and buckets it when that fits (``_bucket_admission_enabled``). It never
+    overrides a forced path or ``NF4_QLORA_PAD_WASTE_LIMIT``. ``BUCKET_ADMISSION_STATS`` counts it.
     """
     # `sizes` is a host sequence by contract (the kernel launch grid comes off
     # it), so which groups are non-empty is a host-side fact and needs no device
@@ -510,10 +553,15 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
     LORA_PAD_WASTE["last_bytes_alloc"] = len(rows) * widest * (a_cat.shape[1] + lora_B.shape[1]) * max(
         a_cat.element_size(), lora_A.element_size())
     LORA_PAD_WASTE["max"] = max(LORA_PAD_WASTE["max"], waste)
+    plan = None
     if path == "auto":
         wl = _pad_waste_limit()
-        if pad_bytes > _pad_bytes_limit() or (wl is not None and waste > wl):
+        if wl is not None and waste > wl:
             path = "loop"
+        elif pad_bytes > _pad_bytes_limit():
+            plan = _admit_buckets(rows, total, a_cat.shape[1] + lora_B.shape[1], max(a_cat.element_size(), lora_A.element_size()))
+            if plan is None:
+                path = "loop"
     if path == "loop":
         LORA_PATH_STATS["loop"] += 1
         return _lora_delta_grouped_loop(a_cat, lora_A, lora_B, sizes,
@@ -523,7 +571,7 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
         return _lora_delta_grouped_mm(a_cat, lora_A, lora_B, rows, nz, expert_ids, scaling)
     if _pad_buckets_enabled(total) and _lean_delta_enabled():   # NF4_QLORA_PAD_BUCKETS=1, or auto past its row gate: padded per bucket
         LORA_PATH_STATS["padded_bucketed"] += 1
-        return _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, widest, scaling)
+        return _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, widest, scaling, plan)
     LORA_PATH_STATS["padded"] += 1
 
     dev = a_cat.device
@@ -655,7 +703,7 @@ def _lora_delta_padded_ladder(a_cat, lora_A, lora_B, eid, flat, G, width, unique
     return _scaled(_GatherRows.apply(d.view(Gp * width, -1), flat), scaling)
 
 
-def _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, widest, scaling):
+def _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, widest, scaling, bucket_plan=None):
     """``NF4_QLORA_PAD_BUCKETS=1``: the bucketed lean padded delta's device plan, then the delta.
 
     The single block's plan, built the same way -- the uploads batched in one ``to_device_i32`` and ``repeat_interleave``
@@ -667,6 +715,8 @@ def _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, wi
     its own key (the single block's key plus a ``"buckets"`` tag, so neither path ever reads the other's plan), so the down
     call reuses the gate_up call's bucketed plan as the single block's does, under the same conditions (host ids, CUDA,
     not capturing) and in the same one-entry memo.
+
+    ``bucket_plan`` is ``_pad_buckets(rows)`` when the caller already has it (``_admit_buckets`` sized it).
     """
     dev = a_cat.device
     from nf4_grouped import to_device_i32, _host_reuse_enabled, _stream_key, HOST_REUSE_STATS
@@ -682,7 +732,7 @@ def _lora_delta_grouped_bucketed(a_cat, lora_A, lora_B, rows, nz, expert_ids, wi
             eid, flat, unique, buckets = plan
             _record_buckets(single_rows, buckets)
             return _lora_delta_bucketed(a_cat, lora_A, lora_B, eid, flat, buckets, unique, scaling)
-    order, buckets, pstart = _pad_buckets(rows)
+    order, buckets, pstart = bucket_plan or _pad_buckets(rows)
     _record_buckets(single_rows, buckets)
     if host_ids is None:
         # Device ids: select the surviving groups, in bucket order, ON DEVICE (one index_select, no round trip).
@@ -841,7 +891,9 @@ class _CompactBucketedDelta(torch.autograd.Function):
             torch.bmm(gdb, B[sg:sg + gb], out=gh[so:so + gb * w].view(gb, w, R))
             gBt.append(h[so:so + gb * w].view(gb, w, R).transpose(1, 2).bmm(gdb))
             so, sg = so + gb * w, sg + gb
-        del gd, B
+        # The loop variable is a view of `gd` and pins its storage: drop both, or the padded [P, N] grad stays live while the
+        # block `x` and its grad `gx` are built below (`del gd` alone frees nothing).
+        del gd, gdb, B
         x = torch.zeros(P, a_cat.shape[1], dtype=A.dtype, device=a_cat.device)
         x.index_copy_(0, flat, a_cat.to(A.dtype))
         gx = torch.empty_like(x)
@@ -852,7 +904,7 @@ class _CompactBucketedDelta(torch.autograd.Function):
             torch.bmm(ghb, A[sg:sg + gb], out=gx[so:so + gb * w].view(gb, w, -1))
             gAt.append(x[so:so + gb * w].view(gb, w, -1).transpose(1, 2).bmm(ghb))
             so, sg = so + gb * w, sg + gb
-        del x, gh, A
+        del x, gh, ghb, A                                                  # `ghb` is a view of `gh`: the same pin
         grad_a = None
         if ctx.needs_input_grad[0]:
             grad_a = gx.index_select(0, flat)                              # index_copy_'s backward for its source
@@ -1006,9 +1058,11 @@ def _lora_delta_grouped_mm(a_cat, lora_A, lora_B, rows, nz, expert_ids, scaling=
     return out
 
 
-def _lora_delta_grouped_loop(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
-    """The per-expert reference. Kept as the fallback for pathological group-size
-    skew, and as the oracle the batched path is tested against."""
+def _lora_delta_loop_reference(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
+    """The per-expert loop as plain autograd: the reference ``_lora_delta_grouped_loop`` is held to bit for bit, and the
+    oracle the batched paths are tested against. Only a call with a tensor ``scaling`` still runs it, and the training path
+    passes none. Its backward is slow on long calls: each expert's ``a_cat[...]`` and ``out[...] = d`` make autograd zero,
+    add and copy a whole ``[T_cat, ...]`` block, and each ``lora_A[e]`` / ``lora_B[e]`` a whole adapter stack."""
     out = None
     row = 0
     # One materialisation, not one per group: `enumerate` over a device tensor
@@ -1032,19 +1086,164 @@ def _lora_delta_grouped_loop(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1
     return out
 
 
+class _LoopDelta(torch.autograd.Function):
+    """:func:`_lora_delta_loop_reference`'s body as ONE autograd node: the same products per expert, each written once into its
+    own rows of one block, so the backward's cost follows the rows and not rows times experts.
+
+    - It saves what the gradients asked for need: an alias of ``a_cat``, the adapters, and the ``[T, r]`` products between
+      them. The autograd body also kept every expert's rows in the adapters' dtype.
+    - The forward peaks no higher than the autograd body's when the groups are even. When the widest group is not the last
+      it can peak higher, by the ``[T, r]`` block at most: that block is whole from the first group on. Some CPUs make a
+      bf16 product in an fp32 buffer of the result's size. There, when the widest group is the first, the forward can peak
+      higher by the output block too, which the autograd body made after that product, and the backward by the ``[T, r]``
+      block, which the autograd body had given back by then.
+    - Every gradient is the bytes autograd gives (``kernel/test_lora_delta_loop.py``). Four things keep it so: the backward
+      issues ``mm`` on the operand layouts ``MmBackward0`` uses; it copies a gradient that is not row-major, as autograd's
+      slice assignment did; it goes from the last group to the first, the order in which autograd sums the gradients of an
+      expert id that comes more than once; and it adds into zeros when there is more than one group and copies when there is
+      one, which is what autograd leaves of a negative zero. Transposed views of the adapters or of ``a_cat``, and widths of 1,
+      were found to differ in the last bit; no caller has any of them.
+    - The products run in the dtype the first one comes out in. That is the adapters', except under ``torch.autocast``.
+    - What the autograd body allowed and this raises on: ``create_graph=True``; a saved tensor changed in place before the
+      backward, where the autograd body had a copy (``a_cat``, when its dtype is not the adapters'); ``torch.func``
+      transforms, forward-mode gradients, and calling ``out.grad_fn`` by hand.
+    """
+
+    @staticmethod
+    def forward(ctx, a_cat, lora_A, lora_B, rows, expert_ids, scaling):
+        out = h = None
+        row = 0
+        for n, e in zip(rows, expert_ids):
+            s = slice(row, row + n)
+            row += n
+            hs = a_cat[s].to(lora_A.dtype) @ lora_A[e].T                    # [n, r]
+            if out is None:
+                h = hs.new_empty((a_cat.shape[0], hs.shape[1]))
+                out = hs.new_empty((a_cat.shape[0], lora_B.shape[1]))
+            h[s] = hs
+            del hs                                                         # one copy of these rows, not two, beside the delta
+            out[s] = _scaled(h[s] @ lora_B[e].T, scaling)                  # [n, N]
+        out[row:] = 0
+        want_a, want_A, want_B = ctx.needs_input_grad[:3]
+        ctx.save_for_backward(a_cat if want_A else None, lora_A if want_a else None, lora_B if want_a or want_A else None, h if want_B else None)
+        ctx.like = [(t.shape, t.dtype) for t in (a_cat, lora_A, lora_B)]
+        ctx.rank, ctx.dtype = h.shape[1], h.dtype
+        ctx.rows, ctx.expert_ids, ctx.scaling = rows, expert_ids, scaling
+        return out
+
+    @staticmethod
+    def backward(ctx, grad_out):
+        if torch.is_grad_enabled():              # create_graph=True. once_differentiable would let some wrong second gradients through
+            raise RuntimeError(
+                "create_graph=True is not supported by the per-expert loop of lora_delta_grouped (NF4 adapters). An adapter call takes the loop "
+                "when its padded block would pass NF4_QLORA_PAD_BYTES_LIMIT (2 GiB), so whether you see this depends on the batch. For a graph of "
+                "the gradient, set NF4_QLORA_COMPACT_BUCKETS=0 and either raise NF4_QLORA_PAD_BYTES_LIMIT or set NF4_QLORA_BUCKET_ADMISSION=1.")
+        a_cat, lora_A, lora_B, h = ctx.saved_tensors
+        if ctx.rows[0] != grad_out.shape[0]:     # one group over the whole block: autograd passed the gradient on as it came
+            grad_out = grad_out.contiguous()
+        grad_a, grad_A, grad_B = (grad_out.new_zeros(shape, dtype=dtype) if want else None
+                                  for want, (shape, dtype) in zip(ctx.needs_input_grad, ctx.like))
+        put = torch.Tensor.add_ if len(ctx.rows) > 1 else torch.Tensor.copy_
+        stored = ctx.like[1][1]                  # lora_A's dtype, which a_cat's rows pass through
+        row = sum(ctx.rows)
+        for n, e in zip(reversed(ctx.rows), reversed(ctx.expert_ids)):
+            s = slice(row - n, row)
+            row -= n
+            g = _scaled(grad_out[s], ctx.scaling)
+            if grad_B is not None:
+                put(grad_B[e], g.t().mm(h[s]).to(grad_B.dtype))
+            if grad_a is not None or grad_A is not None:
+                b = lora_B[e].to(ctx.dtype)
+                # a [1, 1] hidden product counts as column-major, and MmBackward0 then swaps the operands, which can round differently
+                gh = b.t().mm(g.t()).t() if n == ctx.rank == 1 else g.mm(b)
+                if grad_A is not None:
+                    put(grad_A[e], gh.t().mm(a_cat[s].to(stored).to(ctx.dtype)).to(grad_A.dtype))
+                if grad_a is not None:
+                    put(grad_a[s], gh.mm(lora_A[e].to(ctx.dtype)).to(stored).to(grad_a.dtype))
+        return grad_a, grad_A, grad_B, None, None, None
+
+
+def _lora_delta_grouped_loop(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
+    """The delta one expert at a time: the path a call takes when padding would not fit (``lora_delta_grouped``). One autograd
+    node (:class:`_LoopDelta`), with the output and gradient bytes of :func:`_lora_delta_loop_reference`. A tensor ``scaling``
+    may want a gradient of its own, so such a call runs that body itself."""
+    if torch.is_tensor(scaling):
+        return _lora_delta_loop_reference(a_cat, lora_A, lora_B, sizes, expert_ids, scaling)
+    # One materialisation, not one per group: `enumerate` over a device tensor syncs on every element.
+    eids_h = expert_ids if isinstance(expert_ids, (list, tuple)) else expert_ids.tolist()
+    groups = [(int(sizes[g]), int(e)) for g, e in enumerate(eids_h) if int(sizes[g]) > 0]
+    if not groups:
+        return None                          # no rows, no delta tensor
+    rows, eids = zip(*groups)
+    return _LoopDelta.apply(a_cat, lora_A, lora_B, rows, eids, scaling)
+
+
+@dataclass(frozen=True, init=False)
+class ExpertRowOrder:
+    """Immutable placement of packed base rows, independent of logical adapter IDs."""
+
+    order: tuple[int, ...]
+    inverse: tuple[int, ...]
+
+    def __init__(self, order):
+        object.__setattr__(self, 'order', tuple(order))
+        n = len(self.order)
+        if not n or any(type(e) is not int for e in self.order) or sorted(self.order) != list(range(n)):
+            raise ValueError("expert order must be a permutation of all logical IDs")
+        inverse = [0] * n
+        for slot, logical in enumerate(self.order):
+            inverse[logical] = slot
+        object.__setattr__(self, 'inverse', tuple(inverse))
+
+    @classmethod
+    def from_counts(cls, tokens, hits=None):
+        """Sort by window hits then tokens when hits are available. Ties use logical ID."""
+        if hits is None:
+            hits = [0] * len(tokens)
+        if len(hits) != len(tokens) or any(v < 0 for v in (*tokens, *hits)):
+            raise ValueError("invalid profile counts")
+        return cls(sorted(range(len(tokens)), key=lambda e: (-int(hits[e]), -int(tokens[e]), e)))
+
+    def slots(self, ids):
+        ids = tuple(ids)
+        if any(type(e) is not int or not 0 <= e < len(self.order) for e in ids):
+            raise ValueError("invalid logical expert ID")
+        return [self.inverse[e] for e in ids]
+
+    def plan(self, ids, limit):
+        """Minimal same-width row count in at most limit contiguous half-open intervals."""
+        if type(limit) is not int or limit < 1:
+            raise ValueError("at least one interval is required")
+        rows = sorted(set(self.slots(ids)))
+        if not rows:
+            return []
+        gaps = [(b - a - 1, j + 1) for j, (a, b) in enumerate(zip(rows, rows[1:])) if b > a + 1]
+        cuts = sorted(idx for _, idx in sorted(gaps, reverse=True)[:limit - 1])
+        return [(rows[a], rows[b - 1] + 1) for a, b in zip([0] + cuts, cuts + [len(rows)])]
+
+
 def fused_grouped_lora(a_cat, packed, absmax, sizes, expert_ids,
                        lora_A=None, lora_B=None, weights_fn=None, scaling=1.0,
-                       dgrad_kernel=True):
+                       dgrad_kernel=True, *, frozen_expert_ids=None):
     """Frozen 4-bit projection through the fused kernel **plus** the trainable
     low-rank delta, returned pre-activation so callers can apply SwiGLU after.
+
+    Optional frozen_expert_ids select physical slots for the packed base and its
+    input gradient only. LoRA and grouped rows retain logical expert order.
 
     This is the composition the forward-only kernel could not express:
     ``W x`` fused and differentiable w.r.t. ``x``, ``B(Ax)`` differentiable
     w.r.t. ``A`` and ``B``, summed before any nonlinearity.
     """
-    out = gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, expert_ids,
+    if (lora_A is None) != (lora_B is None):
+        raise ValueError("supply both LoRA matrices or neither for a frozen projection")
+    physical = expert_ids if frozen_expert_ids is None else frozen_expert_ids
+    if frozen_expert_ids is not None and (len(physical) != len(sizes) or len(physical) != len(expert_ids)
+                                          or any(type(x) is not int or not 0 <= x < packed.shape[0] for x in physical)):
+        raise ValueError("invalid frozen expert slots")
+    out = gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, physical,
                                   weights_fn=weights_fn, dgrad_kernel=dgrad_kernel)
-    if lora_A is None or lora_B is None:
+    if lora_A is None:
         return out
     delta = lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling)
     return out + delta.to(out.dtype)

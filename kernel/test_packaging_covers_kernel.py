@@ -27,8 +27,10 @@ _DELIBERATELY_UNPACKAGED: dict[str, str] = {
     # they are not library API and are meaningless outside the repo
     # (their bars are hardcoded to their campaigns). Ship the receipts,
     # not the calculator.
+    "lora_delta_segmented_ref": "CPU reference for the segmented LoRA delta (#595): nothing shipped calls it; it ships with the kernel it describes",
     "b393_bitwise_census": "lane B393 census instrument (#393): run from a clone on the box, not library API",
     "k1_verdict": "K1 decode-config campaign instrument, not library API",
+    "nf4_device_routes": "prototype (#596): off by default and called by nothing shipped; one card reading, no caller yet",
     "k2_verdict": "K2 vectorized-nibbles campaign instrument, not library API",
     "k3_verdict": "K3 attribution campaign instrument, not library API",
     "k4_verdict": "K4 wide-loads campaign instrument, not library API",

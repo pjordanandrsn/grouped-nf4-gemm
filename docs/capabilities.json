@@ -106,6 +106,7 @@
     "nf4_grouped:repack_from_bnb",
     "nf4_pack_ref:quantize_pack_nf4",
     "nf4_qlora:gemm_4bit_grouped_train",
+    "nf4_qlora:ExpertRowOrder",
     "nf4_qlora:fused_grouped_lora",
     "nf4_route:grouped_mm_forward",
     "nf4_route:grouped_mm_dgrad",
