@@ -73,6 +73,7 @@ On CPU it explains which GPU measurement is unavailable.
 | Grouped NF4 forward and backward | `nf4_grouped.gemm_4bit_grouped`, `dgrad_4bit_grouped` |
 | Logical expert LoRA with a reordered frozen base | `nf4_qlora.ExpertRowOrder`, `nf4_qlora.fused_grouped_lora` |
 | NF4 single-row decode, bandwidth route (default at Qwen3-30B-A3B's, Granite-3.1-3b-a800m's, OLMoE-1B-7B's and Mixtral-8x7B's expert shapes on >= 160-SM parts; Qwen3's also on the RTX 4090: sm_89, 128 SMs) | `GNF4_GEMV_BW` (`auto`; `1` everywhere, `0` off) with `gemm_4bit_grouped`; NF4 guide <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/nf4-grouped-gemm-without-bf16-materialization.md> |
+| NF4 forward, tiles of at most 64 rows (default on the RTX 5090, at Qwen3-30B-A3B's expert shapes and 12,288 to 65,536 routed rows). **When you compare two versions of the kernels there, set it by hand in both** | `GNF4_PREFILL_TILE_MAX` (`auto`; `128` off; `16`, `32` or `64` everywhere) with `gemm_4bit_grouped` |
 | Dense bf16 single-row decode GEMV (lane K35; an API only: it routes nothing, and its consumer's served read is the timing of record) | `dense_gemv.gemv_bf16_bw` |
 | Int8-weight single-row decode GEMV for an int8 lm_head (lane K36; an API only, as K35's) | `dense_gemv.gemv_i8_bw`, `dense_gemv.quantize_rows_int8` |
 | Int8-weight projections at decode, 1 to 16 rows, for Mixtral-8x7B's attention (lane K37; an API only, as K35's) | `dense_i8.linear_i8` |
@@ -1843,6 +1844,7 @@ Each default moved after a registered read; most reads are experts4bit-qlora's, 
 | one grouping per MoE layer pass | grouping | `GNF4_HOST_REUSE=0` | `e4b.train.host-reuse.qwen3.5090.2026-10-04` |
 | pinned index ring outside capture | index transfers | `GNF4_PINNED_RING=0` | `e4b.train.host-syncs.qwen3.5090.2026-10-03` |
 | prefill M-tile height from the group sizes | NF4 prefill | `GNF4_PREFILL_TILE_RULE=max` | `e4b.train.prefill-tile-rule.qwen3.5090.2026-10-03` |
+| forward tiles of at most 64 rows on the RTX 5090 (sm_120, 170 SMs), at Qwen3-30B-A3B's two shapes, for 12,288 to 65,536 routed rows | NF4 prefill | `GNF4_PREFILL_TILE_MAX=128` | `gnf4.kernel.prefill-tile-cap.step.5090.2026-12-24` ([lane TRS](../bench/real-tiles/RESULTS-trs.md)): a training step at 0.921 to 0.971 of the time |
 | lean padded LoRA delta | grouped-LoRA delta | `NF4_QLORA_LEAN_DELTA=0` | `e4b.train.lora-delta-lean.qwen3.5090.2026-10-03` |
 | bucketed padding at ≥ 16,384 routed rows (`auto`) | grouped-LoRA delta | `NF4_QLORA_PAD_BUCKETS=0` | `e4b.train.pad-buckets.auto.default-decision.5090.2026-10-06` |
 | bucketed calls as one compact autograd node | grouped-LoRA delta | `NF4_QLORA_COMPACT_BUCKETS=0` | `e4b.train.compact-buckets.packed-4k.5090.2026-10-07` |
@@ -2500,6 +2502,7 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - gnf4.kernel.k33-nf4-decode-gemv-bw.5090.2026-10-07 [measured]: K33 (pre-registered 2026-10-07, #501): on the RTX 5090, the bandwidth-targeted NF4 single-row decode GEMV (GNF4_GEMV_BW=1, _gemv_nf4_bw with the prmt32 byte-permute codebook decode, #500) runs Qwen3-30B-A3B's expert projections over all 48 layers (8 rows, top-8 experts, one CUDA graph per projection) at 0.341x the …
 - gnf4.kernel.k34-k16-wide-plan-census.5090.2026-10-09 [measured]: K34 (pre-registered 2026-10-09, #525; exploratory): on the RTX 5090, a census of 48 K16 plans (BLOCK_N x KC x split-K x warps) for gemm_int4_b32_smallm's 32- and 64-row tiles (#522) at Qwen3-30B-A3B's fused qkv (5120 x 2048) and o (2048 x 4096) projections over 48 layers keeps the shipped plan (64, 128, 4, 4, 2): it is …
 - gnf4.kernel.loop-one-node.step.5090.2026-12-24 [measured]: OLN (pre-registered 2026-12-24, #623): on one RTX 5090, with the adapter delta's per-expert loop written as one autograd node, a pooled Qwen3-30B-A3B QLoRA step (offloaded experts, rank-16 bf16 adapters, four micro-batches pooled …
+- gnf4.kernel.prefill-tile-cap.step.5090.2026-12-24 [measured]: TRS (pre-registered 2026-12-24, #625): on one RTX 5090, with no forward tile taller than 64 rows, a Qwen3-30B-A3B QLoRA training step (forward and backward, without the optimizer update …
 
 Open items (no evidence either way):
 
@@ -2510,4 +2513,4 @@ Projections (arithmetic, not runs):
 
 - gnf4.projection.multiarch [projected]: PROJECTED (stamped pre-silicon): the pure-waterfall gen5 row is falsified; the revised gen4 band 2.4-3.0 tok/s is confirmed (L40S 2.60-2.61); the revised gen5 band 4.0-5.0 missed narrowly (H100 PCIe 3.924); unified-memory rows are ceilings only (17-22 tok/s on 128 GB boxes). …
 
-(51 active claims listed, 2 open, 1 projected; retired and superseded claims are omitted on purpose.)
+(52 active claims listed, 2 open, 1 projected; retired and superseded claims are omitted on purpose.)

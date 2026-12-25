@@ -1222,6 +1222,31 @@
     "docs/STATUS.md#training"
    ],
    "notes": "The two steps at each length without pooling were not interleaved with the others and no bar reads them. As shipped, a step does not repeat its own gradients with the old loop, so the bits are shown in the deterministic mode only. Forecast at 2,048 tokens: 55 % of the calls past the byte limit and a step ratio of about 0.6; read: 29 % and 0.752. Lanes BKA and BEX compared bucketing with the old loop."
+  },
+  {
+   "id": "gnf4.kernel.prefill-tile-cap.step.5090.2026-12-24",
+   "area": "kernel",
+   "claim": "TRS (pre-registered 2026-12-24, #625): on one RTX 5090, with no forward tile taller than 64 rows, a Qwen3-30B-A3B QLoRA training step (forward and backward, without the optimizer update; new rows of real text, resident experts) takes 0.958x the time it took with tiles of up to 128 rows at 4,096 tokens with bf16 adapters and 0.971x with fp32 ones, and 0.921x and 0.936x at 2,048 (median steps 2,054 -> 1,968 ms, 2,536 -> 2,451, 1,022 -> 939 and 1,260 -> 1,178). The loss is the same number and no peak rose by more than 9 KiB. All four registered bars HELD. It took a second box: the first one's times were refused by the clock rule and count for nothing.",
+   "value": 0.958,
+   "unit": "capped / uncapped, wall time of a training step's forward and backward at 4,096 tokens with bf16 adapters, trimmed mean over 12 rows, each arm at its own price of a new row (bar 0.985; bar 1.00 at 2,048)",
+   "status": "measured",
+   "model": "Qwen/Qwen3-30B-A3B",
+   "hardware": "RTX 5090 (sm_120, 170 SMs, driver 595.91.07, 2,887 MHz during the timed steps), torch 2.8.0+cu128 / triton 3.4.0",
+   "conditions": "grouped-nf4-gemm c2ce39ec, experts4bit-qlora 601edaf9; GNF4_PREFILL_TILE_MAX=64 against the default of that commit, both arms in one process; rank-16 adapters on the experts; the adapter delta's per-expert loop was the one from before #623 (no call at 2,048 tokens, 2.9 % at 4,096, as many in each arm)",
+   "measured_on": "2026-12-24",
+   "evidence": [
+    "bench/real-tiles/RESULTS-trs.md",
+    "bench/real-tiles/PREREG-trs.md",
+    "bench/real-tiles/PREREG-trs-AMENDMENT-1.md",
+    "bench/real-tiles/receipts/trs-5090-2/verdict.json",
+    "bench/real-tiles/receipts/trs-5090-2/summary.txt",
+    "bench/real-tiles/receipts/trs-5090-1-r3/verdict.json",
+    "bench/real-tiles/trs_box.py"
+   ],
+   "quoted_in": [
+    "docs/STATUS.md#defaults-and-the-reads-behind-them"
+   ],
+   "notes": "The read behind the default on this card at this model's two expert shapes (GNF4_PREFILL_TILE_MAX=128 turns it off). The default covers 12,288 to 65,536 routed rows; its ends, 1,536 and 8,192 tokens, rest on lane FTH's stand-in layers (bench/fwd-tiles/RESULTS-fth.md). No step was timed with the loop of #623, on another card or model, or with offloaded experts. The adapters never moved, so nothing is said about training quality. It saves more than forecast (0.976 and 0.979 at 4,096 tokens), and the reason is not known."
   }
  ]
 }

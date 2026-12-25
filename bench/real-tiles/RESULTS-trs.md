@@ -47,7 +47,9 @@ at 2,048 tokens as at 4,096:** 83 and 86 with bf16 adapters, 81 and 85 with fp32
 ## What follows
 
 - **Licensed: one pull request that proposes 64 rows as the default on the RTX 5090 only.** It rests on real steps at 2,048 and 4,096 tokens. 1,536 and 8,192 tokens rest on [lane FTH](../fwd-tiles/RESULTS-fth.md)'s stand-in layers.
-- Until then `GNF4_PREFILL_TILE_MAX` stays unset, at 128.
+- **It is the default there now,** at this model's two shapes and for 12,288 to 65,536 routed rows. `GNF4_PREFILL_TILE_MAX=128` turns it off.
+- **A possible reason for the equal saving, found afterwards and not registered:** shorter rows leave more of a tall tile empty, longer ones launch more tall tiles, and a tall tile costs this card slightly more than two of 64 rows. Counted on recorded
+  routes, outside this repository, the two add up to 75 to 88 ms at 2,048 tokens and 83 to 98 at 4,096. No run has tested it.
 
 ## What this does not say
 

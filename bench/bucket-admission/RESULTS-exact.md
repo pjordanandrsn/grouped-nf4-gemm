@@ -64,6 +64,7 @@ calls can have changed anything. Tokens sent to other experts there, over the 16
 
 ## What this does not say
 
+- **Anything new about the loop of #623.** The loop here is the one before it. [Lane OLN](../loop-node/RESULTS-oln.md) read the new one with the same bits.
 - **Why.** One call's own error was not measured on the card. The [CPU check](RESULTS-acc.md) found no error in either path for single calls, and the fp32 output error there was 1.06 times the loop's.
   A card runs other matrix code.
 - **That the buckets are wrong with fp32 adapters, or right with bf16.** Both distances are from an arm that is exact only in the refused calls.
