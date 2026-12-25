@@ -37,8 +37,8 @@ import time
 import torch
 
 from mxfp4_loader import file_tensor_sha256, to_kernel_shapes
-from mxfp4_qlora import (ExpertsMxfp4, ExpertsMxfp4LoRA, adapter_parameters,
-                         lora_parameters)
+from mxfp4_qlora import (GPTOSS_ALPHA, GPTOSS_LIMIT, ExpertsMxfp4, ExpertsMxfp4LoRA,
+                         adapter_parameters, lora_parameters)
 
 BLOCK_SUFFIXES = ("gate_up_proj_blocks", "gate_up_proj_scales",
                   "down_proj_blocks", "down_proj_scales")
@@ -116,14 +116,17 @@ def read_layer_native(snap: str, weight_map: dict, layer: int, verify: bool):
     return got, hashes
 
 
-def build_wrapper(native: dict, r: int, alpha: int) -> ExpertsMxfp4LoRA:
+def build_wrapper(native: dict, r: int, alpha: int, cfg=None) -> ExpertsMxfp4LoRA:
+    """One layer's native bytes as the adapter-carrying expert block. ``cfg``: the model's config; its ``swiglu_alpha`` and
+    ``swiglu_limit`` (in transformers' gpt-oss config since 5.23.0) set the expert gate. Without them: 1.702 and 7.0."""
+    gate = {k: getattr(cfg, f"swiglu_{k}", d) for k, d in (("alpha", GPTOSS_ALPHA), ("limit", GPTOSS_LIMIT))}
     gu_b, gu_s = to_kernel_shapes(native["gate_up_proj_blocks"],
                                   native["gate_up_proj_scales"])
     dn_b, dn_s = to_kernel_shapes(native["down_proj_blocks"],
                                   native["down_proj_scales"])
     base = ExpertsMxfp4(gu_b.contiguous(), gu_s.contiguous(),
                         dn_b.contiguous(), dn_s.contiguous(),
-                        native["gate_up_proj_bias"], native["down_proj_bias"])
+                        native["gate_up_proj_bias"], native["down_proj_bias"], **gate)
     return ExpertsMxfp4LoRA(base, r=r, alpha=alpha, mode="loop")
 
 
@@ -335,7 +338,7 @@ def main():
         for L in range(len(layers)):
             native, hashes = read_layer_native(snap, wmap, L, verify=True)
             pre_file_hashes.update(hashes)
-            w = build_wrapper(native, args.r, args.alpha)
+            w = build_wrapper(native, args.r, args.alpha, model.config)
             layers[L].mlp.experts = w
             wrappers.append(w)
             del native

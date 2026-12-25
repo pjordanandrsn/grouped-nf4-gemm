@@ -82,7 +82,8 @@ def _transformers_ref(m, device):
     # it at call time; "eager" dispatches to the original python forward (the
     # reference numerics we are gating against).
     cfg = SimpleNamespace(hidden_size=m["H"], intermediate_size=m["I"],
-                          num_local_experts=m["E"], _experts_implementation="eager")
+                          num_local_experts=m["E"], _experts_implementation="eager",
+                          swiglu_alpha=1.702, swiglu_limit=7.0)    # read since transformers 5.23.0
     ref = GptOssExperts(cfg)
     with torch.no_grad():
         gu = torch.stack([_dense_bf16(m, "gu", e) for e in range(m["E"])])
@@ -128,6 +129,44 @@ def test_bf16_decode_equals_fp32_downcast():
             torch.testing.assert_close(d16, d32, rtol=0, atol=0)
 
 
+def _native(m):
+    """``_make``'s bytes under the checkpoint's names and shapes, as ``read_layer_native`` returns them."""
+    blocks = lambda b: b.reshape(*b.shape[:2], -1, 16)  # noqa: E731
+    return {"gate_up_proj_blocks": blocks(m["gu_b"]), "gate_up_proj_scales": m["gu_s"], "gate_up_proj_bias": m["gub"],
+            "down_proj_blocks": blocks(m["dn_b"]), "down_proj_scales": m["dn_s"], "down_proj_bias": m["dnb"]}
+
+
+def test_the_loader_takes_the_expert_gate_from_the_config():
+    from types import SimpleNamespace
+    from run_mxfp4_20b_qlora import build_wrapper
+    m = _make(E=4, H=64, I=64, seed=6)
+    gate = lambda *cfg: (lambda w: (w.base.alpha, w.base.limit))(build_wrapper(_native(m), 4, 8, *cfg))  # noqa: E731
+    assert gate() == gate(SimpleNamespace()) == (1.702, 7.0)                        # no config, or one from before the fields
+    assert gate(SimpleNamespace(swiglu_alpha=0.5, swiglu_limit=0.25)) == (0.5, 0.25)
+
+
+@pytest.mark.parametrize("alpha,limit", [(1.702, 7.0), (0.5, 0.02)])
+def test_the_loaded_block_matches_transformers_with_the_same_config(alpha, limit):
+    pytest.importorskip("transformers", reason="parity test needs transformers")
+    from transformers import GptOssConfig
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
+    from run_mxfp4_20b_qlora import build_wrapper
+    m = _make(E=4, H=64, I=64, seed=6)
+    cfg = GptOssConfig(hidden_size=64, intermediate_size=64, num_local_experts=4)
+    if not hasattr(cfg, "swiglu_alpha") and alpha != 1.702:
+        pytest.skip("this transformers has fixed gate constants")
+    cfg.swiglu_alpha, cfg.swiglu_limit, cfg._experts_implementation = alpha, limit, "eager"
+    ref = GptOssExperts(cfg)
+    with torch.no_grad():
+        for p, which in ((ref.gate_up_proj, "gu"), (ref.down_proj, "dn")):
+            p.copy_(torch.stack([_dense_bf16(m, which, e) for e in range(4)]).transpose(1, 2).float())
+        ref.gate_up_proj_bias.copy_(m["gub"].float())
+        ref.down_proj_bias.copy_(m["dnb"].float())
+        x, idx, sc = _route(m, 24, k=2, device="cpu")
+        want, got = ref(x.float(), idx, sc.float()), build_wrapper(_native(m), 4, 8, cfg).float()(x.float(), idx, sc.float())
+    assert _b_rel(got, want) < 1e-5
+
+
 def test_apply_gate_matches_transformers():
     """Epilogue parity on shared inputs — interleaved split, clamps, alpha."""
     from types import SimpleNamespace
@@ -135,7 +174,7 @@ def test_apply_gate_matches_transformers():
     # this test is parity against ITS reference, so skip where it is absent.
     pytest.importorskip("transformers", reason="parity test needs transformers")
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
-    cfg = SimpleNamespace(hidden_size=64, intermediate_size=64, num_local_experts=2)
+    cfg = SimpleNamespace(hidden_size=64, intermediate_size=64, num_local_experts=2, swiglu_alpha=1.702, swiglu_limit=7.0)
     ref = GptOssExperts(cfg)
     g = torch.Generator().manual_seed(3)
     gu = torch.randn(5, 128, generator=g) * 4.0            # exercise both clamps
