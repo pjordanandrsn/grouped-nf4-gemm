@@ -7,6 +7,8 @@ misaligned pointers, and takes Triton's own path on a Triton release it was not 
 ``_plan`` -- only ever answers with what the full path would build: a changed list, context or element type is a miss. The bar is
 ``torch.equal`` against the flag off for the fused forward, the dgrad and the route's dequant.
 """
+from types import SimpleNamespace
+
 import pytest
 import torch
 
@@ -37,9 +39,25 @@ def test_unsupported_triton_version_keeps_tritons_launch(monkeypatch):
     k = NG._dgrad_nf4_grouped
     if SUPPORTED and type(k).__name__ == "JITFunction":
         assert isinstance(shim.prebind(k, force=True), shim.Prebound)
-    for v in ((3, 3), (3, 5), (3, 8), (4, 0), None):
+    for v in ((3, 3), (3, 5), (3, 10), (4, 0), None):
         monkeypatch.setattr(shim, "_triton_version", lambda v=v: v)
         assert shim.prebind(k, force=True) is k
+
+
+@pytest.mark.skipif(not SUPPORTED or type(NG._dgrad_nf4_grouped).__name__ != "JITFunction", reason="needs a supported Triton, compiled")
+@pytest.mark.parametrize("knob,value", [("instrumentation_mode", "consan"), ("fpsan_homomorphic_casts", True)])
+def test_a_changed_compile_knob_is_another_kernel(knob, value):
+    """Triton puts these knobs into every launch's options, so a changed one must not reach the kernel kept for the old value. No GPU:
+    Triton's launch is a stand-in that returns a new kernel each time."""
+    p = shim.Prebound(NG._dgrad_nf4_grouped)
+    p.device, p.stream = (lambda: 0), (lambda dev: 0)
+    p.compilation = SimpleNamespace(instrumentation_mode="", fpsan_homomorphic_casts=False)
+    p._triton = lambda grid, args, kwargs: SimpleNamespace(run=lambda *a: None, function=0, packed_metadata=b"")
+    args = tuple(range(len(p.names)))
+    first = p[(1,)](*args)
+    assert p[(1,)](*args) is first and len(p.kernels) == 1
+    setattr(p.compilation, knob, value)
+    assert p[(1,)](*args) is not first and len(p.kernels) == 2
 
 
 def test_value_memo_answers_only_what_the_full_path_would_build():
@@ -190,6 +208,8 @@ def test_prebound_launches_tritons_own_compiled_kernel():
             kw2 = dict(kw, debug=kw.get("debug", NR._dequant_groups_kernel.debug) or knobs.runtime.debug)
             if shim._triton_version() >= (3, 6):
                 kw2["instrumentation_mode"] = knobs.compilation.instrumentation_mode
+            if shim._triton_version() >= (3, 9):
+                kw2["fpsan_homomorphic_casts"] = knobs.compilation.fpsan_homomorphic_casts
             caches = NR._dequant_groups_kernel.device_caches[driver.active.get_current_device()]
             _, spec, opts = caches[-1](*args, **kw2)
             if len(caches) == 5:
@@ -240,6 +260,8 @@ def _tritons_kernel(fn, args, kw):
     kw = dict(kw, debug=kw.get("debug", fn.debug) or knobs.runtime.debug)
     if shim._triton_version() >= (3, 6):
         kw["instrumentation_mode"] = knobs.compilation.instrumentation_mode
+    if shim._triton_version() >= (3, 9):
+        kw["fpsan_homomorphic_casts"] = knobs.compilation.fpsan_homomorphic_casts
     caches = fn.device_caches[driver.active.get_current_device()]
     _, spec, opts = caches[-1](*args, **kw)
     if len(caches) == 5:
