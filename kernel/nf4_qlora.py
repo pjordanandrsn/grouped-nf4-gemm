@@ -20,6 +20,8 @@ See ``fused_grouped_lora`` below, which does exactly that.
 """
 from __future__ import annotations
 
+import functools
+import itertools
 import os
 from dataclasses import dataclass
 
@@ -51,6 +53,8 @@ COMPACT_BUCKETS_STATS = {"calls": 0}
 # The paired runtime may budget the compact path more tightly only when the
 # last output-gradient view dies before the input block is reconstructed.
 COMPACT_BUCKETS_RELEASES_OUTPUT_GRAD = True
+#: Calls whose compact node made its padded blocks with one write per slot, by ``NF4_QLORA_ONE_WRITE`` level (:func:`_one_write_level`).
+ONE_WRITE_STATS = {"1": 0, "2": 0}
 # Which backward served each frozen-GEMM dgrad: the single-launch kernel, the grouped_mm route, the dense route, or the
 # per-expert decode loop -- with the loop's reason (`dgrad_eligible`'s, offload-staged storage, or dgrad_kernel=False). The loop is
 # exact and slow; it used to be taken silently, so a run asking for the kernel could not tell it had not had it.
@@ -588,9 +592,11 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
     # host grouping itself, plus device and stream). Host ids only (a device `expert_ids` would need a read to
     # key on), never under capture, lean path only.
     pkey = None
+    once = _one_write_level(a_cat, lora_B, rows, widest)       # 0 unless NF4_QLORA_ONE_WRITE is set and the compact node serves this call
     if (host_ids is not None and _lean_delta_enabled() and dev.type == "cuda" and _host_reuse_enabled()
             and not torch.cuda.is_current_stream_capturing()):
-        pkey = (tuple(rows), tuple(host_ids), _stream_key(dev)) + (("single-ladder",) if ladder else ())
+        pkey = ((tuple(rows), tuple(host_ids), _stream_key(dev)) + (("single-ladder",) if ladder else ())
+                + ((("one-write", once),) if once else ()))
         plan = _PLAN_MEMO.get(pkey)
         if plan is not None:
             HOST_REUSE_STATS["plan_hits"] += 1
@@ -598,6 +604,13 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
             if ladder:
                 return _lora_delta_padded_ladder(a_cat, lora_A, lora_B, eid, flat, len(rows), widest, unique, scaling)
             return _lora_delta_padded(a_cat, lora_A, lora_B, eid, flat, len(rows), widest, unique, scaling)
+    if once:
+        eid, flat, unique = _one_write_plan(rows, nz, host_ids, expert_ids, widest, once, dev)
+        if pkey is not None:
+            _PLAN_MEMO.clear()
+            _PLAN_MEMO[pkey] = (eid, flat, unique)
+            HOST_REUSE_STATS["plan_misses"] += 1
+        return _lora_delta_padded(a_cat, lora_A, lora_B, eid, flat, len(rows), widest, unique and pkey is not None, scaling)
     if host_ids is None:
         # Select the surviving groups ON DEVICE. One index_select, no round trip.
         sz_i32, nz_i = to_device_i32((rows, nz), dev)
@@ -633,10 +646,7 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
     # (group, slot) pair: 1-D index_copy_ / index_select cost fewer launches than
     # two-index advanced indexing, whose backward sorted its indices first.
     G = len(rows)
-    shift = torch.repeat_interleave(
-        torch.arange(G, device=dev) * widest - (torch.cumsum(sz, 0) - sz), sz,
-        output_size=total)
-    flat = torch.arange(total, device=dev) + shift
+    flat = _flat_index(sz, G, widest, total, dev)
     unique = False
     if pkey is not None:
         unique = len(set(host_ids)) == len(host_ids)
@@ -649,6 +659,78 @@ def lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling=1.0):
 
 
 _PLAN_MEMO: dict = {}
+
+
+def _flat_index(sz, G, widest, total, dev):
+    """Row -> padded row ``g * widest + slot``, built on the device from the groups' row counts ``sz`` (int64)."""
+    shift = torch.repeat_interleave(
+        torch.arange(G, device=dev) * widest - (torch.cumsum(sz, 0) - sz), sz,
+        output_size=total)
+    return torch.arange(total, device=dev) + shift
+
+
+_JAGGED_TO_PADDED, _PADDED_TO_JAGGED = (getattr(getattr(torch.ops.aten, name, None), "default", None) for name in
+                                        ("_jagged_to_padded_dense_forward", "_padded_dense_to_jagged_forward"))
+
+
+@functools.lru_cache(maxsize=None)
+def _one_write_ops(device_type: str) -> bool:
+    """Whether this torch has both operations, with a kernel for tensors on ``device_type``."""
+    return _JAGGED_TO_PADDED is not None and _PADDED_TO_JAGGED is not None and all(
+        torch._C._dispatch_has_kernel_for_dispatch_key(op.name(), device_type.upper()) for op in (_JAGGED_TO_PADDED, _PADDED_TO_JAGGED))
+
+
+def _one_write_level(a_cat, lora_B, rows, widest) -> int:
+    """``NF4_QLORA_ONE_WRITE`` for this call: ``0`` (the default), ``1`` or ``2``. Read by the compact node only
+    (``NF4_QLORA_COMPACT_DELTA=1``); every other path ignores it. An experiment, not timed yet.
+
+    The node pads three times a pass: the input block in the forward and again in the backward, and the output gradient. Each time it
+    fills ``[G, W, *]`` with zeros and then copies the real rows in: two launches, and every real slot written twice. With ``1`` one
+    launch writes each slot once, a real row or an exact zero (``aten::_jagged_to_padded_dense_forward``, which torch's nested tensors pad with). ``2`` also takes the real
+    rows back out with that operation's inverse, so the row index ``flat`` is not built: on the device that index is a cast, two
+    ``arange``, a multiply, two ``cumsum``, two subtractions, two launches of ``repeat_interleave`` and an add.
+
+    Both need the groups' first rows, which travel in the upload the call makes anyway. The blocks have the same bytes, strides and
+    dtype, and the products are the same calls. ``2`` allocates a second ``[rows, *]`` buffer while it takes the rows out (torch's
+    operation makes one it does not use). A block of 2**31 elements or more keeps today's body: the operation indexes with 32 bits."""
+    v = os.environ.get("NF4_QLORA_ONE_WRITE", "0").strip()
+    if v not in ("0", "1", "2"):
+        raise ValueError(f"NF4_QLORA_ONE_WRITE={v!r}: expected 0 | 1 | 2")
+    if v == "0" or not (_compact_delta_enabled() and _lean_delta_enabled()):
+        return 0
+    if not _one_write_ops(a_cat.device.type):
+        raise RuntimeError(f"NF4_QLORA_ONE_WRITE={v}: torch {torch.__version__} has no jagged-to-padded operation for "
+                           f"{a_cat.device.type} tensors; unset it")
+    if len(rows) * widest * max(a_cat.shape[1], lora_B.shape[1]) >= 2 ** 31:
+        return 0
+    if a_cat.shape[0] != sum(rows):        # today's index_copy_ refuses this; the operation would read past the end
+        raise ValueError(f"the groups hold {sum(rows)} rows and a_cat has {a_cat.shape[0]}")
+    ONE_WRITE_STATS[v] += 1
+    return int(v)
+
+
+@dataclass(frozen=True)
+class _Starts:
+    """What replaces ``flat`` under ``NF4_QLORA_ONE_WRITE``: ``starts`` int32 ``[G + 1]``, group ``g``'s rows are ``starts[g]:starts[g + 1]``;
+    ``flat`` is the row index at level 1 and None at level 2."""
+    starts: torch.Tensor
+    flat: torch.Tensor | None
+
+
+def _one_write_plan(rows, nz, host_ids, expert_ids, widest, level, dev):
+    """``(eid, _Starts, distinct ids)`` with one upload, as the plan without the switch."""
+    from nf4_grouped import to_device_i32
+    starts = [0, *itertools.accumulate(rows)]
+    ids = nz if host_ids is None else host_ids
+    if level == 1:
+        starts_i32, ids_i32, sz = to_device_i32((starts, ids, rows), dev)
+        flat = _flat_index(sz.to(torch.int64), len(rows), widest, starts[-1], dev)
+    else:
+        starts_i32, ids_i32 = to_device_i32((starts, ids), dev)
+        flat = None
+    ids_i64 = ids_i32.to(torch.int64)
+    eid = ids_i64 if host_ids is not None else expert_ids[ids_i64].to(torch.int64)
+    return eid, _Starts(starts_i32, flat), host_ids is not None and len(set(host_ids)) == len(host_ids)
 
 
 def _lora_delta_padded(a_cat, lora_A, lora_B, eid, flat, G, widest, unique, scaling):
@@ -957,20 +1039,26 @@ class _CompactPaddedDelta(torch.autograd.Function):
 
     @staticmethod
     def forward(ctx, a_cat, lora_A, lora_B, eid, flat, G, widest, unique):
+        starts, flat = (flat.starts, flat.flat) if isinstance(flat, _Starts) else (None, flat)
         if unique:
             A, B = lora_A.index_select(0, eid), lora_B.index_select(0, eid)
         else:
             A, B = lora_A[eid], lora_B[eid]
-        x = torch.zeros(G * widest, a_cat.shape[1], dtype=A.dtype, device=a_cat.device)
-        x.index_copy_(0, flat, a_cat.to(A.dtype))
+        if starts is None:
+            x = torch.zeros(G * widest, a_cat.shape[1], dtype=A.dtype, device=a_cat.device)
+            x.index_copy_(0, flat, a_cat.to(A.dtype))
+        else:
+            x = _JAGGED_TO_PADDED(a_cat.to(A.dtype), [starts], [widest], 0.0)
         h = torch.bmm(x.view(G, widest, -1), A.transpose(1, 2))           # [G, widest, r]
         # The block is not saved (backward rebuilds it) and nothing else holds it: freed here, before the delta is built, so the
         # [G, W, K] block and the [G, W, N] delta are never live together (the forward twin of the backward's order).
         del x, A
         d = torch.bmm(h, B.transpose(1, 2))                                # [G, widest, N]
         del B
-        ctx.save_for_backward(a_cat, lora_A, lora_B, eid, flat, h)
+        ctx.save_for_backward(a_cat, lora_A, lora_B, eid, flat, h, *(() if starts is None else (starts,)))
         ctx.G, ctx.widest, ctx.unique = G, widest, unique
+        if flat is None:
+            return _PADDED_TO_JAGGED(d, [starts], a_cat.shape[0])
         return d.view(G * widest, -1).index_select(0, flat)
 
     @staticmethod
@@ -984,28 +1072,36 @@ class _CompactPaddedDelta(torch.autograd.Function):
         # (each [G * W, K] in the adapter dtype) are never live together. Each product reads the same operands either way.
         # experts4bit-qlora TC1 amendment 75: with fp32 adapters at Qwen3-30B-A3B's field recipe the two were 0.811 GB each
         # and together held the training peak once the padded delta and the LM loss were lean.
-        a_cat, lora_A, lora_B, eid, flat, h = ctx.saved_tensors
+        a_cat, lora_A, lora_B, eid, flat, h, *starts = ctx.saved_tensors   # `starts`: one tensor under NF4_QLORA_ONE_WRITE, else none
         G, W, unique = ctx.G, ctx.widest, ctx.unique
         if unique:
             A, B = lora_A.index_select(0, eid), lora_B.index_select(0, eid)
         else:
             A, B = lora_A[eid], lora_B[eid]
-        gd = g.new_zeros((G * W,) + tuple(g.shape[1:]))                   # the gather's backward: a scatter
-        gd.index_copy_(0, flat, g)                                         # (`g` itself is held by autograd until this returns)
-        gd = gd.view(G, W, -1)
+        if starts:
+            gd = _JAGGED_TO_PADDED(g, starts, [W], 0.0)
+        else:
+            gd = g.new_zeros((G * W,) + tuple(g.shape[1:]))               # the gather's backward: a scatter
+            gd.index_copy_(0, flat, g)                                     # (`g` itself is held by autograd until this returns)
+            gd = gd.view(G, W, -1)
         gh = gd.bmm(B)                                                     # BmmBackward0 of d = h @ B^T
         del B
         gBt = h.transpose(1, 2).bmm(gd)
         del gd, h                                                          # before the block is rebuilt (`h` stays saved on ctx)
-        x = torch.zeros(G * W, a_cat.shape[1], dtype=A.dtype, device=a_cat.device)
-        x.index_copy_(0, flat, a_cat.to(A.dtype))
+        if starts:
+            x = _JAGGED_TO_PADDED(a_cat.to(A.dtype), starts, [W], 0.0)
+        else:
+            x = torch.zeros(G * W, a_cat.shape[1], dtype=A.dtype, device=a_cat.device)
+            x.index_copy_(0, flat, a_cat.to(A.dtype))
         gAt = x.view(G, W, -1).transpose(1, 2).bmm(gh)                     # BmmBackward0 of h = x @ A^T: the adapters' grad
         del x                                                              # before the block's grad exists: never both live
         gx = gh.bmm(A)                                                     # BmmBackward0 of h = x @ A^T: the block's grad
         del A, gh
         grad_a = None
         if ctx.needs_input_grad[0]:
-            grad_a = gx.view(G * W, -1).index_select(0, flat)              # index_copy_'s backward for its source
+            # index_copy_'s backward for its source
+            grad_a = (gx.view(G * W, -1).index_select(0, flat) if flat is not None
+                      else _PADDED_TO_JAGGED(gx, starts, a_cat.shape[0]))
             del gx                                                         # before the cast's copy and the adapters' grads
             if grad_a.dtype != a_cat.dtype:
                 grad_a = grad_a.to(a_cat.dtype)                            # the .to(A.dtype)'s backward
