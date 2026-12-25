@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import functools
 import os
+import warnings
 
 __all__ = ["HAS_TRITON", "UnsupportedShapeError", "device_shared_mem_limit", "prebind", "prebind_requested",
            "prebind_unsupported", "rocm_refusal", "rocm_version", "tl", "triton"]
@@ -292,8 +293,9 @@ def device_shared_mem_limit(device=None) -> int:
 # (test_triton_prebind). A Triton release this was not read against, a launch hook (profilers), a pre-run hook, a callable grid, a
 # changed global, or an argument of another type takes Triton's own launch; from triton 3.7 on so does a registered compiler-stages
 # hook (``knobs.runtime.add_stages_inspection_hook``), which 3.7 adds to its kernel key. ``JITFunction.run`` and ``CompiledKernel.run``
-# are the same text in 3.7 and 3.8; 3.9 adds one compile knob to the options, which the key below carries. From 3.8 on a kernel that is
-# freed unloads its module; the entry here holds the kernel, so its launcher stays valid. One knob is read less often than Triton
+# are the same text in 3.7 and 3.8; 3.9 adds one compile knob to the options, which the key below carries. What 3.8 and 3.9 changed inside
+# the CUDA launcher lies behind the one call both paths make. From 3.8 on a kernel that is freed unloads its module; the entry here holds
+# the kernel, so its launcher stays valid. A release not on the list is named in one warning. One knob is read less often than Triton
 # reads it: triton 3.4 re-reads TRITON_DEBUG at every launch, the prebound path once per kernel (3.6 and 3.7 themselves read it
 # once, at import). On by default, read when the kernel's module is imported; GNF4_TRITON_PREBIND=0 turns it off, and off
 # ``prebind`` returns the kernel itself.
@@ -307,6 +309,7 @@ PREBIND_STATS = {"prebound": 0, "triton": 0}
 _PREBIND_MAX_KEYS = 4096           # integer values are keyed exactly; a sweep over sizes must not grow it forever
 _PREBIND_PLAIN = (int, float, bool, type(None))
 _MISSING = object()
+_PREBIND_WARNED = set()            # Triton releases :func:`prebind` has warned about
 
 
 def prebind_requested() -> bool:
@@ -328,14 +331,23 @@ def prebind_unsupported() -> str | None:
 
 def prebind(fn, force: bool = False):
     """``fn`` wrapped in :class:`Prebound` unless ``GNF4_TRITON_PREBIND=0`` (``force`` wraps regardless), when this Triton is supported
-    and this is not a ROCm build (:func:`prebind_unsupported`, which ``force`` does not override); else ``fn``."""
-    if not (force or prebind_requested()) or not HAS_TRITON or _triton_version() not in PREBIND_TRITON:
-        return fn
-    if prebind_unsupported():
+    (one warning names a release that is not) and this is not a ROCm build (:func:`prebind_unsupported`, which ``force`` does not
+    override); else ``fn``."""
+    if not (force or prebind_requested()) or not HAS_TRITON or prebind_unsupported():
         return fn
     from triton.runtime.jit import JITFunction
-    if not isinstance(fn, JITFunction) or not all(hasattr(fn, a) for a in ("params", "used_global_vals", "pre_run_hooks")):
+    if not isinstance(fn, JITFunction):
         return fn                  # e.g. TRITON_INTERPRET=1's InterpretedFunction
+    version = _triton_version()
+    if version not in PREBIND_TRITON:
+        if version not in _PREBIND_WARNED:
+            _PREBIND_WARNED.add(version)
+            covered = ", ".join("%d.%d" % v for v in PREBIND_TRITON)
+            warnings.warn(f"grouped-nf4-gemm's launch shortcut covers Triton {covered}, not {triton.__version__}: Triton's own launch "
+                          "runs, with the same results and slightly slower (GNF4_TRITON_PREBIND=0 silences this)", RuntimeWarning, stacklevel=2)
+        return fn
+    if not all(hasattr(fn, a) for a in ("params", "used_global_vals", "pre_run_hooks")):
+        return fn
     return Prebound(fn)
 
 
