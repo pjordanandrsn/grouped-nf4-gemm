@@ -2,11 +2,19 @@
 around them remembered by value, give the SAME values, bit for bit.
 
 The prebound launch (``_triton_shim.prebind``) launches the very compiled kernel Triton's own lookup returns, across odd shapes and
-misaligned pointers, and takes Triton's own path on a Triton release it was not written for, under a launch hook (or, under triton
-3.7, a stages hook), or with a callable grid. ``_ValueMemo`` -- behind the faster ``to_device_i32`` hit, ``_prefill_block_m_cost`` and the grouped_mm route's
+misaligned pointers, and takes Triton's own path on a Triton release it was not written for, under a launch hook (or, from triton
+3.7 on, a stages hook), or with a callable grid. Without a card, a stand-in for one keeps what each way hands a kernel's launcher: the same. ``_ValueMemo`` -- behind the faster ``to_device_i32`` hit, ``_prefill_block_m_cost`` and the grouped_mm route's
 ``_plan`` -- only ever answers with what the full path would build: a changed list, context or element type is a miss. The bar is
 ``torch.equal`` against the flag off for the fused forward, the dgrad and the route's dequant.
 """
+import contextlib
+import copy
+import gc
+import sys
+import warnings
+from collections import defaultdict
+from types import SimpleNamespace
+
 import pytest
 import torch
 
@@ -37,9 +45,148 @@ def test_unsupported_triton_version_keeps_tritons_launch(monkeypatch):
     k = NG._dgrad_nf4_grouped
     if SUPPORTED and type(k).__name__ == "JITFunction":
         assert isinstance(shim.prebind(k, force=True), shim.Prebound)
-    for v in ((3, 3), (3, 5), (3, 8), (4, 0), None):
+    monkeypatch.setattr(shim, "_PREBIND_WARNED", set())
+    for v in ((3, 3), (3, 5), (3, 10), (4, 0), None):
         monkeypatch.setattr(shim, "_triton_version", lambda v=v: v)
-        assert shim.prebind(k, force=True) is k
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            assert shim.prebind(k, force=True) is k
+
+
+@pytest.mark.skipif(not shim.HAS_TRITON or type(NG._dgrad_nf4_grouped).__name__ != "JITFunction", reason="needs triton, compiled")
+def test_an_unknown_triton_is_named_once(monkeypatch):
+    """One warning a release; none for a covered one, with the shortcut off, on a ROCm build or for a function that is not Triton's."""
+    k = NG._dgrad_nf4_grouped
+
+    def heard(version, flag="1", hip=None, fn=k):
+        monkeypatch.setattr(shim, "_triton_version", lambda: version)
+        monkeypatch.setattr(torch.version, "hip", hip, raising=False)
+        monkeypatch.setenv("GNF4_TRITON_PREBIND", flag)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            got = shim.prebind(fn)
+        assert got is fn or version in shim.PREBIND_TRITON
+        return [str(x.message) for x in w]
+
+    monkeypatch.setattr(shim, "_PREBIND_WARNED", set())
+    assert heard((3, 10), flag="0") == heard((3, 10), hip="6.2") == heard((3, 10), fn=len) == []
+    (text,) = heard((3, 10))
+    assert "covers Triton 3.4, 3.6, 3.7, 3.8, 3.9, not " in text and "the same results" in text
+    assert heard((3, 10)) == [] and len(heard((4, 0))) == len(heard(None)) == 1
+    assert [heard(v) for v in shim.PREBIND_TRITON] == [[]] * len(shim.PREBIND_TRITON)
+
+
+@pytest.mark.skipif(not SUPPORTED or type(NG._dgrad_nf4_grouped).__name__ != "JITFunction", reason="needs a supported Triton, compiled")
+@pytest.mark.parametrize("change", ["moved", "no version", "both", "moved, covered"])
+def test_an_unknown_triton_never_stops_the_import(monkeypatch, change):
+    """``prebind`` runs while the kernels are imported: a Triton that moved its launch code or carries no version keeps its own launch."""
+    monkeypatch.setattr(shim, "_PREBIND_WARNED", set())
+    if "moved" in change:
+        monkeypatch.setitem(sys.modules, "triton.runtime.jit", None)     # from here on importing it raises ModuleNotFoundError
+    if change == "moved":
+        monkeypatch.setattr(shim.triton, "__version__", "4.0.0")
+    elif "covered" not in change:
+        monkeypatch.delattr(shim.triton, "__version__")
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        assert shim.prebind(NG._dgrad_nf4_grouped, force=True) is NG._dgrad_nf4_grouped
+    want = {"moved": ["not 4.0.0: "], "moved, covered": []}.get(change, ["not this one: "])
+    assert len(w) == len(want) and all(text in str(x.message) for text, x in zip(want, w))
+
+
+@pytest.mark.skipif(not SUPPORTED or type(NG._dgrad_nf4_grouped).__name__ != "JITFunction", reason="needs a supported Triton, compiled")
+@pytest.mark.parametrize("knob,value", [("instrumentation_mode", "consan"), ("fpsan_homomorphic_casts", True)])
+def test_a_changed_compile_knob_is_another_kernel(knob, value):
+    """Triton puts these knobs into every launch's options, so a changed one must not reach the kernel kept for the old value. No GPU:
+    Triton's launch is a stand-in that returns a new kernel each time."""
+    p = shim.Prebound(NG._dgrad_nf4_grouped)
+    p.device, p.stream = (lambda: 0), (lambda dev: 0)
+    p.compilation = SimpleNamespace(instrumentation_mode="", fpsan_homomorphic_casts=False)
+    p._triton = lambda grid, args, kwargs: SimpleNamespace(run=lambda *a: None, function=0, packed_metadata=b"")
+    args = tuple(range(len(p.names)))
+    first = p[(1,)](*args)
+    assert p[(1,)](*args) is first and len(p.kernels) == 1
+    setattr(p.compilation, knob, value)
+    assert p[(1,)](*args) is not first and len(p.kernels) == 2
+
+
+def _launches(name):
+    """``(kernel, [(grid, args, kwargs), ...])`` in the shape of the package's own call sites, on CPU tensors. The first is a plain call; each
+    of the others changes one thing Triton compiles another kernel for: a stride past 32 bits, a size that is odd, 1 or 17 (the same % 16 as
+    1), pointers off a 16-byte boundary, and a launch option."""
+    fn, grid, kw = {
+        "dequant": (NR._dequant_groups_kernel, (2, 2, 3), dict(BLOCK_N=16, BLOCK_KB=256, QB=32)),
+        "bf16": (NR._grouped_bf16_gemm_kernel, (3, 2), dict(BM=32, BN=64, BK=64, DOT_BF16=True, num_stages=3)),
+        "forward": (NG._gemm_nf4_grouped, (5, 12), dict(BLOCK_M=32, BLOCK_N=64, BLOCK_K=64, GROUPS=1, VARIANT=0, num_stages=2)),
+        "backward": (NG._dgrad_nf4_grouped, (5, 32), dict(BLOCK_M=32, BLOCK_N=64, BLOCK_K=64, num_stages=2)),
+    }[name]
+    out = []
+    for k, n, wide, shift, warps in ((2048, 768, 4096, 0, 4), (2048, 768, 1 << 33, 0, 4), (2049, 768, 4096, 0, 4), (2048, 1, 4096, 0, 4),
+                                     (2048, 17, 4096, 0, 4), (2048, 768, 4096, 1, 4), (2048, 768, 4096, 0, 8)):
+        x, y, packed, scales, lut = (torch.zeros(64, dtype=t)[shift:] for t in (torch.bfloat16, torch.bfloat16, torch.uint8, torch.float32, torch.float32))
+        row0, rows, group, ids = (torch.zeros(8, dtype=torch.int32) for _ in range(4))
+        out.append((grid, {"dequant": (packed, scales, ids, lut, x, n, k, wide, 1024, 64, 1, 4096, 1),
+                           "bf16": (x, y, x, row0, rows, group, n, k, 2048, wide, 1, 1, 768)}.get(
+                               name, (x, packed, scales, y, lut, row0, rows, group, ids, k, n, wide, 1024, 64, 1)), dict(kw, num_warps=warps)))
+    return fn, out
+
+
+def _own(fn):
+    """``fn`` with caches of its own: nothing compiled here stays with the package's kernel, and all of it goes when the copy does."""
+    k = copy.copy(fn)
+    k.device_caches = defaultdict(k.create_binder)
+    return k
+
+
+@contextlib.contextmanager
+def _stand_in(launcher, unloaded=lambda function: None):
+    """No card: Triton's own ``run``, key and compiler with a driver that stands in for an RTX 5090. ``launcher`` gets what a kernel's launcher
+    is handed, ``unloaded`` the function whose module was unloaded. Every kernel made inside has to be gone, or without a module, at the end."""
+    from triton.backends.compiler import GPUTarget
+    from triton.runtime.driver import driver
+    functions = iter(range(1, 999))
+
+    def load(*a):
+        function = next(functions)
+        return function, function, 0, 0, 1024                            # the module goes by its function's number
+    card = SimpleNamespace(get_current_device=lambda: 63, get_current_stream=lambda dev: 700 + dev, get_current_target=lambda: GPUTarget("cuda", 120, 32),
+                           launcher_cls=lambda src, meta: lambda *a: launcher(a),
+                           utils=SimpleNamespace(load_binary=load, unload_module=unloaded, get_device_properties=lambda dev: {"max_shared_mem": 1 << 20}))
+    saved = dict(vars(driver))
+    driver.set_active(card)
+    try:
+        yield
+    finally:
+        vars(driver).clear()
+        vars(driver).update(saved)
+
+
+@pytest.mark.skipif(not SUPPORTED or type(NG._dgrad_nf4_grouped).__name__ != "JITFunction", reason="needs a supported Triton, compiled")
+@pytest.mark.parametrize("name", ["dequant", "bf16", "forward", "backward"])
+def test_both_launches_hand_triton_the_same(name):
+    """What each way hands a kernel's launcher, over launches that Triton compiles different kernels for."""
+    fn, launches = _launches(name)
+    k, calls = _own(fn), []
+
+    def nothing(x):                                                      # no hook, a chain without one, or the metadata for it
+        return x is None or type(x).__name__ == "LazyDict" or getattr(x, "calls", x) == []
+    with _stand_in(calls.append):
+        p = shim.Prebound(k)
+        try:
+            for grid, args, kw in launches:
+                tritons = k[grid](*args, **kw)
+                p[grid](*args, **kw)                                     # Triton's own launch the first time
+                before = shim.PREBIND_STATS["prebound"]
+                assert p[grid](*args, **kw) is tritons and shim.PREBIND_STATS["prebound"] == before + 1   # the very kernel: the same binary
+                want, _, got = calls[-3:]
+                assert got[:4] == tuple(grid) + (1,) * (3 - len(grid)) + (763,) and len(want) == len(got) == 9 + len(k.params)
+                assert all(a is b or (nothing(a) if b is None else type(a) is type(b) and not torch.is_tensor(a) and a == b)
+                           for a, b in zip(want, got))
+                assert all(a is b for a, b in zip(args, got[9:]) if torch.is_tensor(a))
+            assert len({c[4] for c in calls}) == len(launches)           # each case above is another kernel to Triton
+        finally:
+            for made in k.device_caches[63][0].values():
+                made.module = None                                       # nothing to unload when it is freed
 
 
 def test_value_memo_answers_only_what_the_full_path_would_build():
@@ -131,9 +278,11 @@ def test_fused_forward_dgrad_and_dequant_are_bit_identical(monkeypatch, N, K, si
     for on in (False, True):
         _flag(monkeypatch, on)
         for rep in range(2):                                             # the first call of a key fills, the second is the hit
+            before = shim.PREBIND_STATS["prebound"]
             outs[on, rep] = (NG.gemm_4bit_grouped(a, B, am, list(sizes), list(eids)),
                              NG.dgrad_4bit_grouped(go, B, am, list(sizes), list(eids)),
                              NR.dequant_groups(B, am, e_dev, N, K))
+            assert shim.PREBIND_STATS["prebound"] - before == (3 if on and rep else 0)       # each kernel really went the way it is compared for
     for rep in range(2):
         for x, y in zip(outs[False, rep], outs[True, rep]):
             assert torch.equal(x, y)
@@ -190,6 +339,8 @@ def test_prebound_launches_tritons_own_compiled_kernel():
             kw2 = dict(kw, debug=kw.get("debug", NR._dequant_groups_kernel.debug) or knobs.runtime.debug)
             if shim._triton_version() >= (3, 6):
                 kw2["instrumentation_mode"] = knobs.compilation.instrumentation_mode
+            if shim._triton_version() >= (3, 9):
+                kw2["fpsan_homomorphic_casts"] = knobs.compilation.fpsan_homomorphic_casts
             caches = NR._dequant_groups_kernel.device_caches[driver.active.get_current_device()]
             _, spec, opts = caches[-1](*args, **kw2)
             if len(caches) == 5:
@@ -240,6 +391,8 @@ def _tritons_kernel(fn, args, kw):
     kw = dict(kw, debug=kw.get("debug", fn.debug) or knobs.runtime.debug)
     if shim._triton_version() >= (3, 6):
         kw["instrumentation_mode"] = knobs.compilation.instrumentation_mode
+    if shim._triton_version() >= (3, 9):
+        kw["fpsan_homomorphic_casts"] = knobs.compilation.fpsan_homomorphic_casts
     caches = fn.device_caches[driver.active.get_current_device()]
     _, spec, opts = caches[-1](*args, **kw)
     if len(caches) == 5:
@@ -303,3 +456,39 @@ def test_async_compile_keeps_only_tritons_compiled_kernel():
     ((kept, *_),) = p.kernels.values()
     assert not hasattr(kept, "result") and kept is _tritons_kernel(_plus_one, (x, ys[0], 32), dict(BLOCK=32)) and got[-1] is kept
     assert all(torch.equal(y, x + 1) for y in ys)
+
+
+@pytest.mark.skipif(not SUPPORTED or type(NG._dgrad_nf4_grouped).__name__ != "JITFunction", reason="needs a supported Triton, compiled")
+@pytest.mark.parametrize("where", ["stand-in", pytest.param("card", marks=gpu)])
+def test_a_kept_kernel_outlives_the_ones_that_are_dropped(where):
+    """From Triton 3.8 on a freed kernel unloads its module. The shortcut's still launches after 24 others were compiled, launched and freed and
+    Triton's own cache let go of it too."""
+    dead, device = [], "cuda" if where == "card" else "cpu"
+
+    def launcher(a):
+        assert a[4] not in dead, "a launch of an unloaded function"
+        a[10][:a[11]] = a[9][:a[11]] + 1
+    with _stand_in(launcher, dead.append) if where != "card" else contextlib.nullcontext():
+        x = torch.arange(32, device=device, dtype=torch.float32)
+
+        def right(p, **kw):
+            y = torch.zeros_like(x)
+            p[(1,)](x, y, 32, **kw)
+            return torch.equal(y, x + 1)
+        p = shim.Prebound(_own(_plus_one))
+        assert right(p, BLOCK=32) and right(p, BLOCK=32)
+        for block in (256, 512, 1024, 2048, 4096, 8192):
+            for warps in (1, 2, 4, 8):
+                other = shim.Prebound(_own(_plus_one))
+                assert right(other, BLOCK=block, num_warps=warps) and right(other, BLOCK=block, num_warps=warps)
+        del other
+        p.fn.device_caches.clear()
+        gc.collect()
+        before = shim.PREBIND_STATS["prebound"]
+        assert right(p, BLOCK=32) and shim.PREBIND_STATS["prebound"] == before + 1
+        if where != "card":
+            unloads = shim._triton_version() >= (3, 8)
+            assert len(dead) == (24 if unloads else 0)
+            del p
+            gc.collect()
+            assert len(dead) == (25 if unloads else 0)                   # nothing else holds a kernel back
