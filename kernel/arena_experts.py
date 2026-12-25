@@ -102,6 +102,7 @@ class ArenaExpertSource:
         # steady state this allocates once. See `_staging`.
         self._stage: dict = {}
         self._fetching = threading.Lock()   # held for the whole of one fetch_raw
+        self._in_flight: list = []          # the last batch's reads; the next batch waits for them. See `_drained`
 
     # -- geometry ---------------------------------------------------------
     @property
@@ -238,7 +239,9 @@ class ArenaExpertSource:
         **A failed fetch leaves no read in flight.** Every read this call
         submitted has finished by the time it raises (see :meth:`_drained`), so
         a caller that catches the error and fetches again cannot have a late
-        read from the failed call land in the staging the retry is filling.
+        read from the failed call land in the staging the retry is filling. The
+        one exception is a second interrupt during that wait: it leaves at once,
+        and the next fetch waits for the reads instead.
         """
         if not self._fetching.acquire(blocking=False):
             raise RuntimeError(
@@ -251,10 +254,11 @@ class ArenaExpertSource:
         finally:
             self._fetching.release()
 
-    @staticmethod
-    def _drained(submits) -> None:
+    def _drained(self, submits) -> None:
         """Start every read in ``submits`` (callables, each returning a Future),
-        wait for ALL of them, then raise the first failure in submission order.
+        wait for ALL of them, then raise the first failure in submission order. A
+        read that cannot be submitted (an expert the arena does not hold, an
+        unaligned view) counts in that order too, and none is started after it.
 
         The reads write into buffers this object reuses, and a read that is
         still running when its fetch raises keeps writing: into the staging row
@@ -264,16 +268,22 @@ class ArenaExpertSource:
         read is in flight, the way ``ColdTier`` drains a failed batch before it
         reclaims a slot.
 
-        The ``finally`` is the part that must not be optimised away. The loop
-        alone drains only when a read fails with an ordinary exception; a
-        submission that raises synchronously (an expert the arena does not hold,
-        an unaligned view) and a ``KeyboardInterrupt`` both leave it early, with
-        reads already started.
+        The ``finally`` is the part that must not be optimised away: a
+        ``KeyboardInterrupt`` leaves the loop early, with reads already started.
+        A second interrupt leaves the ``finally`` too, which is the only way out
+        of a read that never returns. So the reads stay on ``_in_flight``, and
+        the next batch waits for them before it starts one of its own.
         """
-        futs, first = [], None
+        wait(self._in_flight)
+        self._in_flight = futs = []
+        first = refused = None
         try:
             for submit in submits:
-                futs.append(submit())
+                try:
+                    futs.append(submit())
+                except Exception as exc:      # noqa: BLE001 - raised below, after the drain
+                    refused = exc
+                    break
             for f in futs:
                 try:
                     f.result()
@@ -282,6 +292,8 @@ class ArenaExpertSource:
                         first = exc
         finally:
             wait(futs)
+        if first is None:
+            first = refused
         if first is not None:
             raise first
 

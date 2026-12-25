@@ -199,6 +199,7 @@ def test_unaligned_staging_falls_back_instead_of_raising(aligned_arena, monkeypa
 # requested expert's name. `fetch_raw` therefore waits for every read it
 # submitted before it raises, on the scatter path and on the copy path.
 
+import signal  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
 
@@ -331,3 +332,45 @@ def test_a_second_fetch_while_one_is_running_is_refused_by_name(aligned_arena, m
         _assert_rows(out["raw"], ground, [2, 0])
         _rig(src)
         _assert_rows(src.fetch_raw(LAYER, [1, 3]), ground, [1, 3])
+
+
+@pytest.mark.parametrize("path", PATHS)
+def test_a_failed_read_is_raised_before_a_later_one_that_could_not_be_submitted(aligned_arena, monkeypatch, path):
+    """Submission order decides, also when the later failure was known first."""
+    arena, _ = aligned_arena
+    with _source(arena, path, monkeypatch) as src:
+        _rig(src, fail={1: OSError("the read failed")})
+        with pytest.raises(OSError, match="the read failed"):
+            src.fetch_raw(LAYER, [1, E + 95])
+
+
+@pytest.mark.skipif(threading.current_thread() is not threading.main_thread() or not hasattr(signal, "pthread_kill"),
+                    reason="signals reach the main thread only")
+@pytest.mark.parametrize("path", PATHS)
+@pytest.mark.parametrize("interrupts", [1, 2])
+def test_interrupts_of_the_calling_thread_never_leave_a_read_for_the_retry(aligned_arena, monkeypatch, path, interrupts):
+    """One interrupt: the fetch still waits for its read. Two: it leaves at once, and the retry waits instead. Either way no
+    late read lands in a row the retry returns."""
+    arena, ground = aligned_arena
+    with _source(arena, path, monkeypatch) as src:
+        started, landed = _rig(src, slow={2: 0.5 if interrupts == 1 else 1.5})
+
+        def interrupt():
+            assert started[2].wait(timeout=30)
+            for _ in range(interrupts):
+                time.sleep(0.2)
+                signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+        before = signal.signal(signal.SIGINT, signal.default_int_handler)   # a shell's background job starts with it ignored
+        try:
+            sender = threading.Thread(target=interrupt)
+            sender.start()
+            with pytest.raises(KeyboardInterrupt):
+                src.fetch_raw(LAYER, [1, 2])
+            assert landed[2].is_set() is (interrupts == 1)
+            sender.join(timeout=30)
+        finally:
+            signal.signal(signal.SIGINT, before)
+        _rig(src)
+        raw = src.fetch_raw(LAYER, [0, 3])
+        assert landed[2].is_set(), "the retry returned while the interrupted fetch's read was still writing a reused buffer"
+        _assert_rows(raw, ground, [0, 3])
