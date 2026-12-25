@@ -282,7 +282,7 @@ class FusedGroupedNf4(torch.autograd.Function):
         from nf4_grouped import gemm_4bit_grouped, grouping_tables
 
         ctx.dgrad_kernel = dgrad_kernel
-        ctx.tables = None
+        t = None
         # GNF4_TRAIN_GEMM (nf4_route.py): `auto`, the default, takes the grouped_mm route -- dequantize + torch._grouped_mm,
         # forward and dgrad alike -- on compute capability 9.0; elsewhere the dense route (one expert at a time) for a call with
         # at most DENSE_AUTO_MAX_GROUPS present groups, the fused kernel above that; `fused` / `grouped_mm` / `dense` force one, and
@@ -300,8 +300,8 @@ class FusedGroupedNf4(torch.autograd.Function):
             from nf4_route import decoded_forward
             out = decoded_forward(a_cat, packed, absmax, sizes, expert_ids)
         else:
-            # GNF4_ONE_UPLOAD=1: this grouping's tables from one upload, kept for the backward; None otherwise
-            ctx.tables = t = grouping_tables(sizes, expert_ids, packed.shape[1], packed.shape[2] * 2, a_cat.shape[0], a_cat.device)
+            # GNF4_ONE_UPLOAD=1: the sizes with this grouping's tables from one upload, kept for the backward; None otherwise
+            t = grouping_tables(sizes, expert_ids, packed.shape[1], packed.shape[2] * 2, a_cat.shape[0], a_cat.device)
             out = (gemm_4bit_grouped(a_cat, packed, absmax, sizes, expert_ids) if t is None else
                    gemm_4bit_grouped(a_cat, packed, absmax, sizes, t.ids, block_m=t.block_m, tiles=t.forward))
         # DO NOT stash the weight tensors themselves when a weights_fn is
@@ -336,13 +336,13 @@ class FusedGroupedNf4(torch.autograd.Function):
         # untouched. The per-expert fallback loop in backward is the only reader
         # that needs host ints, and it materialises them ONCE, on its own branch,
         # rather than making every step pay for a path it usually does not take.
-        ctx.sizes = sizes
+        ctx.sizes = sizes if t is None else t
         ctx.expert_ids = expert_ids
         return out
 
     @staticmethod
     def backward(ctx, grad_out: torch.Tensor):
-        from nf4_grouped import dequant_ref, dgrad_4bit_grouped, dgrad_eligible
+        from nf4_grouped import dequant_ref, dgrad_4bit_grouped, dgrad_eligible, grouping_found
 
         grad_a = None
         if ctx.needs_input_grad[0]:
@@ -397,7 +397,7 @@ class FusedGroupedNf4(torch.autograd.Function):
                     return ((decoded_dgrad(grad_out, packed, absmax, ctx.sizes, ctx.expert_ids),) + (None,) * 6)
                 if packed.device == grad_out.device:
                     DGRAD_STATS["kernel"] += 1
-                    t = getattr(ctx, "tables", None)
+                    t = grouping_found(ctx.sizes, ctx.expert_ids, grad_out.device)      # None with GNF4_ONE_UPLOAD off
                     if t is not None:
                         return (dgrad_4bit_grouped(grad_out, packed, absmax, ctx.sizes, t.ids, t.config, t.backward),) + (None,) * 6
                     return ((dgrad_4bit_grouped(grad_out, packed, absmax,

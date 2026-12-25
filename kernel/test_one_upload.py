@@ -3,7 +3,10 @@
 The bar: every launch of the frozen projection gets the same arguments as without the switch, value by value, forward and backward, and
 output and gradients have the same bytes; a grouping's tables never serve another one. The two kernels are replaced here by a reference
 that reads its rows through the tables it is handed, so a wrong table gives a wrong result. No time is read."""
+import inspect
 import random
+import re
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -166,6 +169,55 @@ def test_nothing_else_is_built_or_sent(monkeypatch, _launches, env):
     _pass(monkeypatch, _launches, [s for s in GROUPINGS if min(s[0]) > 0])
 
 
+def test_a_backward_run_with_a_context_of_its_own(monkeypatch, _launches):
+    """experts4bit-qlora's ``engines/down_skip.py`` leaves down's forward out of a checkpoint's recompute and runs this backward on a context
+    it fills itself. It refuses a node with a field beyond these, and what it fills in are the caller's plain lists."""
+    known = {"needs_input_grad", "dgrad_kernel", "route", "weights_fn", "packed", "absmax", "wshape", "sizes", "expert_ids"}
+    node, (sizes, ids), (packed, absmax) = nf4_qlora.FusedGroupedNf4, GROUPINGS[0], STACKS[1]
+    assert set(re.findall(r"\bctx\.(\w+)", inspect.getsource(node.forward) + inspect.getsource(node.backward))) <= known
+    grad_out, got = torch.randn(sum(sizes), N2, generator=torch.Generator().manual_seed(6)).to(torch.bfloat16), []
+    build = G.build_group_tiles
+    for v in "01":
+        monkeypatch.setenv("GNF4_ONE_UPLOAD", v)
+        _fresh()
+        nf4_qlora.gemm_4bit_grouped_train(torch.zeros(sum(sizes), K, dtype=torch.bfloat16), *STACKS[0], sizes, ids)      # gate_up's recompute
+        monkeypatch.setattr(G, "build_group_tiles", build if v == "0" else None)                                       # calling None raises
+        for e in (ids, torch.tensor(ids, dtype=torch.int32), G.np.array(ids)):
+            if v == "1" and e is not ids:                    # ids that are no list find nothing and take today's path
+                monkeypatch.setattr(G, "build_group_tiles", build)
+            ctx = SimpleNamespace(needs_input_grad=(True,) + (False,) * 6, dgrad_kernel=True, route="fused", weights_fn=None, packed=packed, absmax=absmax,
+                                  sizes=list(sizes), expert_ids=e)
+            got.append(_bits(node.backward(ctx, grad_out)[0]))
+    assert all(torch.equal(got[0], x) for x in got[1:]) and all(c == _launches[1].calls[0] for c in _launches[1].calls)
+
+
+def test_the_list_that_carries_the_tables(monkeypatch, _launches):
+    """One carrier shared by two calls, the same values in new lists, the caller's sizes changed after the forward, and carriers alive long
+    after another grouping took the memo: each backward still reads its own forward's tables."""
+    (packed, absmax), (s0, e0), (s1, e1) = STACKS[0], GROUPINGS[0], ([129, 70, 2, 40, 1, 3], [5, 0, 7, 2, 1, 3])      # the rows cut elsewhere
+
+    def run(v, change):
+        monkeypatch.setenv("GNF4_ONE_UPLOAD", v)
+        _fresh()
+        _launches[1].calls = []
+        g, tape = torch.Generator().manual_seed(5), []
+        for sizes, ids in ((s0, e0), (s0, e0), (s1, e1), (s0, e0), (s1, e1[::-1]), (s1, e1)):
+            mine, a = list(sizes), torch.randn(sum(sizes), K, generator=g).to(torch.bfloat16).requires_grad_(True)
+            tape.append((nf4_qlora.gemm_4bit_grouped_train(a, packed, absmax, mine, list(ids)), a))
+            if change:
+                mine[0], mine[2] = mine[2], mine[0]
+        for i in (2, 0, 5, 3, 1, 4):
+            tape[i][0].backward(torch.randn(tape[i][0].shape, generator=g).to(torch.bfloat16))
+        return [_bits(t) for y, a in tape for t in (y, a.grad)], _launches[1].calls
+    (want, calls), (got, got_calls) = run("0", False), run("1", True)
+    assert all(torch.equal(p, q) for p, q in zip(want, got)) and calls == got_calls
+    # a carrier beside other ids, or handed to a new call as its sizes, gives nothing away
+    t = grouping_tables(s0, e0, N1, K, sum(s0), CPU)
+    assert grouping_found(t, e0, CPU) is t and grouping_found(t, e0[::-1], CPU) is None and grouping_found(t, torch.tensor(e0), CPU) is None
+    assert grouping_tables(t, e0[::-1], N1, K, sum(s0), CPU) is None is grouping_tables(t, e0, N1, K, sum(s0), CPU)
+    assert type(t) is not list and t == s0
+
+
 def test_ids_counts_and_starts_and_what_is_kept(monkeypatch):
     monkeypatch.setenv("GNF4_ONE_UPLOAD", "1")
     for sizes, ids in GROUPINGS[:4]:
@@ -193,7 +245,7 @@ def test_a_table_never_serves_another_grouping(monkeypatch, _launches):
         assert t is not first and t.ids.tolist() == e and t.sizes64.tolist() == s
     G._GROUPING[0] = first
     sizes[0], ids[0] = 4, 6                              # the caller's own lists change after the call
-    assert grouping_found(sizes, ids, CPU) is None and first.sizes == [3, 40, 2] and first.ids.tolist() == [5, 0, 7]
+    assert grouping_found(sizes, ids, CPU) is None and first == [3, 40, 2] and first.expert_ids == [5, 0, 7] and first.ids.tolist() == [5, 0, 7]
     monkeypatch.setattr(G, "_grouping_context", lambda device: "another stream")
     assert grouping_found([3, 40, 2], [5, 0, 7], CPU) is None
     assert grouping_tables([3, 40, 2], [5, 0, 7], N1, K, 45, CPU) is not first

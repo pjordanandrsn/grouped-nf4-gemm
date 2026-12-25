@@ -875,11 +875,13 @@ def _tile_table(sizes, block_m: int):
     return np.cumsum(rows) - rows, rows, np.repeat(np.arange(len(sizes)), n)
 
 
-class GroupingTables:
-    """One grouping on the device, all of it views into one upload. ``forward`` is the tile table at ``block_m`` and ``backward`` the one
-    at ``config[0]`` (``(row0, rows, group)`` each), ``ids`` the expert ids as int32, ``ids64`` / ``sizes64`` the ids and row counts as
-    int64, ``starts`` the groups' first rows and the total. Read only, like every table here."""
-    __slots__ = ("sizes", "expert_ids", "context", "block_m", "config", "forward", "backward", "ids", "ids64", "sizes64", "starts")
+class GroupingTables(list):
+    """One call's group sizes -- it IS that list -- with the grouping on the device, all of it views into one upload. ``forward`` is the
+    tile table at ``block_m`` and ``backward`` the one at ``config[0]`` (``(row0, rows, group)`` each), ``ids`` the expert ids as int32,
+    ``ids64`` / ``sizes64`` the ids and row counts as int64, ``starts`` the groups' first rows and the total. Read only, like every table
+    here. A list, so that an autograd node carries it in the ``ctx.sizes`` it has anyway: experts4bit-qlora's ``engines/down_skip.py`` runs
+    the node's backward with a context of its own and refuses a node that needs a field it does not know."""
+    __slots__ = ("expert_ids", "context", "block_m", "config", "forward", "backward", "ids", "ids64", "sizes64", "starts")
 
 
 _GROUPING: list = [None]        # the last grouping: gate_up's is down's, and the adapters'
@@ -895,10 +897,15 @@ def _grouping_context(device):
 
 
 def grouping_found(sizes, expert_ids, device):
-    """The last :class:`GroupingTables` if it holds exactly these host lists for this device and stream, else None."""
+    """The :class:`GroupingTables` a call's forward left in ``sizes`` if they are for these ids, or the last one if it holds exactly these
+    host lists for this device and stream (a checkpoint's recompute has just made it), else None."""
+    if type(expert_ids) is not list:
+        return None
+    if type(sizes) is GroupingTables:
+        return sizes if sizes.expert_ids == expert_ids else None
     last = _GROUPING[0]
-    if (last is None or not _one_upload_enabled() or last.sizes != sizes or last.expert_ids != expert_ids
-            or last.context != _grouping_context(device)):
+    if (last is None or not _one_upload_enabled() or type(sizes) is not list
+            or last != sizes or last.expert_ids != expert_ids or last.context != _grouping_context(device)):
         return None
     return last
 
@@ -912,7 +919,7 @@ def grouping_tables(sizes, expert_ids, N: int, K: int, rows: int, device):
     context, last, counts = _grouping_context(device), _GROUPING[0], None
     served = (context is not None and type(sizes) is list and type(expert_ids) is list and len(sizes) == len(expert_ids)
               and (device.type != "cuda" or (_pinned_ring_enabled() and _host_reuse_enabled())))
-    same = served and last is not None and last.context == context and last.sizes == sizes and last.expert_ids == expert_ids
+    same = served and last is not None and last.context == context and last == sizes and last.expert_ids == expert_ids
     if served and not same:
         served = (set(map(type, sizes)) == {int} and set(map(type, expert_ids)) == {int} and min(sizes) > 0 and max(sizes) > 1)
         counts = np.array(sizes, dtype=np.int64) if served else None
@@ -942,8 +949,8 @@ def grouping_tables(sizes, expert_ids, N: int, K: int, rows: int, device):
         ONE_UPLOAD_STATS["not_served"] += 1
         return None
     views = sent.split(lens)[::2]
-    out = GroupingTables()
-    out.sizes, out.expert_ids, out.context, out.block_m, out.config = list(sizes), list(expert_ids), context, block_m, config
+    out = GroupingTables(sizes)
+    out.expert_ids, out.context, out.block_m, out.config = list(expert_ids), context, block_m, config
     out.ids64, out.sizes64, out.ids, out.starts = views[0].view(torch.int64), views[1].view(torch.int64), views[2], views[3]
     out.forward, out.backward = views[4:7], views[-3:]
     ONE_UPLOAD_STATS["built"] += 1
