@@ -4,31 +4,93 @@
 
 Changes merged since the last release are one file each in [`changelog.d/`](changelog.d/); the release moves them into its section here. To add an entry, add `changelog.d/<pr-or-slug>.md`; never edit this section by hand.
 
-## 0.54.0 — 2026-12-24 — a lighter adapter loop, and 64-row forward tiles on the RTX 5090
+## 0.54.0 — 2026-12-25 — fused training on the RTX 5090, Triton 3.8 and 3.9, and second gradients
 
-**0.54.0.** Two things that slowed fused NF4 training on an RTX 5090 are gone, without a setting: an adapter call too big to pad no longer copies its whole block for every expert, and the forward no longer cuts tiles too tall for that card. In both tests the loss was the same number. Upgrade if you train there, train GPT-OSS through the fused path, or give the CPU kernels `threads=` in a process that also uses PyTorch. Otherwise there is nothing to do. experts4bit-qlora's floor stays at 0.43.0.
-
-**Coming from 0.52.0:** 0.53.0 was tagged but never published on PyPI or as a GitHub release. Its section below is new to you too. One change there can stop code that ran: `fused_grouped_lora` raises when it gets only one of `lora_A` and `lora_B`.
-
-**With experts4bit-qlora 0.60.0 or older:** its option `E4B_DOWN_SKIP=1` (off by default) does not recognise this kernel and leaves the step as it is without the option: the training is right, the option's small memory saving is gone.
-
-**With Triton 3.8 or 3.9** (what a fresh install gets): the shortcut for launching the training kernels is off, because it covers Triton 3.4, 3.6 and 3.7. The results are the same and a step takes a little longer. #633 is to add both, once its tests have passed on a card.
+**0.54.0.** Faster fused NF4 training on an RTX 5090 without a setting, the launch shortcut on the Triton that a fresh install brings, and an error or the right number where second gradients were silently wrong. Upgrade if you train through the fused path, or give the CPU kernels `threads=` in a process that also uses PyTorch. Otherwise there is nothing to do. experts4bit-qlora's floor stays at 0.43.0.
 
 **What changes without a setting**
 
 | Change | Whom it reaches | What was measured | The old way back |
 |---|---|---|---|
-| The adapters' per-expert loop copies each row once (#623) | adapter calls whose padded block would pass `NF4_QLORA_PAD_BYTES_LIMIT` (2 GiB), on any card | one RTX 5090, a pooled Qwen3-30B-A3B step: 0.456 of the time at 4,096 tokens a micro-batch, 0.752 at 2,048 | no setting; the bits are the same but for the cases its entry names. `create_graph=True` now raises there, and the message says what to set |
+| The adapters' per-expert loop copies each row once (#623) | adapter calls whose padded block would pass `NF4_QLORA_PAD_BYTES_LIMIT` (2 GiB), on any card | one RTX 5090, a pooled Qwen3-30B-A3B step: 0.456 of the time at 4,096 tokens a micro-batch, 0.752 at 2,048 | no setting; the bits are the same but for the cases its entry names |
 | Forward tiles of at most 64 rows (#627) | the RTX 5090, at Qwen3-30B-A3B's two expert shapes and 12,288 to 65,536 routed rows | one RTX 5090, a Qwen3-30B-A3B step: 0.958 (bf16 adapters) and 0.971 (fp32) at 4,096 tokens, 0.921 and 0.936 at 2,048 | `GNF4_PREFILL_TILE_MAX=128` |
+| Padded blocks written once, a grouping's tables sent once (#639) | the RTX 5090, fused training | no speed claimed for the two; same bytes | `NF4_QLORA_ONE_WRITE=0`, `GNF4_ONE_UPLOAD=0` |
+| The launch shortcut on Triton 3.8 and 3.9 (#633) | torch 2.14 to 2.16, any NVIDIA card | no speed claimed: the same results, less host time for each launch | `GNF4_TRITON_PREBIND=0` |
 | GPT-OSS's fused training copies each expert's adapter once (#612) | `ExpertsMxfp4LoRA(mode="fused")` | no time and no peak; the result is the same to rounding | no setting |
 | `threads=` no longer changes PyTorch's thread count (#624) | the grouped CPU kernels | no speed; no output byte changes | no setting |
 | Half an adapter pair raises (0.53.0) | `fused_grouped_lora` | | give both matrices or neither |
 
 - **The times are for forward and backward, without the optimizer update,** on one RTX 5090 each. No other card was timed.
-- **Don't multiply the two gains.** The 64-row times were taken with the old loop, and no step was timed with both changes.
+- **Don't multiply the gains.** The 64-row times were taken with the old loop.
 - **Pooling is still not the faster choice.** On those rows, one micro-batch at a time was faster than the pooled step with the new loop.
 
+**Fixed: wrong second gradients, without an error or a warning (#640).** Only code that asks for a gradient of a gradient (`create_graph=True`) is affected. Ordinary training never does.
+
+| Since | Where | Now |
+|---|---|---|
+| 0.10.0 | the compiled backward of fused training, with adapters; on by default | an error that names the way out (#641) |
+| 0.36.0 | `NF4_QLORA_COMPACT_DELTA=1`, off by default | the right numbers (#639) |
+
+The second one comes on by itself with experts4bit-qlora's `keep_layers_under_gb`, from its 0.61.0 on. The per-expert loop raises for `create_graph=True` too, and says what to set.
+
+**Coming from 0.52.0:** 0.53.0 was tagged but never published on PyPI or as a GitHub release. Its section below is new to you too. One change there can stop code that ran: `fused_grouped_lora` raises when it gets only one of `lora_A` and `lora_B`.
+
+**With experts4bit-qlora 0.60.0 or older:** its option `E4B_DOWN_SKIP=1` (off by default) does not recognise this kernel and leaves the step as it is without the option: the training is right, the option's small memory saving is gone.
+
+**With torch 2.9:** it brings Triton 3.5, which the launch shortcut does not cover. The import says so once; the results are the same.
+
 **New and off by default:** `ExpertRowOrder` and `frozen_expert_ids` for a reordered frozen base (0.53.0). `NF4_QLORA_BUCKET_ADMISSION=1` and `GNF4_DGRAD_TILE_RULE=cost` are experiments: each failed a registered bar and stays off.
+
+### The launch shortcut also covers Triton 3.8 and 3.9, and an unknown Triton is named once
+
+The training kernels skip Triton's per-call argument binding, but only on Triton releases whose launch code was read. That list stopped at 3.7, so an install with a newer Triton (3.8 beside
+torch 2.14, 3.9 beside torch 2.15 and 2.16) ran without the shortcut and without a word: the same results, more host time for each launch.
+
+- 3.8 and 3.9 are on the list. 3.8 launches as 3.7 does; 3.9 adds one compile setting (`fpsan_homomorphic_casts`) to every launch, and the shortcut's key now carries it.
+- A Triton that is not on the list gets one warning when the kernels are imported. That includes 3.5, which torch 2.9 installs. `GNF4_TRITON_PREBIND=0` turns the shortcut off, and the
+  warning with it.
+- Tested without a card under Triton 3.4.0, 3.8.0 and 3.9.0: for all four training kernels both ways hand the launcher the same compiled kernel, grid, stream and arguments.
+- Tested on an RTX 5090 with Triton 3.8.0 beside torch 2.14.1 and 3.9.0 beside torch 2.15.0: all 29 tests of the shortcut passed under each, none skipped, with outputs
+  exactly equal in value to those of Triton's own launch. No speed is claimed: no training step was timed, and a sequence of launches that waits on the card ran no faster with the shortcut.
+
+### Second gradients through fused training are refused where they were wrong
+
+With `create_graph=True` the compiled backward of the frozen projection (routes `fused` and `decoded`, the default since v0.10.0) was missing from the second gradient. With adapters
+nothing said so (#640). It now raises, and the message names `dgrad_kernel=False`, whose per-expert loop gives the right one for this part. **Ordinary training is not touched**: it never asks for a second
+gradient, and no gradient changes.
+
+- The projection raises only where something would be lost: a loss that is linear in its output still runs.
+- The LoRA delta's compact buckets and the device-routes prototype (`GNF4_DEVICE_ROUTES=1`) refuse every `create_graph=True`. The buckets raised before as well; the message now names `NF4_QLORA_COMPACT_BUCKETS=0`.
+- In a whole experts4bit-qlora model, call `disable_fast_train(model)` instead, with eager attention and, if layers are checkpointed, `use_reentrant=False`.
+- Tested on a CPU, with stand-ins for the compiled kernels (`kernel/test_nf4_qlora_grad.py`, `kernel/test_device_routes.py`). Not run on a card; the routes `dense` and `grouped_mm` need one and are untested here.
+
+### On the RTX 5090 the compact LoRA delta writes its padded blocks once (`NF4_QLORA_ONE_WRITE`, default)
+
+With `NF4_QLORA_COMPACT_DELTA=1` the padded delta filled each block with zeros and then copied the real rows in. With `NF4_QLORA_ONE_WRITE=1` one PyTorch operation writes every slot once: three launches fewer a forward and backward.
+`2` also takes the real rows out by the groups' start positions, so the row index is not built: at least eleven launches fewer for each new grouping, and for a moment one more buffer of the real rows.
+The default, `auto`, is `2` on the RTX 5090 and off on every other card and where torch lacks the operation. It acts only where the compact form is on (`NF4_QLORA_COMPACT_DELTA=1`). experts4bit-qlora from 0.61.0 turns that on by itself in the layers that `keep_layers_under_gb` keeps; its own documentation says when it does so in the recomputed ones. `0` is the way back. `ONE_WRITE_STATS["auto"]` counts the calls the default served. Output and gradients have the same bytes (`kernel/test_one_write.py`). Change the setting between steps only.
+No speed is claimed for this setting or for `GNF4_ONE_UPLOAD`. An unregistered look on one RTX 5090 chose the two defaults. The registered test (experts4bit-qlora lane KBR) runs the whole training step with both on by default, among other changes, and does not say what they are worth alone.
+
+### `GNF4_ONE_UPLOAD`: one grouping's tables in one upload (on by default on the RTX 5090)
+
+The fused training projection walked its groups in Python once for the forward's tile table and once for the backward's, and sent tables, expert ids and row counts in five uploads. With `GNF4_ONE_UPLOAD=1` array operations build all of it, one upload sends it, and the backward keeps what its forward made.
+Every launch gets the same arguments, and output and gradients have the same bytes (`kernel/test_one_upload.py`).
+The default, `auto`, is on for the RTX 5090, and off while experts4bit-qlora's `E4B_BACKWARD_INDEX_CACHE` runs (offloaded experts): a recompute would send again what that cache keeps. `0` is the way back. `ONE_UPLOAD_STATS` counts the groupings built, found again and not served (an empty expert, for one), and the backwards that read their tables. Its `auto` counts the calls the default switched on, served or not.
+`gemm_4bit_grouped` takes a prebuilt table as `tiles=`, as `dgrad_4bit_grouped` does.
+No speed is claimed: see `NF4_QLORA_ONE_WRITE`.
+
+### The compact LoRA delta gives the right second gradients
+
+With `NF4_QLORA_COMPACT_DELTA=1` (off by default), `create_graph=True` gave right first gradients and wrong second ones, without an error (#640; since v0.36.0): the node treated a saved product as a constant. It now makes that product again in this case. First gradients and ordinary training keep their bytes (`kernel/test_one_write.py`).
+
+experts4bit-qlora from 0.61.0 turns the compact form on by itself with `keep_layers_under_gb`. With an older grouped-nf4-gemm the second gradients are wrong there without any variable set.
+
+### On the RTX 5090 the fused forward cuts tiles of at most 64 rows (default)
+
+A Qwen3-30B-A3B training step (forward and backward, without the optimizer update) takes 0.958 (bf16 adapters) and 0.971 (fp32) of the time at 4,096 tokens, and 0.921 and 0.936 at 2,048 (lane TRS, #625, `bench/real-tiles/RESULTS-trs.md`, `gnf4.kernel.prefill-tile-cap.step.5090.2026-12-24`). The output keeps every bit.
+
+- **Where:** compute capability 12.0 with 170 SMs, this model's two expert shapes, 12,288 to 65,536 routed rows. At 1,536 and 8,192 tokens it rests on lane FTH's stand-in layers. Everything else keeps tiles of up to 128 rows.
+- **Way back:** `GNF4_PREFILL_TILE_MAX=128`. Unset now means `auto`; a number holds on every card, as before.
 
 ### The LoRA delta's per-expert loop no longer copies the whole block for every expert
 
@@ -44,25 +106,18 @@ The backward's peak on a CPU falls from 116.7 to 60.8 MiB with bf16 adapters and
   the backward by rows x rank values. Transposed views (of the adapters or of `a_cat`) and widths of 1 can differ in the last bit.
 - The old body stays as `_lora_delta_loop_reference`: the tests' oracle, what a tensor `scaling` still runs, and the loop arm of lane BEX's kit.
 
-### On the RTX 5090 the fused forward cuts tiles of at most 64 rows (default)
-
-A Qwen3-30B-A3B training step (forward and backward, without the optimizer update) takes 0.958 (bf16 adapters) and 0.971 (fp32) of the time at 4,096 tokens, and 0.921 and 0.936 at 2,048 (lane TRS, #625, `bench/real-tiles/RESULTS-trs.md`, `gnf4.kernel.prefill-tile-cap.step.5090.2026-12-24`). The output keeps every bit.
-
-- **Where:** compute capability 12.0 with 170 SMs, this model's two expert shapes, 12,288 to 65,536 routed rows. At 1,536 and 8,192 tokens it rests on lane FTH's stand-in layers. Everything else keeps tiles of up to 128 rows.
-- **Way back:** `GNF4_PREFILL_TILE_MAX=128`. Unset now means `auto`; a number holds on every card, as before.
-
 ### Lane TRS: 64-row tiles make a real Qwen3-30B-A3B training step faster on an RTX 5090 (bench only; no default changes)
 
 With `GNF4_PREFILL_TILE_MAX=64` a training step took 0.958 (bf16 adapters) and 0.971 (fp32) of the shipped one's time at 4,096 tokens, and 0.921 and 0.936 at 2,048, on new rows. The loss was the same number, and the peak rose by at most
 9 KiB. All four registered bars HELD (#625, `bench/real-tiles/RESULTS-trs.md`). The kernels ran the loop from before #623.
 
-- **It licenses one proposal,** 64 rows as the default on the RTX 5090 only. That is the entry above.
+- **It licenses one proposal,** 64 rows as the default on the RTX 5090 only. The switch stays unset until then.
 - **It took a second box.** The first one's driver made the clock rule refuse its times. They are on the page and count for nothing.
 - `bench/real-tiles/` holds the plan, the box kit and the receipts. The backward rule `GNF4_DGRAD_TILE_RULE=cost` is not in this lane: lane DTH's failed bar for it stays failed.
 
 ### `GNF4_PREFILL_TILE_MAX`: a cap on the forward's tile height, for the RTX 5090 (opt-in; no default changes)
 
-This entry brought the setting alone; the RTX 5090's default came after it (above). The fused forward takes tiles of up to 128 rows. With `GNF4_PREFILL_TILE_MAX=64` the `cost` rule loses its tallest choice; 128 changes nothing. In July 2026's sweep a
+The fused forward takes tiles of up to 128 rows. With `GNF4_PREFILL_TILE_MAX=64` the `cost` rule loses its tallest choice; 128, the default, changes nothing. In July 2026's sweep a
 128-row tile costs an RTX 5090 1.9 to 2.1 times a 64-row one, a B200 or H200 only 1.1 to 1.4 times, so a cap can only ever be right for some cards.
 Lane FTH read it on one RTX 5090 (`bench/fwd-tiles/RESULTS-fth.md`), on a synthetic stack of layers and not a training step. The forward's output kept every bit. Capped at 64 rows, a step took
 0.931 to 0.977 of the shipped time with bf16 adapters and 0.945 to 0.981 with fp32 ones, at 1,536 to 8,192 tokens; every registered bar held. With the cost of a new routing in both arms, fp32 reads up to 0.985.
@@ -123,7 +178,7 @@ per-expert loop at a nonzero adapter B. No step time or peak was measured.
 `kernel/lora_delta_segmented_ref.py` states what a segmented delta must compute, forward and backward: one expert's rows are one
 segment, no row is padded, and an expert's gradient may be summed from tiles (#595, #598). It is not in the wheel and no path calls it.
 
-On small-integer inputs, where every sum is exact, it equals the compact bucketed path and GPT-OSS's former per-row gather bit for bit
+On small-integer inputs, where every sum is exact, it equals the compact bucketed path and GPT-OSS's former per-row gather exactly in value
 at ranks 2, 4 and 8, on Zipf-skewed, single-hot-expert, singleton and empty occupancies. On random floats both stay within the
 rounding bound of their own sums against fp64. CPU only; no speed is claimed.
 
@@ -138,7 +193,7 @@ loop because of a block it would not have built.
   the call is under the bucket gate, when a path is forced, or when `NF4_QLORA_PAD_WASTE_LIMIT` refuses it.
 - **Record.** `BUCKET_ADMISSION_STATS`: `byte_refused` counts every such call with the flag on or off, `admitted` and `too_big` split
   them with it on. `LORA_PAD_WASTE["last_bytes_bucketed"]` is the size used.
-- **Tested** (#609). The admitted call is the bucketed delta byte for byte, and equals the loop to the existing tests' bound, on a CPU and on
+- **Tested** (#609). The admitted call's values are exactly the bucketed delta's, and it equals the loop to the existing tests' bound, on a CPU and on
   an RTX 5090.
 - **The A/B ran** on one RTX 5090, Qwen3-30B-A3B, registered before the run (lane BKA, `bench/bucket-admission/RESULTS-bka.md`). Packed steps
   took 0.908 (bf16 adapters) and 0.901 (fp32) of their time and no peak rose. The gradients' cosine against the per-expert loop fell to 0.9982,

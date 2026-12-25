@@ -56,6 +56,23 @@ def _run(fn, x, A, B, gout):
     return [out.detach()] + [t.grad for t in leaves]
 
 
+@pytest.mark.parametrize("part", ["frozen", "delta"])
+def test_a_second_gradient_is_refused(monkeypatch, part):
+    """#640: the frozen kernel writes outside autograd, and the delta saves a product that autograd takes for a constant."""
+    counts = [5, 0, 3]
+    x, A, B, _ = _case(counts, 4, torch.float32)
+    x, A, B = (t.requires_grad_() for t in (x, A, B))
+    routes = device_routes(_ids(counts), len(counts))
+    monkeypatch.setattr(nf4_device_routes, "gemm_4bit_grouped_captured", lambda a, *_, **__: a.detach().clone())
+    monkeypatch.setattr(nf4_device_routes, "dgrad_4bit_grouped", lambda g, *_, **__: g.detach().clone())
+    monkeypatch.setattr(nf4_device_routes, "dgrad_eligible", lambda *_: None)
+    packed = torch.zeros(len(counts), 4, 4, dtype=torch.uint8)
+    out = lora_delta_device(x, A, B, routes) if part == "delta" else fused_grouped_lora_device(x, packed, packed, routes)
+    torch.autograd.grad((out ** 2).sum(), x, retain_graph=True)                # training: as before
+    with pytest.raises(RuntimeError, match="not supported by the device routes.*dgrad_kernel=False"):
+        torch.autograd.grad((out ** 2).sum(), x, create_graph=True)
+
+
 @pytest.mark.parametrize("counts", COUNTS)
 @pytest.mark.parametrize("r", [2, 4, 8, 16])
 @pytest.mark.parametrize("dtype,tol", [(torch.float32, 2e-6), (torch.bfloat16, 1e-2)])

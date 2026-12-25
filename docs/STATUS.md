@@ -1,6 +1,6 @@
 # Status — what this kernel does, what changed, what is open
 
-**As of 2026-12-24, `grouped-nf4-gemm` version 0.54.0.** This page states the current position in each area, with
+**As of 2026-12-25, `grouped-nf4-gemm` version 0.54.0.** This page states the current position in each area, with
 the claim id behind each number; [`docs/claims.json`](claims.json) holds every claim's full text and evidence. The
 dated narrative behind these positions, with the readings they replaced and why, is
 [`STATUS-RECORD.md`](STATUS-RECORD.md).
@@ -138,7 +138,8 @@ Each default moved after a registered read; most reads are experts4bit-qlora's, 
 | programmatic dependent launch, at most 8 rows | decode kernels | `GNF4_PDL=0`; `GNF4_PDL_MAX_ROWS=0` lifts the cap | `e4b.serve.p113.gnf4-pdl-capped.qwen3-int4.5090.2026-10-04` |
 | int4-b32 split-K planned from N alone on every part | `int4_b32._plan` | none (a constant, `SPLITK_R_TERM_MAX_SMS`) | `gnf4.kernel.k30-splitk-r-term.l4.2026-10-05`, `gnf4.kernel.k32-splitk-r-term.a4000.2026-10-05` |
 | grouped_mm on sm_90; dense off sm_90 at ≤ 16 present experts | training GEMMs | `GNF4_TRAIN_GEMM=fused` | `e4b.train.h2h.unsloth.qwen3.h100.2026-10-04.route-v2`, `e4b.train.dense-route.mixtral.5090.2026-10-04` |
-| prebound Triton launches | training GEMMs | `GNF4_TRITON_PREBIND=0` | `e4b.train.prebind.qwen3.5090.2026-10-05` |
+| prebound Triton launches; since 0.54.0 on Triton 3.8 and 3.9 too | training GEMMs | `GNF4_TRITON_PREBIND=0` | `e4b.train.prebind.qwen3.5090.2026-10-05` (Triton 3.4). On 3.8 and 3.9 the results are the same; no step was timed there |
+| a grouping's tables sent to the card once, and compact padded blocks written once, on the RTX 5090 | fused training | `GNF4_ONE_UPLOAD=0`, `NF4_QLORA_ONE_WRITE=0` | same bytes, no speed claimed. In experts4bit-qlora's lane KBR ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/kbr/RESULTS-kbr.md)) the first acted in both arms and the second only in the faster one, among other changes; it does not say what either is worth |
 | one grouping per MoE layer pass | grouping | `GNF4_HOST_REUSE=0` | `e4b.train.host-reuse.qwen3.5090.2026-10-04` |
 | pinned index ring outside capture | index transfers | `GNF4_PINNED_RING=0` | `e4b.train.host-syncs.qwen3.5090.2026-10-03` |
 | prefill M-tile height from the group sizes | NF4 prefill | `GNF4_PREFILL_TILE_RULE=max` | `e4b.train.prefill-tile-rule.qwen3.5090.2026-10-03` |
