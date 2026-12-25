@@ -116,6 +116,7 @@ def test_every_launch_gets_the_same_and_so_do_the_adapters(monkeypatch, _launche
     assert not any(torch.isnan(t.view(torch.bfloat16)).any() for t in new[0] if t.dtype == torch.int16), "a row no tile covered"
     n = sum(min(sizes) > 0 for sizes, _ in GROUPINGS) if forward == "1" else 0
     assert (ONE_UPLOAD_STATS["built"] - built["built"], ONE_UPLOAD_STATS["found"] - built["found"]) == (n, n), "one build a grouping"
+    assert ONE_UPLOAD_STATS["backward"] - built["backward"] == 2 * n, "every backward reads what its own forward left, whatever the switch says by then"
 
 
 @pytest.mark.parametrize("one_write", ["0", "2"])
@@ -176,15 +177,18 @@ def test_a_backward_run_with_a_context_of_its_own(monkeypatch, _launches):
     node, (sizes, ids), (packed, absmax) = nf4_qlora.FusedGroupedNf4, GROUPINGS[0], STACKS[1]
     assert set(re.findall(r"\bctx\.(\w+)", inspect.getsource(node.forward) + inspect.getsource(node.backward))) <= known
     grad_out, got = torch.randn(sum(sizes), N2, generator=torch.Generator().manual_seed(6)).to(torch.bfloat16), []
-    build = G.build_group_tiles
+    build, send = G.build_group_tiles, G.to_device_i32
     for v in "01":
         monkeypatch.setenv("GNF4_ONE_UPLOAD", v)
         _fresh()
         nf4_qlora.gemm_4bit_grouped_train(torch.zeros(sum(sizes), K, dtype=torch.bfloat16), *STACKS[0], sizes, ids)      # gate_up's recompute
-        monkeypatch.setattr(G, "build_group_tiles", build if v == "0" else None)                                       # calling None raises
+        if v == "1":                                         # neither tables nor ids are made or sent again
+            monkeypatch.setattr(G, "build_group_tiles", None)
+            monkeypatch.setattr(G, "to_device_i32", lambda seqs, dev: seqs if torch.is_tensor(seqs[0]) else None)
         for e in (ids, torch.tensor(ids, dtype=torch.int32), G.np.array(ids)):
             if v == "1" and e is not ids:                    # ids that are no list find nothing and take today's path
                 monkeypatch.setattr(G, "build_group_tiles", build)
+                monkeypatch.setattr(G, "to_device_i32", send)
             ctx = SimpleNamespace(needs_input_grad=(True,) + (False,) * 6, dgrad_kernel=True, route="fused", weights_fn=None, packed=packed, absmax=absmax,
                                   sizes=list(sizes), expert_ids=e)
             got.append(_bits(node.backward(ctx, grad_out)[0]))
@@ -211,11 +215,67 @@ def test_the_list_that_carries_the_tables(monkeypatch, _launches):
         return [_bits(t) for y, a in tape for t in (y, a.grad)], _launches[1].calls
     (want, calls), (got, got_calls) = run("0", False), run("1", True)
     assert all(torch.equal(p, q) for p, q in zip(want, got)) and calls == got_calls
-    # a carrier beside other ids, or handed to a new call as its sizes, gives nothing away
+    # a carrier beside other ids, on another stream, under capture, or handed to a new call as its sizes gives nothing away
     t = grouping_tables(s0, e0, N1, K, sum(s0), CPU)
     assert grouping_found(t, e0, CPU) is t and grouping_found(t, e0[::-1], CPU) is None and grouping_found(t, torch.tensor(e0), CPU) is None
     assert grouping_tables(t, e0[::-1], N1, K, sum(s0), CPU) is None is grouping_tables(t, e0, N1, K, sum(s0), CPU)
     assert type(t) is not list and t == s0
+    assert grouping_found(list(s0), list(e0), CPU) is t
+    monkeypatch.setenv("GNF4_ONE_UPLOAD", "0")
+    assert grouping_found(s0, e0, CPU) is None and grouping_found(t, e0, CPU) is t        # off: only what a call's own forward left
+    for context in ("another stream", None):
+        monkeypatch.setattr(G, "_grouping_context", lambda device, context=context: context)
+        assert grouping_found(t, e0, CPU) is None
+
+
+def test_the_height_is_asked_for_the_projection_at_hand(monkeypatch, _launches):
+    """The tile height may depend on the projection's rows, columns and expert rows (N) and on the card: gate_up and down can differ."""
+    asked = []
+
+    def cap(N, K_, rows, device):
+        asked.append((N, K_, rows, device))
+        return 128 if N == N1 else 32
+    monkeypatch.setattr(G, "_prefill_tile_auto", cap)
+    monkeypatch.setenv("GNF4_PREFILL_TILE_RULE", "cost")
+    old, want = _pass(monkeypatch, _launches, GROUPINGS, "0"), asked[:]
+    asked.clear()
+    _same(old, _pass(monkeypatch, _launches, GROUPINGS, "1"))
+    assert asked == want and {config["BLOCK_M"] for *_, config in old[1]} > {32}, "the two projections took different heights"
+
+
+def test_past_16_bits(monkeypatch):
+    """More rows than a 16-bit integer counts, through the block that is sent."""
+    monkeypatch.setenv("GNF4_ONE_UPLOAD", "1")
+    sizes, ids = [40000, 3, 70001], [2, 1, 70000]
+    t = grouping_tables(sizes, ids, N1, K, sum(sizes), CPU)
+    for got, block_m in ((t.forward, t.block_m), (t.backward, t.config[0])):
+        assert [c.tolist() for c in got] == [c.tolist() for c in build_group_tiles(sizes, block_m, "cpu")]
+    assert t.starts.tolist() == [0, 40000, 40003, 110004] and t.ids.tolist() == t.ids64.tolist() == ids and t.sizes64.tolist() == sizes
+
+
+@pytest.mark.parametrize("one_write", ["0", "1", "2"])
+def test_a_repeated_id_keeps_both_gradients(monkeypatch, _launches, one_write):
+    """Two groups of one expert: its adapter's gradient is the sum of both, also when the plan comes from the tables."""
+    monkeypatch.setenv("NF4_QLORA_COMPACT_DELTA", "1")
+    groupings, seen = [([33, 64, 65], [6, 6, 2])], []
+    old = _pass(monkeypatch, _launches, groupings, "0")
+    monkeypatch.setenv("NF4_QLORA_ONE_WRITE", one_write)
+    node = nf4_qlora._CompactPaddedDelta
+    monkeypatch.setattr(nf4_qlora, "_CompactPaddedDelta", SimpleNamespace(apply=lambda *a: (seen.append(a[-1]), node.apply(*a))[1]))
+    _same(old, _pass(monkeypatch, _launches, groupings, "1"))
+    assert seen == [False, False]
+
+
+@pytest.mark.parametrize("level", [1, 2])
+def test_the_plan_from_the_tables_is_the_plan_without(monkeypatch, level):
+    """Value by value, and whether the ids are distinct: only a card's call acts on that (it takes a gradient that keeps ONE of two equal ids)."""
+    monkeypatch.setenv("GNF4_ONE_UPLOAD", "1")
+    for (rows, ids), distinct in zip(GROUPINGS[:4], (True, False, True, True)):
+        t, ask = grouping_tables(rows, ids, N1, K, sum(rows), CPU), (rows, list(range(len(rows))), ids, ids, max(rows), level, CPU)
+        (e0, s0, d0), (e1, s1, d1) = nf4_qlora._one_write_plan(*ask), nf4_qlora._one_write_plan(*ask, t)
+        assert d0 is d1 is distinct and e0.dtype == e1.dtype and e0.tolist() == e1.tolist() == ids
+        assert s0.starts.dtype == s1.starts.dtype and s0.starts.tolist() == s1.starts.tolist()
+        assert (s0.flat is None and s1.flat is None) if level == 2 else (s0.flat.dtype == s1.flat.dtype and s0.flat.tolist() == s1.flat.tolist())
 
 
 def test_ids_counts_and_starts_and_what_is_kept(monkeypatch):
@@ -330,8 +390,10 @@ def test_a_table_needs_its_height_and_a_lower_tile_builds_its_own(monkeypatch, _
 
 
 @needs_card
-def test_on_a_card(monkeypatch):
-    """The compiled kernels: same bytes, one upload a grouping where there were five, no synchronisation."""
+@pytest.mark.parametrize("one_write", ["0", "1", "2"])
+def test_on_a_card(monkeypatch, one_write):
+    """The compiled kernels, with the adapters' blocks written either way and an id that repeats: same bytes as with both switches off, one
+    upload a grouping where there were five, no synchronisation."""
     monkeypatch.undo()
     for k, v in (("NF4_QLORA_LORA_PATH", "padded"), ("NF4_QLORA_COMPACT_DELTA", "1"), ("NF4_QLORA_SINGLE_LADDER", "0"), ("GNF4_TRAIN_GEMM", "fused")):
         monkeypatch.setenv(k, v)
@@ -340,6 +402,7 @@ def test_on_a_card(monkeypatch):
 
     def run(level, sync="default"):
         monkeypatch.setenv("GNF4_ONE_UPLOAD", level)
+        monkeypatch.setenv("NF4_QLORA_ONE_WRITE", one_write if level == "1" else "0")
         _fresh()
         g, tape = torch.Generator().manual_seed(9), []
         tensors = [[torch.randn(*s, generator=g).to(torch.bfloat16).cuda() for s in ((sum(sizes), K), (E, R, K), (E, N1, R), (E, R, K), (E, N2, R),
@@ -358,8 +421,9 @@ def test_on_a_card(monkeypatch):
         finally:
             torch.cuda.set_sync_debug_mode("default")
         return [_bits(t).cpu() for up, down, w in tape for t in (up[0], down[0], *(x.grad for x in w))], G._ring(CUDA0).staged - staged
-    old, sent_old = run("0")
+    (old, sent_old), before = run("0"), ONE_UPLOAD_STATS["backward"]
     run("1")                                              # compile, and warm the allocator
     new, sent_new = run("1", "error")
     assert all(torch.equal(p, q) for p, q in zip(old, new))
     assert sent_new == len(groupings) < sent_old
+    assert ONE_UPLOAD_STATS["backward"] - before == 2 * 2 * len(groupings), "both passes at 1, gate_up and down"

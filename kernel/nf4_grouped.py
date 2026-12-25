@@ -856,7 +856,10 @@ def build_group_tiles(sizes, block_m: int, device):
 # one grouping -- both tile tables, the expert ids, the row counts and the groups' starts -- is built with array operations and sent in
 # ONE upload, and a backward keeps what its forward made. Today that is five uploads and a Python walk per tile. The fused route only.
 # The upload goes through the pinned ring as every other: a slot is written again only after its copy has completed.
-ONE_UPLOAD_STATS = {"built": 0, "found": 0, "not_served": 0}
+# Leave it off where experts4bit-qlora's E4B_BACKWARD_INDEX_CACHE is on (its layer-major step with offloaded experts): that cache keeps a
+# forward's uploads for the recompute, while this keeps the last grouping only, so a recompute would send its tables again.
+# ONE_UPLOAD_STATS: each forward with the switch on counts as one of built / found / not_served, each backward that read its tables as backward.
+ONE_UPLOAD_STATS = {"built": 0, "found": 0, "not_served": 0, "backward": 0}
 
 
 def _one_upload_enabled() -> bool:
@@ -879,8 +882,10 @@ class GroupingTables(list):
     """One call's group sizes -- it IS that list -- with the grouping on the device, all of it views into one upload. ``forward`` is the
     tile table at ``block_m`` and ``backward`` the one at ``config[0]`` (``(row0, rows, group)`` each), ``ids`` the expert ids as int32,
     ``ids64`` / ``sizes64`` the ids and row counts as int64, ``starts`` the groups' first rows and the total. Read only, like every table
-    here. A list, so that an autograd node carries it in the ``ctx.sizes`` it has anyway: experts4bit-qlora's ``engines/down_skip.py`` runs
-    the node's backward with a context of its own and refuses a node that needs a field it does not know."""
+    here. The block, a few kB, stays on the device as long as the call's autograd node does: until nothing refers to its output or a loss
+    made from it. A private copy of the caller's list, and a list, so that an autograd node carries it in the ``ctx.sizes`` it has anyway:
+    experts4bit-qlora's ``engines/down_skip.py`` runs the node's backward with a context of its own and refuses a node that needs a field
+    it does not know."""
     __slots__ = ("expert_ids", "context", "block_m", "config", "forward", "backward", "ids", "ids64", "sizes64", "starts")
 
 
@@ -897,17 +902,17 @@ def _grouping_context(device):
 
 
 def grouping_found(sizes, expert_ids, device):
-    """The :class:`GroupingTables` a call's forward left in ``sizes`` if they are for these ids, or the last one if it holds exactly these
-    host lists for this device and stream (a checkpoint's recompute has just made it), else None."""
-    if type(expert_ids) is not list:
-        return None
+    """The :class:`GroupingTables` for these host lists on this device and stream, else None. A call's own forward left it in ``sizes``;
+    for plain lists it is the last one made, if that holds these very values (a checkpoint's recompute has just made it) and the switch is
+    on. Never under capture: a captured graph would read tables it does not own."""
     if type(sizes) is GroupingTables:
-        return sizes if sizes.expert_ids == expert_ids else None
-    last = _GROUPING[0]
-    if (last is None or not _one_upload_enabled() or type(sizes) is not list
-            or last != sizes or last.expert_ids != expert_ids or last.context != _grouping_context(device)):
-        return None
-    return last
+        found = sizes
+    else:
+        found = _GROUPING[0] if type(sizes) is list and _one_upload_enabled() else None
+        if found is None or found != sizes:
+            return None
+    ours = type(expert_ids) is list and found.expert_ids == expert_ids and found.context == _grouping_context(device)
+    return found if ours else None
 
 
 def grouping_tables(sizes, expert_ids, N: int, K: int, rows: int, device):

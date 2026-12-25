@@ -342,7 +342,7 @@ class FusedGroupedNf4(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, grad_out: torch.Tensor):
-        from nf4_grouped import dequant_ref, dgrad_4bit_grouped, dgrad_eligible, grouping_found
+        from nf4_grouped import dequant_ref, dgrad_4bit_grouped, dgrad_eligible, grouping_found, ONE_UPLOAD_STATS
 
         grad_a = None
         if ctx.needs_input_grad[0]:
@@ -399,6 +399,7 @@ class FusedGroupedNf4(torch.autograd.Function):
                     DGRAD_STATS["kernel"] += 1
                     t = grouping_found(ctx.sizes, ctx.expert_ids, grad_out.device)      # None with GNF4_ONE_UPLOAD off
                     if t is not None:
+                        ONE_UPLOAD_STATS["backward"] += 1
                         return (dgrad_4bit_grouped(grad_out, packed, absmax, ctx.sizes, t.ids, t.config, t.backward),) + (None,) * 6
                     return ((dgrad_4bit_grouped(grad_out, packed, absmax,
                                                 ctx.sizes, ctx.expert_ids),)
