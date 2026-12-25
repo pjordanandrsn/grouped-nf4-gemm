@@ -260,6 +260,16 @@ def _pad_buckets(rows):
     return order, buckets, pstart
 
 
+def _refuse_second_gradient(grad_out):
+    """The compiled kernels write the input gradient outside autograd. Under ``create_graph=True`` a second gradient through it would be
+    missing: silently, wherever another part (an adapter's delta) still carries a graph (#640). Only a ``grad_out`` that carries a graph
+    itself is refused; for any other the input gradient is a constant, and nothing is missing."""
+    if torch.is_grad_enabled() and grad_out.requires_grad:
+        raise RuntimeError(
+            "create_graph=True is not supported by the compiled backward of the frozen NF4 projection: second gradients would miss this part. "
+            "Pass dgrad_kernel=False for the per-expert loop, which supports it.")
+
+
 class FusedGroupedNf4(torch.autograd.Function):
     """Grouped NF4 forward through the fused kernel; recompute-decode backward.
 
@@ -383,6 +393,8 @@ class FusedGroupedNf4(torch.autograd.Function):
                     from nf4_route import dense_dgrad
                     DGRAD_STATS["dense"] += 1
                     return ((dense_dgrad(grad_out, packed, absmax, ctx.sizes, ctx.expert_ids),) + (None,) * 6)
+                if packed.device == grad_out.device:                       # the routes `decoded` and `fused`
+                    _refuse_second_gradient(grad_out)
                 if packed.device == grad_out.device and getattr(ctx, "route", "fused") == "decoded":
                     from nf4_route import decoded_dgrad
                     DGRAD_STATS["decoded"] += 1
@@ -874,6 +886,8 @@ class _CompactBucketedDelta(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, g):
+        if torch.is_grad_enabled():                                        # torch would raise below, without a way out
+            raise RuntimeError("create_graph=True is not supported by the LoRA delta's compact buckets: set NF4_QLORA_COMPACT_BUCKETS=0")
         a_cat, lora_A, lora_B, eid, flat, h = ctx.saved_tensors
         buckets, unique = ctx.buckets, ctx.unique
         if unique:

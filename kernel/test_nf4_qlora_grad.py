@@ -399,6 +399,75 @@ def test_dgrad_kernel_opt_in_falls_back_for_offload_staged_weights():
     assert rel == 0.0, f"offload fallback did not take the exact loop: rel {rel}"
 
 
+@pytest.mark.parametrize("route", ["fused", "decoded"])
+def test_a_second_gradient_is_refused_where_the_kernel_would_lose_it(monkeypatch, route):
+    """#640. The compiled kernels are stood in for by functions that write outside autograd, as those do; the rest is the shipped code."""
+    import nf4_grouped
+    import nf4_route
+    packed, absmax = _packed_stack()
+    a, sizes, eids = _grouped_inputs()
+
+    def by_group(x, B, am, sizes, ids, back):
+        with torch.no_grad():
+            w = [nf4_grouped.dequant_ref(B[e], am[e], N, K).to(x.dtype) for e in ids]
+            return torch.cat([p @ (m if back else m.T) for p, m in zip(x.split(list(sizes)), w)])
+    for module, forward, backward in ((nf4_grouped, "gemm_4bit_grouped", "dgrad_4bit_grouped"), (nf4_route, "decoded_forward", "decoded_dgrad")):
+        monkeypatch.setattr(module, forward, lambda x, *rest: by_group(x, *rest, False))
+        monkeypatch.setattr(module, backward, lambda g, *rest: by_group(g, *rest, True))
+    monkeypatch.setattr(nf4_grouped, "dgrad_eligible", lambda *_: None)
+    monkeypatch.setattr(nf4_route, "train_gemm_route", lambda *_: route)
+    monkeypatch.setenv("NF4_QLORA_LORA_PATH", "padded")
+    leaves = [t.requires_grad_() for t in (a, torch.randn(E, R, K) * 0.05, torch.randn(E, N, R) * 0.05)]
+
+    def gradients(loss, graph, **kw):
+        out = fused_grouped_lora(leaves[0], packed, absmax, sizes, eids, leaves[1], leaves[2], **kw)
+        return torch.autograd.grad(loss(out), leaves, create_graph=graph)
+
+    def square(y):
+        return (y ** 2).sum()
+    with pytest.raises(RuntimeError, match="create_graph=True is not supported by the compiled backward.*dgrad_kernel=False"):
+        gradients(square, True)
+    plain = gradients(square, False)                                   # training: as before
+    weights = torch.randn(sum(sizes), N)
+    linear = gradients(lambda y: (y * weights).sum(), True)            # its gradient carries no graph, so the kernel loses nothing
+    assert torch.equal(linear[0], gradients(lambda y: (y * weights).sum(), False)[0])
+    out = fused_grouped_lora(leaves[0], packed, absmax, sizes, eids, leaves[1], leaves[2])
+    given = torch.autograd.grad(out, leaves, weights.clone().requires_grad_())     # carries a graph, but no second gradient is asked for
+    assert torch.equal(given[0], linear[0])
+
+    # the way out that the message names, against autograd's own two passes
+    first = gradients(square, True, dgrad_kernel=False)
+    got = torch.autograd.grad(sum((t ** 2).sum() for t in first), leaves)
+    parts, row = [], 0
+    for n, e in zip(sizes, eids):
+        x = leaves[0][row:row + n]
+        parts.append(x @ nf4_grouped.dequant_ref(packed[e], absmax[e], N, K).T + x @ leaves[1][e].T @ leaves[2][e].T)
+        row += n
+    want_first = torch.autograd.grad(square(torch.cat(parts)), leaves, create_graph=True)
+    want = torch.autograd.grad(sum((t ** 2).sum() for t in want_first), leaves)
+    for x, y in zip((*plain, *first, *got), (*want_first, *want_first, *want)):
+        torch.testing.assert_close(x, y, rtol=1e-4, atol=1e-4 * float(y.detach().abs().max()))
+
+
+def test_compact_buckets_name_the_way_out_of_a_second_gradient(monkeypatch):
+    """#640: they raised before as well, but with torch's words about ``out=``."""
+    monkeypatch.setenv("NF4_QLORA_LORA_PATH", "padded")
+    monkeypatch.setenv("NF4_QLORA_PAD_BUCKETS", "1")
+    monkeypatch.setenv("NF4_QLORA_SINGLE_LADDER", "0")
+    sizes, eids = [5, 2, 7], [2, 1, 3]
+    leaves = [torch.randn(s, dtype=torch.float64).requires_grad_() for s in ((14, K), (E, R, K), (E, N, R))]
+
+    def second(buckets, compact):
+        monkeypatch.setenv("NF4_QLORA_PAD_BUCKETS", buckets)
+        monkeypatch.setenv("NF4_QLORA_COMPACT_BUCKETS", compact)
+        first = torch.autograd.grad((lora_delta_grouped(*leaves, sizes, eids) ** 2).sum(), leaves, create_graph=True)
+        return torch.autograd.grad(sum((t ** 2).sum() for t in first), leaves)
+    with pytest.raises(RuntimeError, match="compact buckets: set NF4_QLORA_COMPACT_BUCKETS=0"):
+        second("1", "1")
+    for x, y in zip(second("1", "0"), second("0", "0")):
+        torch.testing.assert_close(x, y)
+
+
 @pytest.mark.skipif(not CUDA, reason="fused kernel is CUDA/Triton only")
 def test_dgrad_stats_name_the_backward_that_served_each_call(monkeypatch):
     """DGRAD_STATS counts the kernel, and every fall to the loop WITH its reason: an engagement census reads it to tell a run
