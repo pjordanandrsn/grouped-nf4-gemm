@@ -126,7 +126,7 @@ def _launches(name):
         x, y, packed, scales, lut = (torch.zeros(64, dtype=t)[shift:] for t in (torch.bfloat16, torch.bfloat16, torch.uint8, torch.float32, torch.float32))
         row0, rows, group, ids = (torch.zeros(8, dtype=torch.int32) for _ in range(4))
         out.append((grid, {"dequant": (packed, scales, ids, lut, x, n, k, wide, 1024, 64, 1, 4096, 1),
-                           "bf16": (x, y, x, row0, rows, group, n, k, 2048, wide, 1, 1, 768)}.get(
+                           "bf16": (x, y, x, row0, rows, group, shift * 42, n, k, 2048, wide, 1, 1, 768)}.get(
                                name, (x, packed, scales, y, lut, row0, rows, group, ids, k, n, wide, 1024, 64, 1)), dict(kw, num_warps=warps)))
     return fn, out
 
@@ -187,6 +187,21 @@ def test_both_launches_hand_triton_the_same(name):
         finally:
             for made in k.device_caches[63][0].values():
                 made.module = None                                       # nothing to unload when it is freed
+
+
+@pytest.mark.skipif(not SUPPORTED or type(NG._dgrad_nf4_grouped).__name__ != "JITFunction", reason="needs a supported Triton, compiled")
+def test_every_chunk_of_the_decoded_route_runs_one_compiled_kernel():
+    """A chunk's place in the tile table, on or off a 16-byte boundary, and its first group are nothing Triton compiles for."""
+    fn, ((grid, args, kw), *_) = _launches("bf16")
+    k, made = _own(fn), set()
+    with _stand_in(lambda a: made.add(a[4])):
+        try:
+            for at, first in ((0, 0), (4, 16), (1, 1), (3, 42), (2, 85)):
+                k[grid](*args[:3], *(t[at:] for t in args[3:6]), first, *args[7:], **kw)
+            assert len(made) == 1
+        finally:
+            for m in k.device_caches[63][0].values():
+                m.module = None
 
 
 def test_value_memo_answers_only_what_the_full_path_would_build():

@@ -19,12 +19,15 @@ nf4_qlora's grouped_mm LoRA path.
 """
 from __future__ import annotations
 
+import collections
 import os
 
+import numpy as np
 import torch
 
 from _triton_shim import prebind, prebind_requested, rocm_version, tl, triton
-from nf4_grouped import BLOCKSIZE, _host_reuse_enabled, _lists_of_ints_shape, _lut, _raw_stream_key, _ValueMemo, to_device_i32
+from nf4_grouped import (BLOCKSIZE, _host_reuse_enabled, _lists_of_ints_shape, _lut, _raw_stream_key, _tile_memo_key, _tile_table, _ValueMemo,
+                         grouping_found, grouping_tables, to_device_i32)
 
 #: GNF4_TRITON_PREBIND (on by default, =0 off, read at import): the dequant kernel launches without Triton's per-call argument binding, the device
 #: capability the route checks is read once per device, and one grouping's device plan is reused by value. Values identical.
@@ -143,6 +146,35 @@ def train_gemm_route(dev=None, n_groups=None) -> str:
     if r == "fused" and n_groups is not None and 0 < int(n_groups) <= DENSE_AUTO_MAX_GROUPS:
         return "dense"
     return r
+
+
+#: What ``GNF4_DECODED_FROM_ROWS=on`` asks for: mean rows per present group. The only gaining point experts4bit-qlora's RD1 read for
+#: Qwen3-30B-A3B's expert shapes (2,048 tokens at top-8 over 128 experts, one RTX 5090, per call). No training step was timed with it.
+DECODED_FROM_ROWS = 128
+
+
+def decoded_from_rows() -> int:
+    """``GNF4_DECODED_FROM_ROWS``, read per call: ``off`` (the default, also ``0`` and empty) is 0, ``on`` is
+    :data:`DECODED_FROM_ROWS`, and a whole number from 2 is itself. Anything else raises; ``1`` too, which would mean every call."""
+    v = os.environ.get("GNF4_DECODED_FROM_ROWS", "").strip().lower() or "off"
+    if v in ("off", "0"):
+        return 0
+    if v == "on":
+        return DECODED_FROM_ROWS
+    if not (v.isascii() and v.isdigit() and int(v) > 1):
+        raise ValueError(f"GNF4_DECODED_FROM_ROWS={v!r}: expected off | on | a whole number of rows from 2 (GNF4_TRAIN_GEMM=decoded takes every call)")
+    return int(v)
+
+
+def route_by_rows(route: str, n_groups: int, n_rows: int) -> str:
+    """:func:`train_gemm_route`'s answer, or ``decoded`` for a long call: with ``GNF4_DECODED_FROM_ROWS`` on, one that ``auto`` left to the
+    fused kernels and that carries at least that many rows per present group. The sizes alone decide, so a checkpoint's recompute takes its
+    first pass's route. An explicit ``GNF4_TRAIN_GEMM`` stands. The two routes round differently, so with the switch on a row's last bits
+    depend on how long its call was."""
+    least = decoded_from_rows()
+    if not least or route != "fused" or n_groups < 1 or n_rows < least * n_groups:
+        return route
+    return "decoded" if os.environ.get("GNF4_TRAIN_GEMM", "auto").strip().lower() == "auto" else route
 
 
 _CAPABILITY: dict = {}
@@ -332,6 +364,7 @@ def dense_dgrad(grad_out, B, absmax, sizes, expert_ids):
 # ---------------------------------------------------------------------------------------------------------------- the decoded route
 # GNF4_TRAIN_GEMM=decoded (opt-in; ``auto`` never takes it -- route_for). Per chunk of present groups: ONE dequant_groups launch
 # decodes every expert of the chunk to bf16, then ONE Triton grouped bf16 GEMM launch runs every group of the chunk -- forward
+# (GNF4_DECODED_FROM_ROWS takes this route for long calls only: route_by_rows.)
 # ``a_g @ W_g^T`` and dgrad ``grad_out_g @ W_g`` through the same kernel (W read by strides). A chunk's decode transient is
 # ``groups x N x K x 2`` bytes, at most GNF4_DECODED_MAX_BYTES (default 256 MiB) and at least one expert, so the chunk count is
 # ceil(groups / max(1, cap // (N*K*2))). Two launches per chunk whatever the number of groups -- against `dense`'s two per group
@@ -391,20 +424,22 @@ def decoded_tiles(n_rows: int, n_present: int) -> tuple:
     return DECODED_TILES_SMALL if n_rows < DECODED_ROWS_SPLIT * max(1, n_present) else DECODED_TILES_LARGE
 
 
-@triton.jit
-def _grouped_bf16_gemm_kernel(a_ptr, w_ptr, out_ptr, t_row0_ptr, t_rows_ptr, t_grp_ptr,
+# One compiled kernel for every chunk: where a chunk starts in the table and which group it starts at is not something to compile for.
+@triton.jit(do_not_specialize=["g_first"], do_not_specialize_on_alignment=["t_row0_ptr", "t_rows_ptr", "t_grp_ptr"])
+def _grouped_bf16_gemm_kernel(a_ptr, w_ptr, out_ptr, t_row0_ptr, t_rows_ptr, t_grp_ptr, g_first,
                               N_OUT, R, s_am, s_wg, s_wr, s_wj, s_om,
                               BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr, DOT_BF16: tl.constexpr):
     """``out[row0 + i, j] = sum_r a[row0 + i, r] * W[g, r, j]`` for one (M-tile, N-tile) of one group: bf16 operands into tl.dot,
     fp32 accumulation over BK slices of R, one bf16 rounding at the store. W is read by strides, so the same kernel is the
     forward (``W[g, r, j] = W_g[j, r]``, R = K) and the dgrad (``W[g, r, j] = W_g[r, j]``, R = N). One launch covers every group
-    of a chunk; ``a`` and ``out`` are row-major with unit column stride. ``DOT_BF16`` is off only under TRITON_INTERPRET=1, whose
+    of a chunk: rows and groups count over the whole call, and ``W`` starts at group ``g_first``, so one tile table serves every chunk of
+    every projection. ``a`` and ``out`` are row-major with unit column stride. ``DOT_BF16`` is off only under TRITON_INTERPRET=1, whose
     tl.dot does not take bf16 operands: there the same bf16 values enter as fp32 (as nf4_smallm's interpreter path does)."""
     pid_m = tl.program_id(0)
     pid_n = tl.program_id(1)
     row0 = tl.load(t_row0_ptr + pid_m)
     rows = tl.load(t_rows_ptr + pid_m)
-    g = tl.load(t_grp_ptr + pid_m).to(tl.int64)
+    g = tl.load(t_grp_ptr + pid_m).to(tl.int64) - g_first
     rm = tl.arange(0, BM)
     rn = pid_n * BN + tl.arange(0, BN)
     rk = tl.arange(0, BK)
@@ -429,41 +464,61 @@ def _grouped_bf16_gemm_kernel(a_ptr, w_ptr, out_ptr, t_row0_ptr, t_rows_ptr, t_g
 
 _grouped_bf16_gemm_launch = prebind(_grouped_bf16_gemm_kernel)
 
-_DEC_PLAN: dict = {}                                       # (sizes, N, K, BLOCK_M, cap, device) -> the chunk plan
-_DEC_PLAN_MAX = 64
+_DEC_TABLES: "collections.OrderedDict" = collections.OrderedDict()       # (sizes, BLOCK_M, device, stream), ids -> tile table and ids
+#: Groupings kept where GNF4_ONE_UPLOAD does not serve the call. A pass makes one a layer and its backward asks for all of them again, in
+#: reverse, so this has to hold a model's layers; the least recently used goes first. An entry is a few kB on the device.
+_DEC_TABLES_MAX = 256
+#: Tile tables the decoded route sent by itself, and those it found again. GNF4_ONE_UPLOAD's are in ``nf4_grouped.ONE_UPLOAD_STATS``.
+DEC_TABLE_STATS = {"built": 0, "found": 0}
 
 
-def _m_tiles(sizes, bm):
-    """``build_group_tiles``' expansion, relative to the first row of ``sizes``: (row0, rows, group) per M-tile."""
-    t_row0, t_rows, t_grp, row = [], [], [], 0
-    for g, m in enumerate(sizes):
-        left = m
-        while left > 0:
-            take = min(bm, left)
-            t_row0.append(row + (m - left))
-            t_rows.append(take)
-            t_grp.append(g)
-            left -= take
-        row += m
-    return t_row0, t_rows, t_grp
+def _m_tiles(sizes, bm: int) -> tuple:
+    """``build_group_tiles``' three columns for host ``sizes`` with at least one row, as lists; a group of no rows has no tile."""
+    counts = np.array(sizes, dtype=np.int64)
+    present = np.flatnonzero(counts)
+    row0, rows, group = _tile_table(counts[present], bm)
+    return row0.tolist(), rows.tolist(), present[group].tolist()
 
 
-def _decoded_plan(sz, N, K, bm, cap, dev):
-    """Per chunk ``(g0, g1, r0, r1, (row0, rows, group) device int32)``, built once per grouping and shape and reused by value --
-    a layer's forward and dgrad share it. A chunk whose groups are all empty is left out (it would launch nothing)."""
-    key = (tuple(sz), N, K, bm, cap, str(dev))
-    plan = _DEC_PLAN.get(key)
-    if plan is None:
-        plan, r0 = [], 0
-        for g0, g1 in decoded_chunks(len(sz), N, K, cap):
-            r1 = r0 + sum(sz[g0:g1])
-            if r1 > r0:
-                plan.append((g0, g1, r0, r1, to_device_i32(_m_tiles(sz[g0:g1], bm), dev)))
-            r0 = r1
-        if len(_DEC_PLAN) >= _DEC_PLAN_MAX:
-            _DEC_PLAN.clear()
-        _DEC_PLAN[key] = plan
-    return plan
+def decoded_tables(sizes, expert_ids, rows: int, device):
+    """``nf4_grouped.grouping_tables`` for a call on this route: its tile table, the ids and what the adapters read of the grouping, in one
+    upload that gate_up, down, both backwards and the adapters share. None where ``GNF4_ONE_UPLOAD`` does not serve the call."""
+    return grouping_tables(sizes, expert_ids, 0, 0, rows, device, one_height=decoded_tiles(rows, len(sizes))[0])
+
+
+def _decoded_table(sizes, expert_ids, sz, bm, dev):
+    """``((row0, rows, group), expert ids)`` of one call on the device: from its :class:`GroupingTables`, else from :data:`_DEC_TABLES`, else
+    sent now, all four together. Under capture nothing is kept or found: a captured graph stages its own copies."""
+    t = grouping_found(sizes, expert_ids, dev)
+    if t is not None and t.block_m == bm:
+        return t.forward, t.ids
+    on_device = torch.is_tensor(expert_ids) and expert_ids.is_cuda
+    ids = () if on_device else tuple([int(e) for e in expert_ids])
+    key = _tile_memo_key(sz, bm, dev) if _host_reuse_enabled() else None
+    hit = None if key is None else _DEC_TABLES.get((key, ids))
+    if hit is None:
+        DEC_TABLE_STATS["built"] += 1
+        hit = tuple(to_device_i32((list(ids), *_m_tiles(sz, bm)), dev))
+        if key is not None:
+            _DEC_TABLES[key, ids] = hit
+            if len(_DEC_TABLES) > _DEC_TABLES_MAX:
+                _DEC_TABLES.popitem(last=False)
+    else:
+        DEC_TABLE_STATS["found"] += 1
+        _DEC_TABLES.move_to_end((key, ids))
+    return hit[1:], expert_ids.to(torch.int32) if on_device else hit[0]
+
+
+def decoded_spans(sizes, N: int, K: int, bm: int, max_bytes: int) -> list:
+    """Per chunk of :func:`decoded_chunks` with a row in it, ``(g0, g1, t0, t1)``: its groups, and its tiles of ``bm`` rows in the whole
+    call's tile table. Pure arithmetic."""
+    spans, t0 = [], 0
+    for g0, g1 in decoded_chunks(len(sizes), N, K, max_bytes):
+        t1 = t0 + sum([(m + bm - 1) // bm for m in sizes[g0:g1]])
+        if t1 > t0:
+            spans.append((g0, g1, t0, t1))
+        t0 = t1
+    return spans
 
 
 def _decoded(x, B, absmax, sizes, expert_ids, mode):
@@ -473,19 +528,21 @@ def _decoded(x, B, absmax, sizes, expert_ids, mode):
         raise RuntimeError("GNF4_TRAIN_GEMM=decoded needs a CUDA device")
     E, N, half = B.shape
     K = half * 2
-    sz, eids = _host_plan(sizes, expert_ids, dev)
+    sz = [int(v) for v in (sizes.tolist() if torch.is_tensor(sizes) else sizes)]       # device-side sizes cost one host read
     T = x.shape[0]
     assert sum(sz) == T, (sum(sz), T)
-    bm, bn, bk, warps, stages = decoded_tiles(T, sum(1 for n in sz if n))
     n_out = N if mode == "fwd" else K
-    x = x.contiguous().to(torch.bfloat16)
     out = torch.empty(T, n_out, device=dev, dtype=torch.bfloat16)
-    for g0, g1, r0, r1, (row0, rows, grp) in _decoded_plan(sz, N, K, bm, decoded_max_bytes(), dev):
+    if T == 0:
+        return out
+    x = x.contiguous().to(torch.bfloat16)
+    bm, bn, bk, warps, stages = decoded_tiles(T, sum([1 for n in sz if n]))
+    (row0, rows, grp), eids = _decoded_table(sizes, expert_ids, sz, bm, dev)
+    for g0, g1, t0, t1 in decoded_spans(sz, N, K, bm, decoded_max_bytes()):
         W = dequant_groups(B, absmax, eids[g0:g1], N, K)                     # [g1 - g0, N, K] bf16, one launch
         R, s_wr, s_wj = (K, W.stride(2), W.stride(1)) if mode == "fwd" else (N, W.stride(1), W.stride(2))
-        xc, oc = x[r0:r1], out[r0:r1]
-        _grouped_bf16_gemm_launch[(row0.numel(), triton.cdiv(n_out, bn))](
-            xc, W, oc, row0, rows, grp, n_out, R, xc.stride(0), W.stride(0), s_wr, s_wj, oc.stride(0),
+        _grouped_bf16_gemm_launch[(t1 - t0, triton.cdiv(n_out, bn))](
+            x, W, out, row0[t0:t1], rows[t0:t1], grp[t0:t1], g0, n_out, R, x.stride(0), W.stride(0), s_wr, s_wj, out.stride(0),
             BM=bm, BN=bn, BK=bk, DOT_BF16=os.environ.get("TRITON_INTERPRET") != "1", num_warps=warps, num_stages=stages)
         del W
     return out

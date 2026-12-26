@@ -269,6 +269,11 @@ at launch time. `GNF4_TRAIN_GEMM=decoded` is opt-in only (`auto` never answers i
 `dequant_groups` launch and one grouped bf16 GEMM launch, the chunk's bf16 decode capped at `GNF4_DECODED_MAX_BYTES`
 (default `DECODED_MAX_BYTES_DEFAULT` = 256 MiB, at least one expert per chunk; `decoded_chunks` is the plan as a pure function).
 
+`GNF4_DECODED_FROM_ROWS` sends only the long calls there: `off` (the default), `on` (`DECODED_FROM_ROWS` = 128) or a whole
+number from 2, the mean rows per group a call must carry. `route_by_rows` is the rule. It applies where `auto` answers `fused`,
+and reads nothing but the sizes, so a forward, its recompute and its backward take one route. The routes round differently:
+with the switch on, a row's last bits depend on how long its call was. No training step has been timed with it.
+
 ## Fallback contract
 
 Above the size threshold where dequant+`grouped_mm` wins (roofline: compute-bound cells),
