@@ -273,7 +273,8 @@ at launch time. `GNF4_TRAIN_GEMM=decoded` is opt-in only (`auto` never answers i
 number from 2, the mean rows per group a call must carry. `route_by_rows` is the rule. It applies where `auto` answers `fused`,
 and reads nothing but the sizes, so a forward, its recompute and its backward take one route. The routes round differently:
 with the switch on, a row's last bits depend on how long its call was. experts4bit-qlora's lane DNM timed it on one RTX 5090:
-micro-batches of about 3,800 positions took 17 % less time, and gradients were about 7 % further from fp32. No whole training was run.
+micro-batches of about 3,800 positions took 17 % less time, and gradients were about 7 % further from fp32. Whole trainings ran with it
+only beside that package's two padding switches.
 
 ## Fallback contract
 

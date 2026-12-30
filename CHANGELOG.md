@@ -39,7 +39,21 @@ The second one comes on by itself with experts4bit-qlora's `keep_layers_under_gb
 
 **With torch 2.9:** it brings Triton 3.5, which the launch shortcut does not cover. The import says so once; the results are the same.
 
-**New and off by default:** `ExpertRowOrder` and `frozen_expert_ids` for a reordered frozen base (0.53.0). `NF4_QLORA_BUCKET_ADMISSION=1` and `GNF4_DGRAD_TILE_RULE=cost` are experiments: each failed a registered bar and stays off.
+**New and off by default:** `GNF4_DECODED_FROM_ROWS=on` decodes each expert once in long training calls: 17 % less time for micro-batches of about 3,800 positions on one RTX 5090, with gradients about 7 % further from fp32. `ExpertRowOrder` and `frozen_expert_ids` for a reordered frozen base (0.53.0). `NF4_QLORA_BUCKET_ADMISSION=1` and `GNF4_DGRAD_TILE_RULE=cost` are experiments: each failed a registered bar and stays off.
+
+### Long training calls can decode their weights once (`GNF4_DECODED_FROM_ROWS`, off by default)
+
+- `GNF4_DECODED_FROM_ROWS=on` sends a call with at least 128 rows per expert through the decoded route: weights to bf16
+  once per chunk, then one plain product. Shorter calls keep today's kernels. A whole number from 2 sets another limit.
+- The sizes alone decide, so forward, recompute and backward agree. An explicit `GNF4_TRAIN_GEMM` still wins.
+- The decoded route (`GNF4_TRAIN_GEMM=decoded` too) sends one table per layer. It kept 64, one per projection, so a
+  48-layer model built most of them again in every backward. `GNF4_ONE_UPLOAD` now serves this route as well.
+- **Speed, one RTX 5090** (experts4bit-qlora, lane DNM, Qwen3-30B-A3B): micro-batches of about 3,800 positions took 17 %
+  less time. At 512 and 1,024 positions no call changed. The two routes round differently: gradients were about 7 % further
+  from fp32 than with today's kernels.
+- **Whole trainings:** with experts4bit-qlora 0.61.0's two padding switches beside it, six trainings took 139 s in place of 302 at
+  4,096 tokens a micro-batch and ended at the same held-out loss. What this switch saves alone in a whole training was not measured,
+  and at 2,048 tokens it hardly acts. A chunk of decoded weights takes up to 256 MiB more memory (`GNF4_DECODED_MAX_BYTES`).
 
 ### The launch shortcut also covers Triton 3.8 and 3.9, and an unknown Triton is named once
 

@@ -44,6 +44,8 @@ macOS and Windows are not exercised by CI. ROCm and XPU are port targets.
   at 4,096 tokens a micro-batch and 0.752 at 2,048; one micro-batch at a time is still faster there.
 - The launch shortcut covers Triton 3.8 and 3.9, which a fresh install brings: the same results, less host time for each
   launch.
+- `GNF4_DECODED_FROM_ROWS=on` (off by default) decodes each expert once in long training calls: 17 % less time for
+  micro-batches of about 3,800 positions. It rounds differently; gradients were about 7 % further from fp32.
 - Second gradients (`create_graph=True`) through fused training were wrong without an error. Now they are right or raise.
   Ordinary training never asks for one.
 
