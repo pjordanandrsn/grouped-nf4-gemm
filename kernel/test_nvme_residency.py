@@ -677,3 +677,72 @@ def test_a_speculative_miss_never_evicts_a_row_the_same_request_reads_later(aren
         assert after["disk_reads"] - before["disk_reads"] == 1
         assert t.resident(0, 1) and t.resident(0, 3) and t.resident(1, 0)
         assert not t.resident(0, 2), "the miss should have taken the other slot"
+
+
+def test_a_row_is_invisible_until_its_own_read_has_landed(arena):
+    """Publish-after-fill, observed WHILE the fill is in flight.
+
+    The read is held open on an event after it has already written bytes that
+    are not the row into the slot, so the slot provably holds partial contents
+    for as long as the test likes. In that window nothing may report the row:
+    not ``resident``, ``slot_of``, ``row`` or the resident count; ``invalidate``
+    has nothing to drop; a speculative ensure skips the key instead of fetching
+    it twice; and a second demand ensure blocks on the first fill rather than
+    returning a slot. No sleep decides the outcome: the window is opened and
+    closed by events, and the one timed wait only bounds how long a WRONG tier
+    is given to return early.
+    """
+    import threading
+
+    path, index, _ = arena
+    with _tier(path, index, E) as ref:
+        ref.ensure(0, [1])
+        want = bytes(ref.row(0, 1))
+    with _tier(path, index, E) as t:
+        real = t.reader._read
+        started, release = threading.Event(), threading.Event()
+
+        def gated(offset, dst):
+            if started.is_set():                  # only the FIRST read is held; a second fetch of the
+                return real(offset, dst)          # key would run straight through and be counted below
+            dst[:16] = b"\xa5" * 16               # the slot now holds bytes that are not the row
+            started.set()
+            assert release.wait(timeout=30), "the test never released the read"
+            return real(offset, dst)
+
+        t.reader._read = gated
+        out, errs = {}, []
+
+        def demand(name):
+            try:
+                out[name] = t.ensure(0, [1])[0]
+            except Exception as exc:              # noqa: BLE001 - surfaced below
+                errs.append(exc)
+
+        a = threading.Thread(target=demand, args=("a",))
+        a.start()
+        try:
+            assert started.wait(timeout=30), "the fill never started"
+            assert not t.resident(0, 1)
+            assert t.slot_of(0, 1) is None
+            with pytest.raises(KeyError):
+                t.row(0, 1)
+            assert t.stats()["resident_rows"] == 0
+            assert t.invalidate(0, 1) is False
+            assert t.ensure(0, [1], speculative=True) is None
+            assert not t.resident(0, 1), "a speculative ensure published a row whose read is in flight"
+            b = threading.Thread(target=demand, args=("b",))
+            b.start()
+            b.join(timeout=0.5)
+            assert b.is_alive(), "a demand ensure returned a row whose read had not landed"
+        finally:
+            release.set()
+            a.join(timeout=30)
+        b.join(timeout=30)
+        t.reader._read = real
+        assert not a.is_alive() and not b.is_alive() and not errs, errs
+        assert out["a"] == out["b"]
+        assert bytes(t.row(0, 1)) == want
+        s = t.stats()
+        assert s["disk_reads"] == 1, "the key was fetched more than once"
+        assert s["demand_waits"] == 1 and s["resident_rows"] == 1
