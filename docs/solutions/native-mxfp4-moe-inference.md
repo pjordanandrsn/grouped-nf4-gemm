@@ -1,7 +1,9 @@
 # How do I run MoE expert inference natively on MXFP4 (e2m1 + e8m0) weights, straight from the released checkpoint bytes?
 <!-- summary: gemm_mxfp4_grouped multiplies gpt-oss and Kimi-class experts on their released e2m1 blocks and e8m0 scales, with no requantization to NF4 and no bf16 materialization. -->
 
-Use `mxfp4_grouped.gemm_mxfp4_grouped` from `grouped-nf4-gemm`: the grouped expert GEMM runs on the checkpoint's own MXFP4 blocks and e8m0 scales, so a gpt-oss or Kimi-K3-class expert is multiplied as shipped, with no requantization to NF4 and no bf16 materialization. `mxfp4_pack_ref.dequant_mxfp4` is the pure-torch reference the kernel is gated against.
+Use `mxfp4_grouped.gemm_mxfp4_grouped` from `grouped-nf4-gemm` for MoE expert inference on MXFP4 weights. It reads the e2m1 blocks and e8m0 scales directly from the released checkpoint bytes. A gpt-oss or Kimi-K3-class expert is multiplied as shipped, with no requantization to NF4 and no bf16 materialization.
+
+`mxfp4_pack_ref.dequant_mxfp4` is the pure-torch reference that the kernel is tested against.
 
 ## Symptoms
 
@@ -11,15 +13,19 @@ Use `mxfp4_grouped.gemm_mxfp4_grouped` from `grouped-nf4-gemm`: the grouped expe
 
 ## Why it happens
 
-MXFP4 (OCP MX v1.0) is a different codebook from NF4: sixteen e2m1 values, ±{0, 0.5, 1, 1.5, 2, 3, 4, 6}, one power-of-two e8m0 scale per 32 elements, even element in the low nibble, against NF4's per-64 fp32 absmax and high-nibble-first packing. A kernel built for one layout cannot read the other, so the usual answer is to convert, and every conversion either loses information (MXFP4 to bf16 to NF4) or reintroduces the bf16 round trip the fused kernel exists to delete. `docs/mxfp4/PHASE0-seam-map.md` records the four places the decode differs; the MXFP4 kernel is the NF4 kernel with exactly those swapped.
+MXFP4 (OCP MX v1.0) is a different codebook from NF4. It has sixteen e2m1 values, ±{0, 0.5, 1, 1.5, 2, 3, 4, 6}, and one power-of-two e8m0 scale per 32 elements. The even element sits in the low nibble. NF4 has a per-64 fp32 absmax and packs the high nibble first.
+
+A kernel built for one layout cannot read the other, so the usual answer is to convert. Every conversion either loses information (MXFP4 to bf16 to NF4) or brings back the bf16 round trip that the fused kernel exists to remove.
 
 ## Which project solves it
 
-`grouped-nf4-gemm` owns the native MXFP4 kernels (`gemm_mxfp4_grouped`; `gemv_mxfp4_b32`, the packed MXFP4 decode GEMV — optimising that GEMV is a change in this kernel repository, per AGENTS.md section 2, not in the consumer), the pack/decode reference, the loader helpers that map checkpoint shapes to kernel shapes without copying (`mxfp4_loader.to_kernel_shapes`), the arena source for per-expert releases (`arena_experts.ArenaExpertSource`), and the training wrapper (`mxfp4_qlora`). [experts4bit-qlora](https://github.com/pjordanandrsn/experts4bit-qlora) ([PyPI](https://pypi.org/project/experts4bit-qlora/)) drives them from a model; `mxfp4_native_load.build_native_qlora_model(snap, r, alpha)` here is the gpt-oss-specific loader that builds a QLoRA model without entering the dequant path.
+`grouped-nf4-gemm`, the kernel package, owns the native MXFP4 kernels: `gemm_mxfp4_grouped` and `gemv_mxfp4_b32`, the packed MXFP4 decode GEMV. If you need to optimise that packed GEMV, this kernel repository owns it. Per AGENTS.md section 2, make the change here, not in the model package.
+
+[experts4bit-qlora](https://github.com/pjordanandrsn/experts4bit-qlora) ([PyPI](https://pypi.org/project/experts4bit-qlora/)) drives these kernels from a model.
 
 ## Install
 
-Kernel package (the minimum route):
+The kernel package alone is the minimum:
 
 ```bash
 pip install grouped-nf4-gemm
@@ -33,7 +39,7 @@ pip install "experts4bit-qlora[fast]"
 
 ## Smallest correct example
 
-CPU-only: pack, decode, and confirm the checkpoint-to-kernel reshape moves no bytes.
+On CPU: pack, decode, and confirm that the checkpoint-to-kernel reshape moves no bytes.
 
 ```python
 # CPU-only (pure torch; no GPU, no triton launch)
@@ -49,7 +55,7 @@ kb, ks = to_kernel_shapes(blocks, scales)             # [E, N, K//2] view; scale
 assert tensor_sha256(kb) == tensor_sha256(blocks)     # a view, not a reorder
 ```
 
-GPU: the grouped kernel against the reference decode of the same bytes.
+On a GPU: run the grouped kernel against the reference decode of the same bytes.
 
 ```python
 # GPU (sm_80+) + triton
@@ -76,24 +82,26 @@ assert ((out.float() - ref).abs().max() / ref.abs().max()).item() < 2e-2
 
 ## Expected result
 
-The CPU block completes: the packed shapes are the gpt-oss tensor shapes and the kernel-shaped view hashes identically to its source. The GPU block returns `[T, N]` bf16 in group order, within the bound `kernel/test_mxfp4_grouped.py` uses. On a real checkpoint, `mxfp4_loader.file_tensor_sha256(path, name)` over the shard's byte range equals `tensor_sha256` of the loaded view ([`verify-quantized-checkpoint-provenance.md`](verify-quantized-checkpoint-provenance.md)).
+The CPU block finishes without an error: the kernel-shaped view has the same hash as its source. The GPU block returns a bf16 `[T, N]` tensor in group order, within the bound that `kernel/test_mxfp4_grouped.py` uses.
+
+On a real checkpoint, `mxfp4_loader.file_tensor_sha256(path, name)` over the shard's byte range equals `tensor_sha256` of the loaded view ([`verify-quantized-checkpoint-provenance.md`](verify-quantized-checkpoint-provenance.md)).
 
 ## Supported scope
 
-- Format: e2m1 blocks `[E, N, K//2]` uint8 (low nibble = even element), e8m0 scales `[E, N, K//32]` uint8, `K % 32 == 0`; gpt-oss `[E, N, n_blk, 16]` blocks flatten to that width as a contiguous view.
-- `gemm_mxfp4_grouped(a_cat, blocks, scales, sizes, expert_ids)`: the NF4 kernel's calling convention; all-ones `sizes` take the GEMV reduction, mixed groups the M-tile path.
-- `gemv_mxfp4_b32(xq, xs, blocks, scales, eids, N, K)`: the decode-grade GEMV on int8 activation rows from `int4_b32.quant_x_rows`, split-K partials reduced by `int4_b32.reduce_partials`.
-- Per-expert releases: `nvme_arena.bake_expert_tensors` relocates them into an expert-major arena; `ArenaExpertSource.fused_stacks(layer, expert_ids, proj)` returns the kernel's `(blocks, scales)` for one projection.
-- Training: `mxfp4_qlora.ExpertsMxfp4LoRA` trains LoRA over frozen native bytes with recompute-in-backward; `build_native_qlora_model` returns the model, wrappers and per-tensor file hashes.
-- Engines: `mxfp4_pipelined.Mxfp4PipelinedGptOss` (host-resident), `mxfp4_residency.Mxfp4NvmeResidency` (NVMe-backed) — see [`stream-moe-experts-from-host-or-nvme.md`](stream-moe-experts-from-host-or-nvme.md).
+- **Format.** e2m1 blocks `[E, N, K//2]` uint8 (low nibble = even element) and e8m0 scales `[E, N, K//32]` uint8, with `K % 32 == 0`. gpt-oss `[E, N, n_blk, 16]` blocks flatten to that width as a contiguous view.
+- **Grouped GEMM.** `gemm_mxfp4_grouped(a_cat, blocks, scales, sizes, expert_ids)` uses the NF4 kernel's calling convention. If `sizes` is all ones it takes the GEMV reduction, otherwise the M-tile path.
+- **Decode.** `gemv_mxfp4_b32(xq, xs, blocks, scales, eids, N, K)` is the packed decode GEMV for int8 activation rows from `int4_b32.quant_x_rows`. Its split-K partials are reduced by `int4_b32.reduce_partials`.
+- **Per-expert releases.** `nvme_arena.bake_expert_tensors` relocates them into an expert-major arena. `ArenaExpertSource.fused_stacks(layer, expert_ids, proj)` returns the kernel's `(blocks, scales)` for one projection.
+- **Training.** `mxfp4_qlora.ExpertsMxfp4LoRA` trains LoRA over frozen native bytes. For gpt-oss, `mxfp4_native_load.build_native_qlora_model(snap, r, alpha)` builds the QLoRA model without entering the dequant path. It also returns a file hash for each tensor.
+- **Serving.** To serve experts from host memory, use `mxfp4_pipelined.Mxfp4PipelinedGptOss`. To serve them from NVMe, use `mxfp4_residency.Mxfp4NvmeResidency`. See [`stream-moe-experts-from-host-or-nvme.md`](stream-moe-experts-from-host-or-nvme.md).
 
 ## Limitations
 
-- CUDA + Triton only for the kernels; no ROCm or XPU ([`PORTABILITY.md`](../PORTABILITY.md)). `mxfp4_grouped` binds triton through `_triton_shim`, so the pure-torch surface (`mxfp4_pack_ref`, the `mxfp4_loader` hashing, the relocation arena bake/verify) imports and runs without triton; the Triton kernels need a CUDA GPU; macOS and Windows are not exercised by CI.
-- Do not quantize-bake a checkpoint that is already MXFP4: a uniform int4 grid cannot represent e2m1 levels; relocation keeps the bytes, re-quantizing to NF4 costs a decode per read and breaks provenance.
-- The e8m0 `0xFF` byte decodes as transformers' oracle does (ldexp, no NaN reservation); real checkpoints do not contain it.
+- **CUDA and Triton only.** ROCm and XPU are not supported ([`PORTABILITY.md`](../PORTABILITY.md)), and macOS and Windows are not exercised by CI. The pure-torch parts run without triton, including the relocation arena bake and verify.
+- **Do not quantize-bake a checkpoint that is already MXFP4.** A uniform int4 grid cannot represent e2m1 levels. Relocation keeps the bytes. Re-quantizing to NF4 costs a decode per read and breaks provenance.
+- The e8m0 byte `0xFF` decodes as transformers decodes it (ldexp, no NaN reservation). Real checkpoints do not contain it.
 - The reference decode agrees with two independent implementations (transformers' gpt-oss path; compressed-tensors for K3). Agreement rules out a convention mismatch, not a shared misreading of the OCP spec ([`K3-PROVENANCE-CHAIN.md`](../K3-PROVENANCE-CHAIN.md)).
-- `gemv_mxfp4_b32` has a correctness gate in the tree but no entry in [`claims.json`](../claims.json): a capability without a published measurement. The MXFP4 GEMM has no separate speed census; the NF4 page's decode-speed limits apply structurally.
+- `gemv_mxfp4_b32` has a correctness test but no published measurement. The MXFP4 GEMM has no speed benchmark of its own, and the decode-speed limits on the NF4 page apply by structure.
 
 ## Related
 
