@@ -152,9 +152,17 @@ class ColdCpuView:
         # lesson this repo learned on the device gather); (key, generation)
         # does, and the tier is the authority on both.
         self._held: list[tuple | None] = [None] * tier.hot_rows
+        # Direct landing only: the (key, generation) the tier last asked THIS
+        # view to land in each slot. ``_held`` is stamped by a demand
+        # ``ensure`` here; a fill the tier ran on its own (a speculative
+        # prefetch) lands the same bytes through ``landing`` and stamps
+        # nothing, so without this record a prefetched row is indistinguishable
+        # from one filled before the landing existed, and is read again.
+        self._landed: list[tuple | None] = [None] * tier.hot_rows
 
         self.materializations = 0
         self.unlanded_refills = 0
+        self.adopted_fills = 0
         self.view_hits = 0
         self.rows_requested = 0
 
@@ -179,6 +187,13 @@ class ColdCpuView:
             else:
                 mv = self._mv[suffix]
                 views.append(mv[slot * ln:(slot + 1) * ln])
+        # Recorded when the fill is SUBMITTED, which says only that this
+        # slot's stack rows are about to be written for this key. ``ensure``
+        # consults it for a row the tier has PUBLISHED, and the tier publishes
+        # a row only after its whole read has landed, so a record never vouches
+        # for a partial row. The tier calls this outside its lock.
+        self._landed[slot] = ((int(layer), int(expert)),
+                              self.tier.generations([slot])[0])
         return views
 
     def _scratch(self, ln: int):
@@ -227,12 +242,22 @@ class ColdCpuView:
             # rows so the ensure below re-lands them. Stamping instead would
             # mark uninitialized bytes valid, the one failure this class
             # exists to prevent.
+            #
+            # The exception is a row this view's OWN landing filled at this
+            # generation: a fill the tier ran without a demand ensure here, in
+            # practice a speculative prefetch. Its bytes are in the stacks
+            # already, so dropping it would read the row from disk a second
+            # time and make every prefetch a pure cost. It is adopted instead,
+            # and the loop below stamps it.
             for e in dict.fromkeys(experts):
                 slot = self.tier.slot_of(layer, e)
                 if slot is None:
                     continue
                 g = self.tier.generations([slot])[0]
                 if self._held[slot] != ((layer, e), g):
+                    if self._landed[slot] == ((layer, e), g):
+                        self.adopted_fills += 1
+                        continue
                     if self.tier.invalidate(layer, e):
                         self.unlanded_refills += 1
         slots = self.tier.ensure(layer, experts)
@@ -291,6 +316,9 @@ class ColdCpuView:
             "materializations": self.materializations,
             "view_hit_rate": (self.view_hits / total) if total else 0.0,
             "unlanded_refills": self.unlanded_refills,
+            # rows a fill outside a demand ensure (a prefetch) had already
+            # landed here: stamped without a second read
+            "adopted_fills": self.adopted_fills,
             "capacity_rows": self.tier.hot_rows,
             "segments": list(self.segments),
         }
