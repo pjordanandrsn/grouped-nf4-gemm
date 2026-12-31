@@ -64,7 +64,7 @@ change the default.**
 ## Budget and launch
 
 - **Provider, card and rate.**
-  - One RTX A4000 on `vast:verified-secure`.
+  - One RTX A4000 on the lane's host class.
   - Host-RAM band [16, 128] GB: verified A4000 hosts at the policy's 320 GB disk floor are small. On 2026-10-05 the
     cheapest qualifying offer was $0.088/h, with a 2-core host whose CPU slows the Triton compiles but not the GPU-side
     graph-replay timings.
@@ -88,3 +88,5 @@ As K30:
 4. Any unproven teardown stops the lane.
 
 Amendments, dated, go below this line before any data is read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -516,7 +516,7 @@ and every output bitwise identical.
 
 ## 11 · The e2e gate on a whole machine — the instrument works, and the gate FAILS
 
-**Vast.ai whole-machine RTX 3060 Ti (24/24 cores, Xeon E5-2650 v4 class), 2026-08-15,
+**rented whole-machine RTX 3060 Ti (24/24 cores, Xeon E5-2650 v4 class), 2026-08-15,
 ~3.3 h, ~$0.30.** Grades
 [`kernel/prereg_capturability_scope_amendment1.json`](../../../../kernel/prereg_capturability_scope_amendment1.json)
 (OTS-stamped pre-data at `9b952a1`): hardware rule = every core of the host
@@ -633,7 +633,7 @@ Two attempts, both instructive:
   e4b's enable/disable pairing — caught by the driver's own `patched 0
   modules` guard — and produced off0 artifacts the committed reducer refused.
   The **clean off1 half** already read parity (gate 1.0161/0.9950 vs
-  instrument 1.0010/0.9789). Two harness notes recorded: Vast's create-body
+  instrument 1.0010/0.9789). Two harness notes recorded: the provider's create-body
   `env` does not reach ssh-launched processes (the launcher now injects
   `PYTORCH_CUDA_ALLOC_CONF` on the launch line itself), and the arm-set's peak
   must fit the card with fragmentation margin.

@@ -1,7 +1,7 @@
 # `bench/calibrate.py` (schema /2) on a rented RTX 5090 — lane P69's receipt (2026-09-24)
 
 The kernel package's own calibration script at `54ac2a44` (#402; the fetched file's sha256 is in `calibrate.sha256`
-and equals this tree's), run **twice back to back** with `--skip-cpu` on one Vast verified/secure RTX 5090 (driver
+and equals this tree's), run **twice back to back** with `--skip-cpu` on one rented RTX 5090 (driver
 580.95.05, 600 W; host AMD EPYC 7663, 224 CPUs, 2 NUMA nodes; PCIe gen 4 × 16, `nvidia-smi` reading gen 1 *current*
 at the idle pre-run read; image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, torch 2.8.0+cu128). Registered before
 the rental as experts4bit-qlora `bench/p69/P69-PREREG.md` (#741); the drive script and its exit codes are

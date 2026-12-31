@@ -18,7 +18,7 @@ steps, in order:
 ## The reading (`k34-5090-2`)
 
 **Host:** one RTX 5090 (sm_120, 170 SMs, driver 595.91.07, 575 W, 3105 MHz) on an AMD Ryzen 9 9950X (16 cores, 123 GiB
-RAM). It was Vast instance 55038608 on machine 153193. **Cost:** $0.074. Teardown was proven at 14:44:23Z.
+RAM). It was a rented instance on a host. **Cost:** $0.074. Teardown was proven at 14:44:23Z.
 
 **Timeline (the box's own log):** install at 14:42:08Z. The tripwire passed: the installed commit carries #522's 32- and
 64-row tiles, and `k34_bench.SHIPPED` is the plan experts4bit-qlora's `Int4Linear` serves (`plan_smallm` at both shapes

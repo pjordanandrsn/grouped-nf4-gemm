@@ -11,7 +11,7 @@ charged 514.5 / 1028.7 / 2057.1 / 4113.8 / 4113.8 MB, and power-of-two pinned re
 1.0043 / 1.002 per byte. That agrees with #71's cap ladder (1.004).
 
 The model hands back **more** rows than 1.9 at most budgets. That is safe only if a page-locked byte costs about one
-byte in the cgroup regime the tier actually runs in. Rented boxes are cgroup **v2**: both of lane P55's Vast 5090s
+byte in the cgroup regime the tier actually runs in. Rented boxes are cgroup **v2**: both of lane P55's rented hosts
 read `/sys/fs/cgroup/memory.max`. v2's per-byte charge has never been measured. #71's blocker was that a cap ladder
 needs a delegated cgroup. This lane does not need one: it reads the container's own `memory.current`, the instrument
 calibrated against the cap ladder on v1 in `kernel/receipts-71/`.
@@ -20,7 +20,7 @@ calibrated against the cap ladder on v1 in `kernel/receipts-71/`.
 
 ## Subject and method
 
-- **One rented box:** an RTX 5090 (Vast verified/secure, the launcher's policy class), image
+- **One rented box:** an RTX 5090 (rented, the launcher's policy class), image
   `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel` (torch 2.8.0+cu128). Nothing is installed; the probe needs only torch.
 - **The probe:** `kernel/receipts-71/pinned_charge_probe.py`, staged byte-identical as
   `experts4bit-qlora bench/k29/pinned_charge_probe.py` (sha256 in that lane's `staged.sha256`).
@@ -92,3 +92,5 @@ Written after `kernel/receipts-71/` (v1). Not blind to v1; blind to v2.
 - Nothing about cgroup v2 on other kernels or drivers beyond the drawn box.
 - Nothing about allocators other than torch 2.8's caching host allocator.
 - Nothing about the tier's speed.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

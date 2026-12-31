@@ -1,6 +1,6 @@
 # RESULTS — K12: REFUTED. The exclusion is not stale; it is load-bearing
 
-Measured 2026-08-26 on one RTX 5090 (170 SMs, machine 114071), one
+Measured 2026-08-26 on one RTX 5090 (170 SMs, a host), one
 provisioning. Receipts in `receipts-k12/`; the verdict reproduces with
 `python kernel/k12_verdict.py kernel/receipts-k12/k12_report.json`.
 

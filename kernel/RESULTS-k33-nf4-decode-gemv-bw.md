@@ -17,7 +17,7 @@ Code under test: grouped-nf4-gemm at `5a60c37` (0.42.0 with #500 and #501), torc
 ## The reading (`k33-5090-1`)
 
 **Host:** one RTX 5090 (sm_120, 170 SMs, driver 595.91.07, 600 W, 3210 MHz) on an AMD Ryzen Threadripper PRO 7965WX
-(24 cores, 251 GiB RAM). It was Vast instance 54693772 on machine 151831. **Cost:** $0.037. Teardown was proven at
+(24 cores, 251 GiB RAM). It was a rented instance on a host. **Cost:** $0.037. Teardown was proven at
 18:41:57Z.
 
 **Timeline (the box's own log):** install at 18:40:52Z. The tripwire passed, then the rule's self-test (14 cases), then
@@ -100,7 +100,7 @@ Granite and OLMoE run the scalar GEMV at B=1 today, so their served upside is la
 
 **Receipts** are in `receipts-k33/5090/`, with `SHA256SUMS`: `k33.json`, `summary.txt`, `forensics.txt`, `versions.txt`,
 `logs/bw_contract.log`, `logs/k33_bench.log` and the teardown proof. The launcher's receipt and ledger row are in the
-receipt store (adertha-receipts `ffe99352`).
+receipt store (the receipt store `ffe99352`).
 
 The A2000 rehearsal recorded in the pre-registration is not comparable to these numbers. Under experts4bit-qlora #1133
 its timings are not speed evidence, and its synthetic stores come from a device-dependent generator stream.

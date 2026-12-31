@@ -15,7 +15,7 @@ below is read from the committed receipts in [`receipts-k30/l4/`](receipts-k30/l
 |---|---|
 | run | `k30-l4-1`, 2026-10-05 14:07–14:12Z, status OK, teardown `vast-destroy` complete, **$0.030** |
 | proving rental | `k30-prove-1`, 14:02Z, `prove ok` on the same class and image, $0.009 |
-| card | NVIDIA L4, 58 SMs, 23,034 MiB, driver 615.71.09, power limit 72 W, PCIe gen 3 x16 (`forensics.txt`); Vast verified/secure machine 77226, Xeon Silver 4114 host |
+| card | NVIDIA L4, 58 SMs, 23,034 MiB, driver 615.71.09, power limit 72 W, PCIe gen 3 x16 (`forensics.txt`); rented a host, Xeon Silver 4114 host |
 | stack | torch 2.8.0+cu128, triton 3.4.0, grouped-nf4-gemm 0.41.0 (`versions.txt`) |
 | measured cut | grouped-nf4-gemm `aa562718b9eadceeab746f0fb8d07462e23c2b28` (`prereg/k30`). Its `kernel/` and `bench/int4/` trees are byte-identical to main's `ccf4de91` (#478's squash), so the verdict attaches to the registered commit on main too. |
 | runner | experts4bit-qlora `13232663631656b28bd5557e1ee41f33e8b0b0e8` (`lane/k30`); `bench/k30/` is byte-identical to main's `ca9141b8` (#1151's squash) |

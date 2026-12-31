@@ -79,7 +79,7 @@ hardest at exactly that cell (+65% in A3).
   Host-quality priors (family, whole-vs-fractional, triad) predicted
   scoreability poorly; only the gate itself separated them.
 * Rented-market conclusion: at bars of ±10%/5-of-median, **0 of 4
-  timing-capable vast hosts across both certs were scoreable end-to-end.**
+  timing-capable rented hosts across both certs were scoreable end-to-end.**
   Micro-benchmark certification at this precision wants owned hardware.
 
 ## Disposition

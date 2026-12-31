@@ -2,7 +2,7 @@
 
 Pre-registration: [`PREREG-k29-pinned-charge-cgroup-v2.md`](PREREG-k29-pinned-charge-cgroup-v2.md) (#458).
 
-**The run.** `k29-5090-2`: one rented RTX 5090 (machine 26157), 2026-10-04 16:42:19–16:48:37Z, $0.032. The runner
+**The run.** `k29-5090-2`: one rented RTX 5090, 2026-10-04 16:42:19–16:48:37Z, $0.032. The runner
 is experts4bit-qlora `bench/k29/`.
 
 **The earlier attempts, which observed nothing.**

@@ -98,7 +98,7 @@ For each kernel separately:
 
 ## Box and cost
 
-- **Box:** one RTX 5090 on Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. There is
+- **Box:** one RTX 5090 on rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. There is
   no model and no download beyond the package.
 - **Cost:** a 1 h guard at ≤ $0.66/h, so ≤ $0.66. Expected under 15 minutes.
 - **Runner:** experts4bit-qlora `bench/b393/`, the B374 pattern. It installs gnf4 at `GNF4_SHA`, proves the
@@ -108,3 +108,5 @@ For each kernel separately:
   teardown proof, into `kernel/receipts-b393/5090/`.
 - **Exit codes:** 10 dud box, 15 wrong class, 9 install/tripwire, 3 no CUDA, 30 no time. The verdict is read
   from the JSON, not from the exit code.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

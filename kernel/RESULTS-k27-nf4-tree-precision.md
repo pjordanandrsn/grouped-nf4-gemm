@@ -47,7 +47,7 @@ The A2000 rehearsal read `tree32 / served` 0.63 / 0.64, and this card read 0.45 
 - **Cost:** $0.0269, destroyed and proven absent.
 - **Two earlier attempts:**
   - `k27-5090-1` was refused by the launcher's bandwidth pre-flight (26.2 MB/s < 40; $0.0166);
-  - `k27-5090-2`'s guard did not arm (a Vast API 429; $0.0004).
+  - `k27-5090-2`'s guard did not arm (a provider API 429; $0.0004).
 
   Both were destroyed and proven absent. **Lane cost: $0.0439.**
 

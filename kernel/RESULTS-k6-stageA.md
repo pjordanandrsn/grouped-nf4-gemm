@@ -3,7 +3,7 @@
 
 Measured 2026-08-25 under PREREG-k6-bespoke-gemv. Receipts in
 `receipts-k6-bespoke/stageA/` (box 10, gnf4 `73652c2`; instance
-destroyed, vast zero).
+destroyed, none left running).
 
 ```
 K6 VERDICT: REFUSE
