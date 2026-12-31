@@ -40,17 +40,17 @@
   "claims_file": "docs/claims.json",
   "status_file": "docs/STATUS.md",
   "non_goals": [
-   "dense (non-MoE) GEMMs: use cuBLAS, torch, or bitsandbytes' own 4-bit path -- since 0.50.0 its supported ordinary 2-D inference cells compute from the packed weights directly (torch.ops.bitsandbytes.gemm_4bit); there is no grouped routed-MoE contract upstream, which is what this package is",
-   "a serving engine or a vLLM replacement: this is a kernel package driven by experts4bit-qlora",
-   "operating systems other than Linux for the kernels (triton is Linux-only); ROCm/XPU are port targets, not supported",
-   "models that already fit in bf16 with headroom: the grouped kernel loses at small shapes and to a CUDA-graphed per-expert loop at some decode shapes (claims gnf4.kernel.graphed-baseline-decode-loses)",
-   "silent fallbacks: nothing falls back silently on CPU — nf4_grouped.gemm_4bit_grouped and dgrad_4bit_grouped refuse CPU tensors with an error that names dequant_ref; gemm_mxfp4_grouped and the int4_b32 kernels carry no device guard and fail inside the Triton launch, and the fp8_kv appends and the paged attention refuse with a CUDA+Triton message that names no reference"
+   "Dense (non-MoE) GEMMs: use cuBLAS, torch, or bitsandbytes' own 4-bit path. Since 0.50.0, bitsandbytes computes supported ordinary 2-D inference from the packed weights directly (torch.ops.bitsandbytes.gemm_4bit). It has no grouped routed-MoE path, which is what this package is.",
+   "A serving engine or a vLLM replacement: this is a kernel package driven by experts4bit-qlora.",
+   "Operating systems other than Linux for the kernels: triton is Linux-only. ROCm and XPU are port targets and are not supported.",
+   "Models that already fit in bf16 with headroom: the grouped kernel loses at small shapes. At some decode shapes it also loses to a per-expert loop that runs under a CUDA graph.",
+   "Silent fallbacks: nothing falls back silently on CPU. nf4_grouped.gemm_4bit_grouped and dgrad_4bit_grouped refuse CPU tensors with an error that names dequant_ref. gemm_mxfp4_grouped and the int4_b32 kernels have no device guard and fail inside the Triton launch. The fp8_kv appends and the paged attention refuse with a CUDA+Triton message that names no reference."
   ]
  },
  "capabilities": [
   {
    "id": "grouped-nf4-gemm",
-   "problem": "A per-expert 4-bit MoE loop pays a launch per active expert per projection, and wherever that loop dequantises (bitsandbytes releases before 0.50.0, cells outside its packed gemm_4bit inference forward, the conventional 4-bit backward) it also writes and re-reads a bf16 copy of each expert; compute the grouped expert GEMM directly on the NF4-packed weights in one launch instead.",
+   "problem": "A per-expert loop over a 4-bit MoE pays one launch per active expert per projection. Wherever that loop dequantizes, it also writes and re-reads a bf16 copy of each expert. That is the case in bitsandbytes releases before 0.50.0, outside its packed gemm_4bit inference forward, and in the conventional 4-bit backward. Compute the grouped expert GEMM directly on the NF4-packed weights in one launch instead.",
    "symptoms": [
     "dequantize-then-GEMM dominates the expert step",
     "bf16 expert materialization",
@@ -60,7 +60,7 @@
     "bitsandbytes gemm_4bit has no grouped routed MoE path",
     "QLoRA backward dequantizes 4-bit experts for dX"
    ],
-   "solution": "gemm_4bit_grouped runs one Triton launch for all active experts over the bitsandbytes gemm_4bit NF4 layout (LUT decode to fp32 in registers, blockwise absmax scaling, fp32 accumulation, bf16 epilogue); dequant_ref is the pure-torch oracle it is asserted against; dgrad_4bit_grouped is the one-launch training backward; gemm_nf4_grouped_smallm (K25; experts4bit-qlora's default for NF4 decode-batch rows since its P96, e4b.serve.p96.nf4-families.k25-windowed-k8.5090.2026-10-02) is K19's grouped tensor-core small-M GEMM on the same NF4 store, its codebook decoded by an exact select tree (or, with lut=\"prmt\", K39's byte-permute decode, bit-identical; experts4bit-qlora's default on qwen3_moe since its P158, e4b.serve.p158.k25-prmt.qwen3.5090.2026-10-20) that lane K26 measured faster than the served NF4 GEMM (gnf4.kernel.k26-nf4-decode-ablation.5090.2026-10-01) for decode batches, its weight operand exactly dequant_ref rounded to bf16 (not the served kernel's TF32), so a consumer gates it on quality. On sm_90 the default training route (GNF4_TRAIN_GEMM=auto; nf4_route) dequantizes the present experts to bf16 (bit-equal to dequant_ref rounded to bf16) and runs the training forward and dgrad through torch._grouped_mm: experts4bit-qlora's TC1c amendment 6 measured the full Qwen3-30B-A3B training step on an H100 NVL at Unsloth/e4b 1.030 with it against 0.817 with the fused kernels, the matched set EQUIVALENT though not bit-identical (<= 0.0024 relative Frobenius per GEMM in the kernel replay). GNF4_TRAIN_GEMM=fused keeps the fused kernels, which every other card uses by default. Off sm_90, auto takes the dense route (each present expert as its own dequant + torch.mm, one expert's bf16 weight at a time) for a call with at most DENSE_AUTO_MAX_GROUPS present groups, and the fused kernels above that: experts4bit-qlora's TC1 amendment 22 read the dense route faster on a few-large-expert family (Mixtral-8x7B) and far slower on a many-expert one (Qwen3-30B-A3B, launch-bound). Not bit-identical to the fused kernels; GNF4_TRAIN_GEMM=fused restores them.",
+   "solution": "gemm_4bit_grouped runs one Triton launch for all active experts, on weights in the bitsandbytes gemm_4bit NF4 layout. It decodes each weight to fp32 in registers, scales by the blockwise absmax, accumulates in fp32 and returns bf16. dequant_ref is the pure-torch reference that the kernel is tested against. dgrad_4bit_grouped is the training backward, also in one launch. gemm_nf4_grouped_smallm is a grouped tensor-core GEMM for small row counts on the same weights, for decode batches. It decodes the codebook with an exact select tree. Its weight operand is exactly dequant_ref rounded to bf16, not the served kernel's TF32, so a consumer gates it on a quality check. experts4bit-qlora uses it by default for NF4 decode-batch rows. For training, GNF4_TRAIN_GEMM selects the route (nf4_route), and its default is auto. On sm_90, auto dequantizes the present experts to bf16 and runs the training forward and dgrad through torch._grouped_mm. On an H100 NVL, experts4bit-qlora measured the full Qwen3-30B-A3B training step with both routes: the ratio of Unsloth's step time to this package's was 1.030 with this route and 0.817 with the fused kernels, so the fused kernels were the slower choice there. That comparison used an older Unsloth; in experts4bit-qlora's newest comparison (2026-12-24, one RTX 5090) Unsloth was faster, and its docs/STATUS.md has the figures. On other cards, auto takes the dense route for a call with at most DENSE_AUTO_MAX_GROUPS present groups, and the fused kernels above that. The dense route gives each present expert its own dequant and torch.mm, one expert's bf16 weight at a time. experts4bit-qlora measured the dense route faster than the fused kernels on Mixtral-8x7B, which has a few large experts, and far slower on Qwen3-30B-A3B, which has many. Neither route is bit-identical to the fused kernels. GNF4_TRAIN_GEMM=fused keeps the fused kernels.",
    "modes": [
     "inference",
     "training",
@@ -136,27 +136,27 @@
     "gnf4.kernel.k33-nf4-decode-gemv-bw.5090.2026-10-07"
    ],
    "limitations": [
-    "Loses to a CUDA-graphed per-expert baseline at some decode shapes (claim gnf4.kernel.graphed-baseline-decode-loses); shapes below the dispatch floor belong to the dequant path: nf4_grouped.decode_dispatch says so and the caller routes them there, while the op itself always runs fused (docs/STATUS.md)",
-    "CUDA + Triton only; calling the kernel on CPU raises and names dequant_ref",
-    "The grouped_mm training route needs compute capability 9.0 (torch 2.8's torch._grouped_mm target): GNF4_TRAIN_GEMM=auto takes it only there, and GNF4_TRAIN_GEMM=grouped_mm refuses elsewhere with the reason; it is not bit-identical to the fused kernels.",
-    "The decoded training route (GNF4_TRAIN_GEMM=decoded: dequant_groups + one grouped bf16 GEMM launch per chunk of groups, the chunk's decode transient capped by GNF4_DECODED_MAX_BYTES, default 256 MiB) is opt-in only: GNF4_TRAIN_GEMM=auto never takes it. It is not bit-identical to the fused kernels or the dense route, and no speed is claimed for it. experts4bit-qlora's TC1 amendment 46 (one RTX 5090, experts4bit-qlora#1221) read the training step at decoded/fused 1.005 [0.979, 1.031] on OLMoE-1B-7B and 1.066 on Qwen3-30B-A3B, so auto does not take it.",
-    "The fidelity claim is measured against fp32 accumulation on NVIDIA tensor cores; other backends must re-measure (docs/PORTABILITY.md)",
-    "gemm_nf4_grouped_smallm's lut=\"prmt\" (lane K39) is an opt-in byte-permute codebook decode in inline PTX, bit-identical to lut=\"tree\" on NVIDIA targets (the same codebook values and the same operand layout); it is refused on ROCm, decodes through the tree under the interpreter, and this package claims no speed for it. experts4bit-qlora serves it by default on qwen3_moe since 0.56.0 (its served read P158, e4b.serve.p158.k25-prmt.qwen3.5090.2026-10-20)",
-    "GNF4_GEMV_BW routes single-row decode calls through the bandwidth-targeted GEMV (lane K33). Its default, auto, engages at the expert shapes in _BW_SHAPES on >= 160-SM parts -- Qwen3-30B-A3B's (experts4bit-qlora's served lane P116, DEFAULT_ON: one request faster, 16 requests unchanged, within P110's teacher-forced quality bar), Granite-3.1-3b-a800m's and OLMoE-1B-7B's (P134, e4b.serve.p134.gemv-bw.granite.5090.2026-10-18, e4b.serve.p134.gemv-bw.olmoe.5090.2026-10-18) and Mixtral-8x7B's (P141, e4b.serve.p141.gemv-bw.mixtral.5090.2026-10-18) -- and at Qwen3-30B-A3B's on 128-SM sm_89 parts, the RTX 4090 (P133, e4b.serve.p133.gemv-bw.qwen3.4090.2026-10-18); every other shape and part keeps the scalar GEMV, and dot-pad runs only with GNF4_GEMV_BW=0. GNF4_GEMV_BW=1 forces it everywhere and 0 turns it off. It runs K33's selected plan per shape (_BW_PLANS; GNF4_GEMV_BW_PLAN overrides) with GNF4_PDL at its default. K33 read LEVER at kernel level on an RTX 5090 (claim gnf4.kernel.k33-nf4-decode-gemv-bw.5090.2026-10-07). Its codebook decode is exact fp32 either way: the PTX byte-permute table (prmt32) needs a compiled NVIDIA target, and the interpreter and non-PTX backends take an exact select tree (GNF4_GEMV_BW_DECODE=tree). It is not bit-identical to the scalar or dot-pad routes (a different reduction tree; the tolerance contract applies).",
-    "Every speed figure is per card -- the census is sm_86, the head-to-head and the real-finetune cells are RTX 4090 / H100, the torch._grouped_mm cell is RTX 5090 -- and none is an architecture-wide statement; the registered comparator is this repository's own per-expert dequantize-then-GEMM loop, and no registered cell times bitsandbytes' own packed 2-D inference forward (0.50.0 and later)"
+    "At some decode shapes the grouped kernel loses to a per-expert baseline that runs under a CUDA graph. Shapes below the dispatch floor belong to the dequant path: nf4_grouped.decode_dispatch says so, and the caller routes them there. The kernel itself always runs fused (docs/STATUS.md).",
+    "CUDA and Triton only. Calling the kernel on CPU raises an error that names dequant_ref.",
+    "The grouped_mm training route needs compute capability 9.0, which is what torch._grouped_mm targets in torch 2.8. GNF4_TRAIN_GEMM=auto takes it only there. GNF4_TRAIN_GEMM=grouped_mm refuses elsewhere and gives the reason. The route is not bit-identical to the fused kernels.",
+    "The decoded training route (GNF4_TRAIN_GEMM=decoded) is opt-in only: GNF4_TRAIN_GEMM=auto never takes it. It runs dequant_groups, then one grouped bf16 GEMM launch per chunk of groups. GNF4_DECODED_MAX_BYTES caps each chunk's decode transient (default 256 MiB). It is not bit-identical to the fused kernels or the dense route, and no speed is claimed for it. On one RTX 5090, experts4bit-qlora measured the whole training step at decoded/fused 1.005 [0.979, 1.031] on OLMoE-1B-7B and 1.066 on Qwen3-30B-A3B, so auto does not take it.",
+    "The fidelity result was measured with fp32 accumulation on NVIDIA tensor cores. Other backends must measure it again (docs/PORTABILITY.md).",
+    "lut=\"prmt\" on gemm_nf4_grouped_smallm is an opt-in byte-permute codebook decode in inline PTX. On NVIDIA targets it is bit-identical to lut=\"tree\". It is refused on ROCm, and under the interpreter it decodes through the tree. This package claims no speed for it. experts4bit-qlora serves it by default on qwen3_moe since 0.56.0.",
+    "GNF4_GEMV_BW routes single-row decode calls through a bandwidth-targeted GEMV. With the default, auto, it runs at the expert shapes of Qwen3-30B-A3B, Granite-3.1-3b-a800m, OLMoE-1B-7B and Mixtral-8x7B on parts with at least 160 SMs. It also runs at Qwen3-30B-A3B's shapes on 128-SM sm_89 parts (the RTX 4090). Every other shape and part keeps the scalar GEMV. GNF4_GEMV_BW=1 forces it everywhere and 0 turns it off; the dot-pad GEMV runs only with 0. Each shape runs the plan selected for it (_BW_PLANS; GNF4_GEMV_BW_PLAN overrides it). The codebook decode is exact fp32 either way: the PTX byte-permute table needs a compiled NVIDIA target, and the interpreter and non-PTX backends use an exact select tree (GNF4_GEMV_BW_DECODE=tree). The output is not bit-identical to the scalar or dot-pad routes, because the reduction tree differs; the tolerance contract applies. In experts4bit-qlora's served test at Qwen3-30B-A3B's shapes, one request ran faster and 16 requests were unchanged, within that test's teacher-forced quality bar. The kernel-level measurement was taken on an RTX 5090.",
+    "Every speed figure is for one card, and none is a statement about a whole architecture. The decode speed benchmark ran on sm_86, the head-to-head and the real-finetune runs on RTX 4090 and H100, and the torch._grouped_mm run on RTX 5090. The dequantize baseline is this repository's own per-expert dequantize-then-GEMM loop. No recorded result times bitsandbytes' own packed 2-D inference forward (0.50.0 and later)."
    ],
    "status": "supported"
   },
   {
    "id": "native-mxfp4-moe-inference",
-   "problem": "Serve or train a MoE whose experts are released as MXFP4 (gpt-oss, DeepSeek-V4, Kimi lineage) directly from the checkpoint's own bytes, without re-quantising them.",
+   "problem": "The MoE's experts are released as MXFP4 (gpt-oss, DeepSeek-V4, Kimi lineage). Serve or train it directly from the checkpoint's own bytes, without re-quantizing them.",
    "symptoms": [
     "gpt-oss MXFP4 expert kernel",
     "e2m1 blocks with e8m0 scales",
     "MXFP4 to bf16 dequant costs VRAM and time",
     "serve MXFP4 experts from the released bytes"
    ],
-   "solution": "gemm_mxfp4_grouped is the table-swap of the NF4 kernel over native blocks [E, N, K//2] + e8m0 scales [E, N, K//32]; gemv_mxfp4_b32 is its decode-grade GEMV; gemm_mxfp4_grouped_smallm (K21; experts4bit-qlora's default for the native MXFP4 store's decode-batch rows since its P90, e4b.serve.p90.gptoss.mxfp4.k21-b16.5090.2026-10-01) is K19's grouped tensor-core small-M GEMM on the same store, for decode batches above the GEMV's rows; mxfp4_loader.to_kernel_shapes views the released tensors in kernel layout with no copy; mxfp4_qlora and mxfp4_native_load train LoRA over the frozen native stacks.",
+   "solution": "gemm_mxfp4_grouped is the NF4 kernel with its decode table swapped for the MXFP4 one. It reads native blocks [E, N, K//2] and e8m0 scales [E, N, K//32]. gemv_mxfp4_b32 is its GEMV for decode. gemm_mxfp4_grouped_smallm is a grouped tensor-core GEMM for decode batches above the GEMV's rows, on the same weights. experts4bit-qlora uses it by default for those rows. mxfp4_loader.to_kernel_shapes views the released tensors in kernel layout with no copy. mxfp4_qlora and mxfp4_native_load train LoRA over the frozen native expert stacks.",
    "modes": [
     "inference",
     "training",
@@ -213,16 +213,16 @@
     "gnf4.k3.oracle-exact"
    ],
    "limitations": [
-    "A uniform int4 grid cannot represent e2m1 levels: do not quantise-bake an already-MXFP4 checkpoint to NF4 or int4 (docs/solutions/native-mxfp4-moe-inference.md)",
-    "gemv_mxfp4_b32 re-streams weights per row: it is a decode lever for a handful of rows; batched rows use the grouped GEMM or the consumer's NF4 path",
-    "No ROCm/XPU",
-    "The claims here are fidelity and provenance results from single runs per card (a rented H200 pod for serving, an L40S and an A2000 for training, the K3 oracle on CPU); the MXFP4 GEMM has no speed census of its own and gemv_mxfp4_b32 is inside no registered claim"
+    "Do not quantize-bake a checkpoint that is already MXFP4 to NF4 or int4. A uniform int4 grid cannot represent e2m1 levels (docs/solutions/native-mxfp4-moe-inference.md).",
+    "gemv_mxfp4_b32 streams the weights again for every row, so it suits a handful of decode rows. Batched rows use the grouped GEMM or the consumer's NF4 path.",
+    "No ROCm or XPU.",
+    "The results here are about fidelity and provenance. Each comes from a single run per card: an H200 for serving, an L40S and an A2000 for training, and the Kimi K3 reference check on CPU. The MXFP4 GEMM has no speed benchmark of its own, and no recorded result covers gemv_mxfp4_b32."
    ],
    "status": "supported"
   },
   {
    "id": "int4-decode-gemv",
-   "problem": "Single-token (decode) expert and attention projections on 4-bit weights are bandwidth-bound; an int4 GEMV with 32-wide scales and a calibrated packer serves them near the memory ceiling.",
+   "problem": "At single-token decode, expert and attention projections on 4-bit weights are bandwidth-bound. An int4 GEMV with one scale per 32 elements and a calibrated packer serves them near the memory ceiling.",
    "symptoms": [
     "INT4 decode GEMV",
     "split-K GEMV for MoE experts at batch 1",
@@ -231,7 +231,7 @@
     "grouped split-K GEMV sharing an expert's weight loads across its rows at batch 16",
     "grouped tensor-core small-M GEMM over expert-major tiles for decode-batch experts (K19; experts4bit-qlora's default for int4 decode rows above one, since its P88, e4b.serve.p88.qwen3.int4.k19-b16.5090.2026-10-01)"
    ],
-   "solution": "quant_x_rows quantises activation rows to int8 with per-32 scales; gemv_int4_b32 runs the split-K int4-b32 GEMV over packed [E, N, K//2] + fp16 scales [E, N, K//32] (reduce_partials folds the split-K sum and bf16 cast into one launch); pack_int4_b32 is the round-to-nearest packer and gptq_pack_int4_b32 + HessianAccumulator the calibrated one; gemm_int4_b32_grouped_captured is the capture-legal batched variant. gemv_int4_b32_grouped (K18) is the split-K GEMV with each program serving up to four rows of one expert, bitwise the served GEMV and measured slower (dormant). gemm_int4_b32_grouped_smallm (K19) runs K16's bf16 tensor-core arithmetic over the device tile table (build_group_tiles_fused, 16-row tiles) with the first projection's gather folded in, bit-identical to K16 per expert and across plans; its default plan (BLOCK_N 32, KC 256) is K20's best on the RTX 5090 (gnf4.kernel.k20-k19-plan-sweep.5090.2026-10-01); experts4bit-qlora's default for int4 decode rows above one since its P88 (e4b.serve.p88.qwen3.int4.k19-b16.5090.2026-10-01).",
+   "solution": "quant_x_rows quantizes activation rows to int8, with one scale per 32 elements. gemv_int4_b32 runs the split-K int4-b32 GEMV over packed weights [E, N, K//2] and fp16 scales [E, N, K//32]. reduce_partials folds the split-K sum and the bf16 cast into one launch. pack_int4_b32 is the round-to-nearest packer, and gptq_pack_int4_b32 with HessianAccumulator is the calibrated one. gemm_int4_b32_grouped_captured is the batched variant that is legal under CUDA graph capture. gemm_int4_b32_grouped_smallm is a grouped tensor-core GEMM for small row counts, over 16-row tiles built on the device (build_group_tiles_fused). It is bit-identical to gemm_int4_b32_smallm per expert and across plans. experts4bit-qlora uses it by default for int4 decode with more than one row. gemv_int4_b32_grouped is the split-K GEMV with each program serving up to four rows of one expert. It is bitwise equal to the served GEMV and measured slower, so it is dormant.",
    "modes": [
     "inference",
     "serving",
@@ -293,27 +293,27 @@
     "gnf4.kernel.k18-grouped-expert-gemv.5090.2026-09-22"
    ],
    "limitations": [
-    "The int4-b32 GEMV and the calibrated packer are measured-private (claims gnf4.serve.int4-b32-gemv, gnf4.serve.gptq-pack-int4-b32): the receipts live in the consumer's private audit tree",
-    "Split-K on the NF4 dot-pad decode GEMV (nf4_grouped, GNF4_GEMV_SPLITK, lane K7) was refuted once and ships dormant there (the retired claim gnf4.retired.splitk-gemv records the refutation); the int4-b32 GEMV's own split-K is the shipped, measured plan (int4_b32._plan, reduced by reduce_partials)",
-    "Split-K on the int4-b32 GEMV is planned from (N, K) alone on every part: the row-count term (R >= 16, gated by SPLITK_R_TERM_MAX_SMS) is off since K30 read it OFF on a rented NVIDIA L4 (claim gnf4.kernel.k30-splitk-r-term.l4.2026-10-05), so the plan no longer depends on the SM count and two cards plan the same sk for the same call",
-    "Whether int4 experts pass a quality gate is the consumer's per-family question (experts4bit-qlora docs/STATUS.md): small-active-parameter models fail it with round-to-nearest packing",
-    "The single-stream decode anchor (claim gnf4.serve.decode-anchor-5090) is a consumer-measured anchor of the serving class on a knob-off basis, not a measurement of this lane, and is not cited here as its evidence",
-    "K16: int4_smallm.gemm_int4_b32_smallm is a small-M single-projection GEMM -- in-register int4 dequant, per-block scaling inside the tile, bf16 tensor-core MMA over fat K chunks, split-K fused into the launch (kernel/PREREG-k16-smallm-int4-gemm.md). Measured on the RTX 5090 class at M=16 (claim gnf4.kernel.k16-smallm-int4-gemm.5090.2026-09-19): it beats this package's bf16 dequant path on every attention shape and meets the pre-registered Marlin bar; the single-scale control (P4) was not tested; P5 holds in the consumer (claim gnf4.kernel.k16-smallm-int4-gemm.5090.2026-09-19), and the consumer's route is its default (auto) from experts4bit-qlora 0.36.2",
-    "K18: int4_b32.gemv_int4_b32_grouped tiles the call's rows expert-major in-register (histogram, cumsum, per-expert rank -- no sort, no host sync, capture-legal) so each program loads one expert's weight slice once for up to GROUPED_MT_DEFAULT=4 of its rows; it is torch.equal to gemv_int4_b32(..., fused_reduce=False). Measured on the RTX 5090 (claim gnf4.kernel.k18-grouped-expert-gemv.5090.2026-09-22): exact, and SLOWER than gemv_int4_b32 both on the recorded Qwen3-30B-A3B B=16 routing and at the small row counts, so it is not a lever and ships dormant as the evidence; use gemv_int4_b32. Nothing in this package or the consumer routes to it. The wrapper refuses E > GROUPED_E_MAX=4095 (the tiling's shared-memory histogram)",
-    "build_group_tiles_fused(..., rank=\"cumsum\", programs=P) (e4b#846, opt-in) splits the cumsum tile table over P programs (_tile_table_cumsum_mp): each takes every expert's count from one tl.histogram of the ids and ranks and writes only its own experts' rows, so no row has two writers; programs=1 (the default) is the one-program kernel, launched as before. The same integers at every P by test (kernel/test_tile_table_programs_interp.py: E 40/128/256, R 1-1024, P 2/3/8/64, interpreter and compiled on an RTX A2000). Unread for speed: experts4bit-qlora's lane reads it before any default moves."
+    "The results for the int4-b32 GEMV and the calibrated packer are private. They were measured, but their records are kept on the consumer's side and are not public.",
+    "Split-K on the NF4 dot-pad decode GEMV (nf4_grouped, GNF4_GEMV_SPLITK) was refuted, and it ships dormant there. The int4-b32 GEMV's own split-K is a different case: it is the shipped, measured plan (int4_b32._plan, reduced by reduce_partials).",
+    "Split-K on the int4-b32 GEMV is planned from (N, K) alone on every part. The row-count term (R >= 16, gated by SPLITK_R_TERM_MAX_SMS) is off, since a measurement on an NVIDIA L4 came out against it. So the plan no longer depends on the SM count, and two cards plan the same split-K for the same call.",
+    "Whether int4 experts pass a quality gate depends on the model family, and the consumer decides it (experts4bit-qlora docs/STATUS.md). Models with few active parameters fail it with round-to-nearest packing.",
+    "The single-stream decode baseline was measured by the consumer, with the knobs off, as a reference point for that kind of serving. It is not a measurement of this kernel and is not cited here as its evidence.",
+    "int4_smallm.gemm_int4_b32_smallm is a GEMM for small row counts on a single projection, with split-K fused into the launch. It was measured at M=16 on the RTX 5090 class: it beats this package's bf16 dequant path on every attention shape. The single-scale control was not tested. The consumer's route to it is its default (auto) from experts4bit-qlora 0.36.2.",
+    "int4_b32.gemv_int4_b32_grouped is exact but slower than gemv_int4_b32, so use gemv_int4_b32. Each program loads one expert's weight slice once for up to GROUPED_MT_DEFAULT=4 of that expert's rows. Its output is torch.equal to gemv_int4_b32(..., fused_reduce=False). On the RTX 5090 it measured slower both on the recorded Qwen3-30B-A3B B=16 routing and at small row counts. Nothing in this package or the consumer routes to it. The wrapper refuses E > GROUPED_E_MAX=4095 because of the tiling's shared-memory histogram.",
+    "build_group_tiles_fused(..., rank=\"cumsum\", programs=P) is opt-in. It splits the cumsum tile table over P programs. Each program ranks and writes only its own experts' rows, so no row has two writers. programs=1 (the default) is the one-program kernel, launched as before. A test checks that P = 2, 3, 8 and 64 give the same integers (E = 40, 128 and 256; R from 1 to 1024), in the interpreter and compiled on an RTX A2000 (kernel/test_tile_table_programs_interp.py). Its speed has not been measured, and no default changes until experts4bit-qlora has measured it."
    ],
    "status": "measured-private"
   },
   {
    "id": "fp8-paged-attention-fp8-compute",
-   "problem": "A 4-bit MoE serving path needs a paged decode attention over an fp8 KV cache -- sliding windows, attention sinks, a custom scale, per-layer KV geometry -- computed with fp8 tensor-core dots on the cards that have them.",
+   "problem": "A 4-bit MoE serving path needs paged decode attention over an fp8 KV cache, with sliding windows, attention sinks, a custom scale and per-layer KV geometry. This path computes it with fp8 tensor-core dot products on the cards that have them.",
    "symptoms": [
     "FP8 paged attention for MoE serving",
     "fp8 KV cache decode kernel",
     "sliding window and attention sinks in paged decode",
     "fp8 compute mode paged attention sm_89 sm_120"
    ],
-   "solution": "fp8_kv quantises and appends KV blocks in e4m3 with per-(token, head) or grouped scales (the fused appends fp8_kv_append_t1 / fp8_kv_append_bt1 write quantize_kv_fp8's bytes exactly: one per-group helper, _e4m3_group, with an IEEE-rounded quotient, gated in fp32 on any CUDA card by test_group_math_is_the_reference_fp32_math -- e4b#771); fp8_paged_decode_attention is the paged decode kernel with sliding windows, sinks, custom scale and per-layer KV geometry, asserted against paged_attn_ref. With GNF4_ATTN_COMPUTE unset it selects the fp8 compute path wherever fp8_compute_unsupported returns None, an explicit request is never downgraded, and compute_counts records which path ran.",
+   "solution": "fp8_kv quantizes and appends KV blocks in e4m3, with one scale per (token, head) or grouped scales. The fused appends fp8_kv_append_t1 and fp8_kv_append_bt1 write exactly the bytes of quantize_kv_fp8. They share one per-group helper, _e4m3_group, and test_group_math_is_the_reference_fp32_math checks its math in fp32 on any CUDA card. fp8_paged_decode_attention is the paged decode kernel, with sliding windows, sinks, a custom scale and per-layer KV geometry. It is tested against paged_attn_ref. With GNF4_ATTN_COMPUTE unset, it selects the fp8 compute path wherever fp8_compute_unsupported returns None. An explicit request is never downgraded, and compute_counts records which path ran.",
    "modes": [
     "serving",
     "inference"
@@ -370,24 +370,24 @@
     "gnf4.serve.m3-defaults-on"
    ],
    "limitations": [
-    "One card class measured: both claims were run on the RTX 5090 (sm_120). The sm_89+ requirement is the kernel's precondition, not a measured statement about Ada or Hopper parts",
-    "Adds one e4m3 rounding on q and one on p, so its test bound is wider than the f32 path's (kernel/test_fp8_paged_attn.py)",
-    "pack_heads=True falls back to the split fp8 kernel with a one-time RuntimeWarning where the packed tile exceeds the card's shared memory",
-    "Served-path parity (Granite, gpt-oss, Gemma-4) is measured in experts4bit-qlora's private receipts; the evidence here is kernel-level parity against paged_attn_ref",
-    "KV budgets in docs/context-budgets.md are rung-one (A2000) numbers; pending rows must not be promoted"
+    "Measured on one class of card: both results were run on the RTX 5090 (sm_120). The sm_89+ requirement is the kernel's precondition, not a measured statement about Ada or Hopper parts.",
+    "The fp8 path adds one e4m3 rounding on q and one on p, so its test bound is wider than the f32 path's (kernel/test_fp8_paged_attn.py).",
+    "Where the packed tile exceeds the card's shared memory, pack_heads=True falls back to the split fp8 kernel with a one-time RuntimeWarning.",
+    "Parity on a served model (Granite, gpt-oss, Gemma-4) is measured in experts4bit-qlora, and those records are private. The evidence here is kernel-level parity against paged_attn_ref.",
+    "The KV budgets in docs/context-budgets.md are first-stage numbers, measured on an A2000. The pending rows in that file must not be quoted as results."
    ],
    "status": "supported"
   },
   {
    "id": "fp8-paged-attention-f32-compute",
-   "problem": "The same paged decode attention over the fp8 KV cache computed with f32 dots: the default on sm_80-sm_88 (no fp8 tensor-core dot), the fallback wherever the fp8 constraints fail with GNF4_ATTN_COMPUTE unset, and every explicit f32 request.",
+   "problem": "The same paged decode attention over the fp8 KV cache, computed with f32 dot products. It is the default on sm_80-sm_88 (no fp8 tensor-core dot), the fallback wherever the fp8 constraints fail with GNF4_ATTN_COMPUTE unset, and the path of every explicit f32 request.",
    "symptoms": [
     "fp8 paged attention on Ampere sm_80 sm_86",
     "GNF4_ATTN_COMPUTE=f32",
     "GNF4_ATTN_F32_PRECISION tf32 tf32x3 ieee",
     "grouped-nf4-gemm issue 319"
    ],
-   "solution": "fp8_paged_decode_attention with compute='f32' (or selected by the capability-conditional default) runs the split kernel, or the packed kernel with pack_heads=True, dequantising e4m3 in registers and accumulating in f32; it imports and launches on any sm_80+ card and is asserted against the same paged_attn_ref.",
+   "solution": "fp8_paged_decode_attention runs this path with compute='f32', or when the default selects it for the card's capability. It runs the split kernel, or the packed kernel with pack_heads=True. It dequantizes e4m3 in registers and accumulates in f32. It imports and launches on any sm_80+ card, and it is tested against the same paged_attn_ref.",
    "modes": [
     "serving",
     "inference"
@@ -437,15 +437,15 @@
     "gnf4.serve.f32-arms-ran-fp8"
    ],
    "limitations": [
-    "#319 is closed: its failures were the test's shape arms running the fp8 kernel on sm_89+ while judged at the f32 tolerance, never a defect in these kernels (claim gnf4.serve.f32-arms-ran-fp8); the earlier claim gnf4.open.f32-compute-modes-triton34 is retired",
-    "Measured on two cards (sm_86 and sm_120) on one torch/Triton pair; other pairs are unmeasured. The old advice to gate lanes with -k \"f8dot or pf8\" excluded exactly the mislabelled arms and should not be followed (docs/STATUS.md)",
-    "Explicit GNF4_ATTN_COMPUTE=f32 or compute='f32' selects this path on any card, sm_89+ included: the explicit request is honoured, never downgraded to fp8"
+    "Issue #319 is closed. Its failures were never a defect in these kernels: the test's shape cases ran the fp8 kernel on sm_89+ while judged at the f32 tolerance. The earlier open record for the f32 compute modes is retired.",
+    "Measured on two cards (sm_86 and sm_120) with one torch/Triton pair. Other pairs are unmeasured. Do not follow the old advice to filter tests with -k \"f8dot or pf8\": it excluded exactly the mislabelled cases (docs/STATUS.md).",
+    "An explicit GNF4_ATTN_COMPUTE=f32 or compute='f32' selects this path on any card, sm_89+ included. The explicit request is honored and never switched to fp8."
    ],
    "status": "supported"
   },
   {
    "id": "decode-glue-kernels",
-   "problem": "The non-GEMM part of a batch-1 decode step is a tail of small launches (RMSNorm, residual add, rotary, router softmax and top-k, activation, top-k combine, split-K reduce); fold each into one launch.",
+   "problem": "The non-GEMM part of a batch-1 decode step is a tail of small launches: RMSNorm, residual add, rotary, router softmax and top-k, activation, top-k combine and split-K reduce. These kernels fold each into one launch.",
    "symptoms": [
     "fused RMSNorm rotary router epilogue at batch 1",
     "decode glue kernels",
@@ -453,7 +453,7 @@
     "split-K reduce and bf16 cast in one launch",
     "cuBLAS GEMV leaves DRAM bandwidth unused on a dense bf16 projection at batch 1"
    ],
-   "solution": "int4_b32 carries the decode glue: rmsnorm_rows, rmsnorm_resid_rows, scaled_resid_add_rows, rope_norm_heads, rope_norm_qk (the query's and the key's in one launch), rope_heads, router_epilogue (softmax-then-top-k, or top-k on logits with an optional bias), swiglu_rows, combine_rows and reduce_partials; each has an in-tree parity test against a torch reference. On sm_90+ NVIDIA cards these kernels, the int4 decode GEMV and the activation quantise launch with programmatic dependent launch by default, for launches of at most 8 activation rows (GNF4_PDL, GNF4_PDL_MAX_ROWS; GNF4_PDL=0 turns it off): each waits for its predecessor before touching memory, so outputs are bitwise those with it off (kernel/test_pdl.py).",
+   "solution": "int4_b32 holds the decode glue kernels: rmsnorm_rows, rmsnorm_resid_rows, scaled_resid_add_rows, rope_norm_heads, rope_norm_qk (the query's and the key's in one launch), rope_heads, router_epilogue (softmax then top-k, or top-k on logits with an optional bias), swiglu_rows, combine_rows and reduce_partials. Each has a parity test in the repository against a torch reference. On sm_90+ NVIDIA cards, these kernels, the int4 decode GEMV and the activation quantize step launch with programmatic dependent launch by default, for launches of at most 8 activation rows (GNF4_PDL, GNF4_PDL_MAX_ROWS; GNF4_PDL=0 turns it off). Each launch waits for its predecessor before touching memory, so the outputs are bitwise the same as with it off (kernel/test_pdl.py).",
    "modes": [
     "serving",
     "inference"
@@ -514,19 +514,19 @@
     "gnf4.kernel.reduce-partials-slot-order.5090.2026-09-23"
    ],
    "limitations": [
-    "The composition timing and the paired perplexity deltas are measured-private (claim gnf4.serve.decode-glue-kernels): real runs through the consumer on the RTX 5090 whose receipts live in a private audit tree; what is checkable here is each kernel's parity test",
-    "int4_b32 imports triton at module level and is not importable without it",
-    "combine_rows and reduce_partials carry an accuracy contract, not a bitwise one: each is within the error bound of a correct fp32 summation in every census case on an RTX 5090, and neither is bitwise the torch chain it replaced (lane B393; gnf4.kernel.combine-rows-accuracy.5090.2026-09-23, gnf4.kernel.reduce-partials-slot-order.5090.2026-09-23); the kernel's output and torch's chain were each bit-identical on sm_86 and sm_120 at the census cases (corrected 2026-09-24)",
-    "GNF4_PDL is on by default, capped at 8 activation rows, since experts4bit-qlora lane P113 read CAP_DEFAULT on SC1's int4 serving configuration (e4b.serve.p113.gnf4-pdl-capped.qwen3-int4.5090.2026-10-04; uncapped it cost the 16-request step there, which is why the cap is the default); lane K28 read the mechanism on the decode chain (gnf4.kernel.k28-pdl-decode-chain.5090.2026-10-04); it is inert on CPU, under the interpreter, on ROCm and below sm_90, and its speed elsewhere is unread",
-    "dense_gemv.gemv_bf16_bw (lane K35) is experts4bit-qlora's P148 prototype kernel verbatim behind a frozen per-shape plan (any other shape runs the default plan, untimed): one activation row only (a multi-row call keeps cuBLAS), and it routes no model call by itself. Its tolerance contract against cuBLAS is checked on the card (kernel/test_dense_gemv.py); no speed is claimed here, because the consumer's served read is the timing of record",
-    "dense_gemv.gemv_i8_bw (lane K36) is experts4bit-qlora's P148 int8 prototype kernel verbatim, with its quantizer quantize_rows_int8 (symmetric per-row absmax, s = absmax / 127) verbatim, behind a frozen plan at Qwen3-30B-A3B's int8 lm_head shape (any other shape runs the default plan, untimed): one activation row only, int8 weights with an fp32 per-row scale, and it routes no model call by itself. Its tolerance contract against cuBLAS on the bf16 head is checked on the card (kernel/test_dense_gemv_i8.py); the int8 grid's effect on a model's quality is the consumer's ruling (experts4bit-qlora P150), and no speed is claimed here: the consumer's served read is the timing of record",
-    "dense_i8.linear_i8 (lane K37) is experts4bit-qlora's P149 prototype int8 kernels verbatim (a one-row GEMV and a 2-to-16-row small-M kernel) over K36's quantize_rows_int8 grid, re-exported, behind plans frozen at Mixtral-8x7B's attention projection shapes (any other shape runs the default plans, untimed): 1 to 16 activation rows only, int8 weights with an fp32 per-row scale, and it routes no model call by itself. Its tolerance contract against cuBLAS on the bf16 weights is checked on the card (kernel/test_dense_i8.py); the int8 grid's effect on a model's quality is the consumer's ruling (experts4bit-qlora P147), and its timing is the consumer's served read."
+    "The timing of the kernels used together and the paired perplexity differences are private results. They come from real runs through the consumer on the RTX 5090, and their records are not public. What you can check here is each kernel's parity test.",
+    "int4_b32 imports triton at module level, so it cannot be imported without triton.",
+    "combine_rows and reduce_partials have an accuracy contract, not a bitwise one. In every benchmark case on an RTX 5090, each is within the error bound of a correct fp32 summation. Neither is bitwise equal to the torch chain it replaced. At those cases, the kernel's output had the same bits on sm_86 as on sm_120, and so did torch's chain.",
+    "GNF4_PDL is on by default, capped at 8 activation rows. The cap is the default because, in experts4bit-qlora's int4 serving configuration, the uncapped setting cost time on the 16-request step. The mechanism was also measured on the decode chain. GNF4_PDL does nothing on CPU, under the interpreter, on ROCm and below sm_90. Its speed elsewhere has not been measured.",
+    "dense_gemv.gemv_bf16_bw is experts4bit-qlora's prototype kernel, copied unchanged, behind a frozen per-shape plan. Any other shape runs the default plan, which is untimed. It takes one activation row only (a multi-row call keeps cuBLAS), and it routes no model call by itself. Its tolerance contract against cuBLAS is checked on the card (kernel/test_dense_gemv.py). No speed is claimed here: the timing that counts is the consumer's served measurement.",
+    "dense_gemv.gemv_i8_bw is experts4bit-qlora's int8 prototype kernel, copied unchanged with its quantizer quantize_rows_int8 (symmetric per-row absmax, s = absmax / 127). Its plan is frozen at Qwen3-30B-A3B's int8 lm_head shape. Any other shape runs the default plan, which is untimed. It takes one activation row only, and it routes no model call by itself. Its tolerance contract against cuBLAS on the bf16 head is checked on the card (kernel/test_dense_gemv_i8.py). The int8 grid's effect on a model's quality is for the consumer to judge. No speed is claimed here: the timing that counts is the consumer's served measurement.",
+    "dense_i8.linear_i8 runs experts4bit-qlora's prototype int8 kernels, copied unchanged: a one-row GEMV and a kernel for 2 to 16 rows, on the quantize_rows_int8 grid of dense_gemv. Its plans are frozen at Mixtral-8x7B's attention projection shapes. Any other shape runs the default plans, which are untimed. It takes 1 to 16 activation rows only, and it routes no model call by itself. Its tolerance contract against cuBLAS on the bf16 weights is checked on the card (kernel/test_dense_i8.py). The int8 grid's effect on a model's quality is for the consumer to judge, and the timing is the consumer's served measurement."
    ],
    "status": "measured-private"
   },
   {
    "id": "stream-experts-from-host-or-nvme",
-   "problem": "The expert weights do not fit in VRAM, or not even in host RAM: stream them from pinned host memory or from an on-disk expert arena on NVMe.",
+   "problem": "The expert weights do not fit in VRAM, or not even in host RAM. Stream them from pinned host memory, or from an on-disk expert arena on NVMe.",
    "symptoms": [
     "stream MoE experts from host RAM",
     "NVMe expert arena",
@@ -534,7 +534,7 @@
     "pinned host memory expert tier",
     "serve a 235B MoE from host RAM"
    ],
-   "solution": "nvme_arena.bake / bake_expert_tensors relocate a checkpoint's expert tensors into a page-aligned arena with an index and manifest; nvme_bake_nf4.bake_nf4 quantises at bake; nvme_reader.ArenaReader reads it with O_DIRECT queues; nvme_residency.ColdTier and row_pool.RowPool hold the hot rows in pinned DRAM; arena_experts.ArenaExpertSource fetches per-layer fused stacks; mxfp4_residency serves native MXFP4 arenas.",
+   "solution": "nvme_arena.bake and bake_expert_tensors relocate a checkpoint's expert tensors into a page-aligned arena with an index and a manifest. nvme_bake_nf4.bake_nf4 quantizes at bake time. nvme_reader.ArenaReader reads the arena with O_DIRECT queues. nvme_residency.ColdTier and row_pool.RowPool hold the hot rows in pinned DRAM. arena_experts.ArenaExpertSource fetches the fused stacks of each layer. mxfp4_residency serves native MXFP4 arenas.",
    "modes": [
     "offload",
     "streaming",
@@ -602,23 +602,23 @@
     "gnf4.flagship.prefetch-closed-negative"
    ],
    "limitations": [
-    "NVMe is a batch tier: per-token latency is bounded by the device link (claim gnf4.nvme.tier-batch-only)",
-    "Expert prefetch closed negative over four arcs (claim gnf4.flagship.prefetch-closed-negative)",
-    "The cold-engine 'free floor' premise was refuted (claim gnf4.cold-engine.phase0-premise-refuted); read docs/INDEX.md before quoting any cold-engine number",
-    "This entry is the primitive layer (arena, reader, row tier, low-level residency); which bytes live where and the end-to-end run of a MoE larger than VRAM are experts4bit-qlora's pages run-moe-larger-than-vram (decision/router) and offload-moe-experts-to-cpu-or-nvme (model-level integration)"
+    "The NVMe path is a batch path. Per-token latency is bounded by the device link.",
+    "Expert prefetch gave a negative result. It was tried in four sets of experiments, and the work is closed.",
+    "The cold engine's 'free floor' premise was refuted. Read docs/INDEX.md before quoting any cold-engine number.",
+    "This entry is the primitive layer: the arena, the reader, the row store and low-level residency. Which bytes live where, and the end-to-end run of a MoE larger than VRAM, belong to experts4bit-qlora. See its pages run-moe-larger-than-vram (decision) and offload-moe-experts-to-cpu-or-nvme (model-level integration)."
    ],
    "status": "supported"
   },
   {
    "id": "verify-checkpoint-provenance",
-   "problem": "Prove that the quantised bytes a kernel serves are the checkpoint's released bytes, unchanged, before quoting any result.",
+   "problem": "Before quoting any result, prove that the quantized bytes a kernel serves are the checkpoint's released bytes, unchanged.",
    "symptoms": [
     "verify released checkpoint bytes were unchanged",
     "sha256 of gpt-oss MXFP4 blocks",
     "does my arena match the checkpoint",
     "provenance of quantized weights"
    ],
-   "solution": "mxfp4_loader.file_tensor_sha256 hashes a safetensors tensor's data-section bytes without loading or dequantising; provenance_table builds the per-tensor hash table for a snapshot; verify_arena_matches raises on any mismatch (a provenance failure is not a tolerance); nvme_arena.verify checks an arena against its source; python -m verify_provenance is the CLI.",
+   "solution": "mxfp4_loader.file_tensor_sha256 hashes the data-section bytes of a safetensors tensor without loading or dequantizing it. provenance_table builds the per-tensor hash table for a snapshot. verify_arena_matches raises on any mismatch: a provenance failure is never a matter of tolerance. nvme_arena.verify checks an arena against its source. python -m verify_provenance is the command-line tool.",
    "modes": [
     "verification"
    ],
@@ -668,8 +668,8 @@
     "gnf4.k3.oracle-exact"
    ],
    "limitations": [
-    "A quantize-at-bake arena (nvme_bake_nf4) is a documented two-hop transform: its manifest's bake_mode says it is bit-identical to the quantiser's output, not to a bf16 release",
-    "Making the verifier pass on non-matching bytes is the highest-severity class in SECURITY.md; report privately"
+    "An arena quantized at bake time (nvme_bake_nf4) is a documented two-step transform. Its manifest's bake_mode says it is bit-identical to the quantizer's output, not to a bf16 release.",
+    "A way to make the verifier pass on non-matching bytes is in the highest-severity class of SECURITY.md. Report it privately."
    ],
    "status": "supported"
   }

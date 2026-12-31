@@ -4,9 +4,11 @@
 
 Changes merged since the last release are one file each in [`changelog.d/`](changelog.d/); the release moves them into its section here. To add an entry, add `changelog.d/<pr-or-slug>.md`; never edit this section by hand.
 
-## 0.54.0 — 2026-12-25 — fused training on the RTX 5090, Triton 3.8 and 3.9, and second gradients
+## 0.54.0 — 2026-12-31 — fused training on the RTX 5090, Triton 3.8 and 3.9, and second gradients
 
 **0.54.0.** Faster fused NF4 training on an RTX 5090 without a setting, the launch shortcut on the Triton that a fresh install brings, and an error or the right number where second gradients were silently wrong. Upgrade if you train through the fused path, or give the CPU kernels `threads=` in a process that also uses PyTorch. Otherwise there is nothing to do. experts4bit-qlora's floor stays at 0.43.0.
+
+**Documentation.** The front page, the six guides under `docs/solutions/`, the feature descriptions in `docs/capabilities.json` and the prose of `docs/STATUS.md` are rewritten in plain language. Commands, code and measured numbers are unchanged.
 
 **What changes without a setting**
 
