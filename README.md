@@ -5,15 +5,23 @@
 [![PyPI](https://img.shields.io/pypi/v/grouped-nf4-gemm)](https://pypi.org/project/grouped-nf4-gemm/)
 [![CI](https://github.com/pjordanandrsn/grouped-nf4-gemm/actions/workflows/ci.yml/badge.svg)](https://github.com/pjordanandrsn/grouped-nf4-gemm/actions/workflows/ci.yml)
 
-**One GPU launch for the active experts. No full-size bf16 weight copies.**
+grouped-nf4-gemm is a set of GPU kernels for Mixture-of-Experts (MoE) models whose expert weights are stored in 4 bits.
+The kernels compute on the packed weights directly, for training and for inference.
+**In the fused kernels, one GPU launch covers the active experts, and no full-size bf16 copy of the weights is made.**
 
-Triton kernels for grouped **NF4 and native MXFP4** matrix multiplication, training gradients,
-INT4 decode, FP8 attention, and streaming expert weights from RAM or SSD.
-The packers, reference implementations, and byte-level checks ship alongside the kernels.
+The package holds Triton kernels for grouped **NF4 and native MXFP4** matrix multiplication, training gradients,
+INT4 decode and FP8 attention. It also streams expert weights from RAM or SSD.
+The packers, reference implementations and byte-level checks ship with the kernels.
 
-**Want to train a model? [Start with Loggetta](https://github.com/pjordanandrsn/loggetta).**
-It installs this package through the [experts4bit-qlora runtime](https://github.com/pjordanandrsn/experts4bit-qlora).
-Use grouped-nf4-gemm directly to build or tune a kernel integration.
+**Where to start**
+
+- **To train a model,** [start with Loggetta](https://github.com/pjordanandrsn/loggetta).
+  It installs this package through the [experts4bit-qlora runtime](https://github.com/pjordanandrsn/experts4bit-qlora).
+- **To load or serve a model,** start with experts4bit-qlora.
+- **To build or tune a kernel integration,** use grouped-nf4-gemm directly. It is a kernel package, not a serving engine.
+
+**What it needs.** The GPU kernels need Linux and an NVIDIA GPU of compute capability 8.0 or newer (sm_80+). The packers and byte-level checks work without CUDA.
+[Install](#install) lists the versions.
 
 > **Where it loses.** A per-expert baseline can be faster at small shapes and in some graphed decode workloads. With
 > weights already resident in bf16, Unsloth's H100 prefill kernel won by 2.6–5.3×. A faster kernel can leave training
@@ -23,8 +31,8 @@ Use grouped-nf4-gemm directly to build or tune a kernel integration.
 
 ![grouped-nf4-gemm against Unsloth's MoE kernel: faster decode with weights stored in 4-bit on RTX 4090 and H100; Unsloth faster at H100 prefill with weights resident in bf16. OLMoE QLoRA on real prose against this project's per-expert loop.](https://raw.githubusercontent.com/pjordanandrsn/grouped-nf4-gemm/main/docs/assets/speed-vs-unsloth-rtx4090-h100.svg)
 
-Measured on one RTX 4090 and one H100. The receipts record the GPU, torch and (for the Unsloth comparison) the NVIDIA
-driver; clock locking, ECC state and the Triton version were not recorded. [How these were measured](#what-is-measured).
+Measured on one RTX 4090 and one H100. Clock locking, ECC state and the Triton version were not recorded.
+See [How these were measured](#what-is-measured) for what each run did record.
 
 ## Install
 
@@ -32,21 +40,35 @@ driver; clock locking, ECC state and the Triton version were not recorded. [How 
 pip install grouped-nf4-gemm
 ```
 
-GPU kernels need **Linux, an NVIDIA sm_80+ GPU, torch ≥ 2.8 and Triton ≥ 3.4**.
-CI tests Python 3.11. CPU pack/decode and provenance tools work without CUDA;
-macOS and Windows are not exercised by CI. ROCm and XPU are port targets.
+The GPU kernels need **Linux, an NVIDIA sm_80+ GPU, torch ≥ 2.8 and Triton ≥ 3.4**.
+CI tests Python 3.11.
 
-**New in 0.52.0:** `build_group_tiles` keys its twin memo on the device and the current CUDA stream, and a graph
-capture neither reads nor fills it (#602): a caller that built tiles for the same sizes on two streams without
-ordering them could read a table before its upload landed. The grouped NF4 and MXFP4 GEMMs reach it when given host
-(list) group sizes on CUDA; tile values are unchanged, and the same-stream gate_up -> down twin still reuses its table.
-Also: `ColdTier` page-ins now equal misses, and the bucketed compact delta's backward frees its padded output grad
-before the block is rebuilt. No speed or memory number is claimed in this package.
-[Release notes](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/CHANGELOG.md)
+The CPU tools for packing, decoding and provenance checks work without CUDA.
+CI does not test macOS or Windows. The GPU kernels are CUDA-only; ROCm and XPU are port targets.
+
+**New in 0.54.0:**
+
+- **Fused forward on the RTX 5090.** At Qwen3-30B-A3B's expert shapes, it now cuts tiles of at most 64 rows.
+  With bf16 adapters, a training step took 0.958 of the time it took before at 4,096 tokens, and 0.921 at 2,048.
+  Set `GNF4_PREFILL_TILE_MAX=128` to turn this off.
+- **Less copying in big adapter calls.** An adapter call too big to pad no longer copies its whole block for every expert.
+  A pooled step took 0.456 of the time it took before at 4,096 tokens a micro-batch, and 0.752 at 2,048.
+  One micro-batch at a time is still faster there.
+- **Triton 3.8 and 3.9.** The training kernels skip Triton's per-call argument binding. This shortcut now also covers
+  Triton 3.8 and 3.9, the versions a fresh install brings. The results are the same, and each launch takes less host time.
+- **Decode once in long training calls (off by default).** `GNF4_DECODED_FROM_ROWS=on` decodes each expert once in long
+  training calls. Micro-batches of about 3,800 positions took 17 % less time.
+  This route rounds differently: gradients were about 7 % further from fp32.
+- **Second gradients.** Second gradients (`create_graph=True`) through fused training were wrong, and no error was raised.
+  Now they are right, or the call raises. Ordinary training never asks for one.
+
+Each time in this list was measured on one RTX 5090, for forward and backward without the optimizer update.
+0.53.0 was never published on PyPI; its changes are in this release too.
+See the [release notes](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/CHANGELOG.md) for details.
 
 ## Try it on your GPU
 
-From a checkout of this repository; about one minute, no model download:
+Run this from a checkout of this repository. It takes about one minute and downloads no model.
 
 ```bash
 pip install grouped-nf4-gemm bitsandbytes
@@ -54,10 +76,13 @@ python examples/dequant_tax.py
 ```
 
 The [example](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/examples/dequant_tax.py)
-compares packed compute with dequantize-then-GEMM at three workload sizes and prints a repeated-baseline control.
+compares compute on packed weights with dequantize-then-GEMM at three workload sizes.
+It also prints a control that repeats the baseline.
 On CPU it explains which GPU measurement is unavailable.
 
 ## Which entry point?
+
+Find your task in the left column. The right column names the function or setting to use, or the guide to read.
 
 | Task | API or guide |
 | :--- | :--- |
@@ -80,7 +105,7 @@ On CPU it explains which GPU measurement is unavailable.
 <details>
 <summary><strong>Try the packers and byte checks on CPU</strong></summary>
 
-These examples are executed by CI on Linux. They use pure PyTorch; the GPU kernels remain CUDA-only.
+CI runs these examples on Linux. They use only PyTorch; the GPU kernels remain CUDA-only.
 
 <!-- CPU-QUICKSTART-START -->
 **1. NF4 round-trip** — pack a weight, decode it back, check the error:
@@ -126,14 +151,14 @@ print("prov tamper detected:", file_tensor_sha256(path, "w") != tensor_sha256(t)
 os.remove(path)
 ```
 
-That's the same instrument the 144/144 training receipt used.
+The 144/144 hash check in the gpt-oss-120b training result used the same tool.
 <!-- CPU-QUICKSTART-END -->
 
 </details>
 
 ## What is measured
 
-Each result below is **confirmed** by a pre-registered run with public evidence.
+Each result in the table is **confirmed**: the test was written down before the run, and the evidence is public.
 CI checks the values against [claims.json](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/claims.json).
 
 | Experiment | Result | Tier | Claim ID |
@@ -149,11 +174,11 @@ CI checks the values against [claims.json](https://github.com/pjordanandrsn/grou
 <details>
 <summary>How these were measured</summary>
 
-- **Unsloth comparison:** same pod and process, three repetitions per GPU. The receipts record the GPU and compute capability, torch 2.8.0+cu128, the
+- **Unsloth comparison:** same pod and process, three repetitions per GPU. The result files record the GPU and compute capability, torch 2.8.0+cu128, the
   NVIDIA driver (570.195.03 on the RTX 4090, 580.159.03 on the H100), bitsandbytes 0.50.0, Unsloth 2026.8.15, and whether
-  Unsloth's TMA path was available (no on the RTX 4090, yes on the H100). [Receipts](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/bench/phase1/results/unsloth_h2h/)
-- **OLMoE training:** the receipts record the GPU, compute capability, VRAM, torch 2.8.0+cu128 and experts4bit-qlora
-  0.17.5 from published wheels; the grouped-nf4-gemm version was not recorded. [Receipts](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/bench/phase1/results/dequant_forward/leg-e2e/)
+  Unsloth's TMA path was available (no on the RTX 4090, yes on the H100). [Result files](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/bench/phase1/results/unsloth_h2h/)
+- **OLMoE training:** the result files record the GPU, compute capability, VRAM, torch 2.8.0+cu128 and experts4bit-qlora
+  0.17.5 from published wheels; the grouped-nf4-gemm version was not recorded. [Result files](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/bench/phase1/results/dequant_forward/leg-e2e/)
 - **Not recorded in either:** clock locking, ECC state, the Triton version.
 - **Analytic ceiling, not a measurement:** at the design stage, batch-1 decode was estimated memory-bound with a ceiling of
   about 8.1× over the two-pass dequant path ([phase 1 notes](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/bench/phase1/README.md)).
@@ -161,32 +186,44 @@ CI checks the values against [claims.json](https://github.com/pjordanandrsn/grou
 
 </details>
 
-The first comparator is this project's per-expert dequantize-to-bf16 loop, without CUDA graphs.
-The Unsloth row is a kernel comparison, not end-to-end training. The 120B row is an experiment
-using host memory; it does not mean the whole model fits in 9.82 GB or that Loggetta runs this path.
+The first row compares against this project's own per-expert loop, which dequantizes to bf16 and uses no CUDA graphs.
+The Unsloth row is a kernel comparison, not end-to-end training.
+The 120B row is an experiment that uses host memory.
+It does not mean the whole model fits in 9.82 GB, or that Loggetta runs this path.
 
 ## Where it loses
 
+These kernels are not always the faster choice.
+
 - **Small shapes and some graphed decode workloads:** a per-expert baseline can be faster.
 - **Weights already resident in bf16:** Unsloth's H100 prefill kernel won that comparison, by 2.6–5.3×.
-- **Kernel speed vs whole-model speed:** a faster kernel can leave training time unchanged.
-  The decoded training route stays opt-in: its end-to-end training-step read found no measurable saving.
+- **Kernel speed is not whole-model speed:** a faster kernel can leave training time unchanged. The decoded training route
+  (`GNF4_TRAIN_GEMM=decoded`) stays opt-in: measured over a whole training step, it saved no measurable time.
 
-Use the [current status](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/STATUS.md)
-to choose a route, and benchmark on real text rather than random token IDs.
+Use the [current status](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/STATUS.md) page
+to choose a route. Benchmark on real text, not on random token IDs.
 
 ## Documentation and machine-readable data
 
-[Task guides](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/SOLUTIONS.md) ·
-[Capabilities](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/capabilities.json) ·
-[Claims and evidence](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/claims.json) ·
-[Package compatibility](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/system-manifest.json) ·
-[Reproduce the benchmarks](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/REPRO.md) ·
-[llms.txt](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/llms.txt) ·
-[Contributing](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/AGENTS.md)
+**Documentation**
+
+- [Task guides](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/SOLUTIONS.md): one page per problem
+- [Kernel API](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/KERNEL_CONTRACT.md): layouts and signatures
+- [Current status](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/STATUS.md)
+- [Reproduce the benchmarks](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/REPRO.md)
+- [Release notes](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/CHANGELOG.md)
+- [Contributing](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/AGENTS.md)
+
+**Machine-readable data**
+
+- [Capabilities](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/capabilities.json): all supported entry points
+- [Results and evidence](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/claims.json)
+- [Package compatibility](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/system-manifest.json)
+- [llms.txt](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/llms.txt)
 
 ## License & attribution
 
-MIT. Developed with AI assistance under the author's direction and review;
-[attribution](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/ATTRIBUTION.md).
-For ports, integration, or research work: [jordananderson.work](https://jordananderson.work).
+grouped-nf4-gemm is released under the MIT license.
+It was developed with AI assistance, under the author's direction and review;
+see the [attribution](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/ATTRIBUTION.md) file.
+For ports, integration or research work, see [jordananderson.work](https://jordananderson.work).

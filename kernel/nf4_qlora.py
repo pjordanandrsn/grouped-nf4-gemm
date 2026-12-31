@@ -301,8 +301,9 @@ class FusedGroupedNf4(torch.autograd.Function):
         # at most DENSE_AUTO_MAX_GROUPS present groups, the fused kernel above that; `fused` / `grouped_mm` / `dense` force one, and
         # `decoded` (opt-in only: auto never takes it) is dequant_groups + one grouped bf16 GEMM launch per chunk of groups.
         # The choice is made here, per call, and remembered, so a backward never mixes routes.
-        from nf4_route import train_gemm_route
+        from nf4_route import route_by_rows, train_gemm_route
         ctx.route = train_gemm_route(a_cat.device, len(sizes))   # validates the value; raises on an unknown one
+        ctx.route = route_by_rows(ctx.route, len(sizes), a_cat.shape[0])      # GNF4_DECODED_FROM_ROWS, off by default
         if ctx.route == "grouped_mm":
             from nf4_route import grouped_mm_forward
             out = grouped_mm_forward(a_cat, packed, absmax, sizes, expert_ids)
@@ -310,8 +311,9 @@ class FusedGroupedNf4(torch.autograd.Function):
             from nf4_route import dense_forward
             out = dense_forward(a_cat, packed, absmax, sizes, expert_ids)
         elif ctx.route == "decoded":
-            from nf4_route import decoded_forward
-            out = decoded_forward(a_cat, packed, absmax, sizes, expert_ids)
+            from nf4_route import decoded_forward, decoded_tables
+            t = decoded_tables(sizes, expert_ids, a_cat.shape[0], a_cat.device)      # GNF4_ONE_UPLOAD, as below
+            out = decoded_forward(a_cat, packed, absmax, sizes if t is None else t, expert_ids)
         else:
             # GNF4_ONE_UPLOAD: the sizes with this grouping's tables from one upload, kept for the backward; None otherwise
             t = grouping_tables(sizes, expert_ids, packed.shape[1], packed.shape[2] * 2, a_cat.shape[0], a_cat.device)
@@ -356,6 +358,7 @@ class FusedGroupedNf4(torch.autograd.Function):
     @staticmethod
     def backward(ctx, grad_out: torch.Tensor):
         from nf4_grouped import dequant_ref, dgrad_4bit_grouped, dgrad_eligible, grouping_found, ONE_UPLOAD_STATS
+        from nf4_route import route_by_rows
 
         grad_a = None
         if ctx.needs_input_grad[0]:
@@ -396,17 +399,20 @@ class FusedGroupedNf4(torch.autograd.Function):
             # from being silently wrong.
             why = dgrad_eligible(grad_out, packed, absmax) if ctx.dgrad_kernel else "dgrad_kernel=False"
             if why is None:
-                if packed.device == grad_out.device and getattr(ctx, "route", "fused") == "grouped_mm":
+                # The forward's route. Asked by rows once more for a caller that sets the route itself (experts4bit-qlora's down_skip does,
+                # by train_gemm_route alone): the rule reads the sizes only, so the answer is the one the forward would have had.
+                route = route_by_rows(getattr(ctx, "route", "fused"), len(ctx.sizes), grad_out.shape[0])
+                if packed.device == grad_out.device and route == "grouped_mm":
                     from nf4_route import grouped_mm_dgrad
                     DGRAD_STATS["grouped_mm"] += 1
                     return ((grouped_mm_dgrad(grad_out, packed, absmax, ctx.sizes, ctx.expert_ids),) + (None,) * 6)
-                if packed.device == grad_out.device and getattr(ctx, "route", "fused") == "dense":
+                if packed.device == grad_out.device and route == "dense":
                     from nf4_route import dense_dgrad
                     DGRAD_STATS["dense"] += 1
                     return ((dense_dgrad(grad_out, packed, absmax, ctx.sizes, ctx.expert_ids),) + (None,) * 6)
                 if packed.device == grad_out.device:                       # the routes `decoded` and `fused`
                     _refuse_second_gradient(grad_out)
-                if packed.device == grad_out.device and getattr(ctx, "route", "fused") == "decoded":
+                if packed.device == grad_out.device and route == "decoded":
                     from nf4_route import decoded_dgrad
                     DGRAD_STATS["decoded"] += 1
                     return ((decoded_dgrad(grad_out, packed, absmax, ctx.sizes, ctx.expert_ids),) + (None,) * 6)

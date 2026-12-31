@@ -854,7 +854,7 @@ def build_group_tiles(sizes, block_m: int, device):
 
 # GNF4_ONE_UPLOAD (auto | 0 | 1, read at every call), where it is on: everything the frozen projection's launches and the adapters' plan read about
 # one grouping -- both tile tables, the expert ids, the row counts and the groups' starts -- is built with array operations and sent in
-# ONE upload, and a backward keeps what its forward made. Today that is five uploads and a Python walk per tile. The fused route only.
+# ONE upload, and a backward keeps what its forward made. Today that is five uploads and a Python walk per tile. The fused and the decoded route.
 # The upload goes through the pinned ring as every other: a slot is written again only after its copy has completed.
 # `auto`, the default, is on for the RTX 5090, the card it was timed on, and not while experts4bit-qlora's E4B_BACKWARD_INDEX_CACHE holds the
 # upload memo widened (its layer-major step with offloaded experts): that cache keeps a forward's uploads for the recompute, while this
@@ -923,10 +923,13 @@ def grouping_found(sizes, expert_ids, device):
     return found if ours else None
 
 
-def grouping_tables(sizes, expert_ids, N: int, K: int, rows: int, device):
+def grouping_tables(sizes, expert_ids, N: int, K: int, rows: int, device, one_height: int | None = None):
     """:class:`GroupingTables` for one training projection, or None: with the switch off, and for a call today's path must serve (sizes
     or ids that are not lists of plain ints, a group of no rows, one row a group, a capture, the pinned ring or the host reuse turned
-    off, more integers than a ring slot holds)."""
+    off, more integers than a ring slot holds).
+
+    ``one_height`` is the decoded route's (``nf4_route.decoded_tables``): one tile table of that height, which serves its forward and its
+    backward. ``config`` and ``backward`` are then None, so that a fused backward handed these tables builds its own."""
     on = _one_upload_enabled(device)
     if not on:
         return None
@@ -942,13 +945,13 @@ def grouping_tables(sizes, expert_ids, N: int, K: int, rows: int, device):
     if not served:
         ONE_UPLOAD_STATS["not_served"] += 1
         return None
-    block_m, config = _prefill_height(sizes, N, K, rows, device, counts), _dgrad_config(sizes)
+    block_m, config = (one_height, None) if one_height else (_prefill_height(sizes, N, K, rows, device, counts), _dgrad_config(sizes))
     if same and last.block_m == block_m and last.config == config:
         ONE_UPLOAD_STATS["found"] += 1
         return last
     counts, ids = np.array(sizes, dtype=np.int64) if counts is None else counts, np.array(expert_ids, dtype=np.int64)
     forward = _tile_table(counts, block_m)
-    backward = forward if config[0] == block_m else _tile_table(counts, config[0])
+    backward = forward if config is None or config[0] == block_m else _tile_table(counts, config[0])
     starts = np.zeros(len(sizes) + 1, dtype=np.int64)
     np.cumsum(counts, out=starts[1:])
     parts = [ids.view(np.int32), counts.view(np.int32), ids, starts, *forward]
@@ -968,7 +971,7 @@ def grouping_tables(sizes, expert_ids, N: int, K: int, rows: int, device):
     out = GroupingTables(sizes)
     out.expert_ids, out.context, out.block_m, out.config = list(expert_ids), context, block_m, config
     out.ids64, out.sizes64, out.ids, out.starts = views[0].view(torch.int64), views[1].view(torch.int64), views[2], views[3]
-    out.forward, out.backward = views[4:7], views[-3:]
+    out.forward, out.backward = views[4:7], None if config is None else views[-3:]
     ONE_UPLOAD_STATS["built"] += 1
     _GROUPING[0] = out
     return out
