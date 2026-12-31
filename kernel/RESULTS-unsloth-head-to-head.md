@@ -268,7 +268,7 @@ Property suite: **49 passed, 0 failed**.
 
 ---
 
-## The training axis — EXPLORATORY, and it reversed
+## The training axis — EXPLORATORY
 
 Registered in the base prereg as unable to change any verdict, and it does not.
 The forward verdict above is a **forward** result.
@@ -290,14 +290,19 @@ Corrected, H100, 16/16 cells, LoRA on both arms:
 | **T2** `u_4bit / g` — 4-bit training regime | **1.11×** | 0.48 – 1.65 (9/16 ≥ 1.0) |
 | **T3** `u_bf16 / g` — their ceiling | 0.72× | expected loss |
 
-All three land as registered. **`dgrad_4bit_grouped` is worth 1.84× and shipped
-OFF BY DEFAULT** — the default alone flipped this comparison from a loss (0.30×)
-to a win (1.11×). That default is now `True`.
+As medians over the 16 cells, all three land as registered. `dgrad_4bit_grouped`
+shipped off by default; that default is now `True`.
 
-**This leg is still exploratory and licenses no training claim.** Per-cell
-self-pair ran 0.618–1.088, so individual cells are VOID under amendment 2's own
-rule even though the median (0.996) is clean. A training claim needs its own
-confirmatory protocol and its own blind run.
+**Both corrections moved the ratio, not the default alone.** Run 3 read 0.30×.
+With LoRA on both arms and the old default, run 4 reads 0.45×, and with
+`dgrad_4bit_grouped` 1.11×. (The 0.45× divides two times of run 4 that were not
+taken next to each other.)
+
+**This leg is exploratory and licenses no training claim, a win included.**
+Amendment 2 voids what does not repeat within 0.97–1.03. Self-pairs ran
+0.618–1.088 with a clean median (0.996), and 7 of the 16 cells hold the band, six
+of them prefill. Counted afterwards, those seven put T2 at **0.95×**, 2 of 7 at 1.0
+or more. A training claim needs its own confirmatory protocol and its own blind run.
 
 **Where not to fight:** T3. In training the frozen weights are consumed by both
 the forward and the backward of one step, so a trainer with spare VRAM
