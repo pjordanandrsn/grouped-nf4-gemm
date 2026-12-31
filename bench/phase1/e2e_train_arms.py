@@ -385,11 +385,12 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--offload", type=int, default=1)
     # REAL TEXT IS THE DEFAULT (C5). Random ids are a fixture that flatters the
-    # dequant baseline by 1.6-1.7x on every matched pair, because MoE routing is
+    # dequant baseline (by 1.40-1.80x over the eight matched pairs measured,
+    # OLMoE-1B-7B at seq 512). MoE routing is
     # content-dependent: random ids hit FEWER experts (occupancy 0.875 vs 0.984)
     # and far more unevenly (cv 1.463 vs 0.687), so the baseline's python loop
-    # runs fewer iterations -- which is precisely the cost the fused path
-    # removes. They stay available for work that genuinely needs
+    # runs fewer iterations. The fused arms are slower on random ids too; why was
+    # not measured. They stay available for work that genuinely needs
     # content-independence, and `both` still runs the matched pair, but a run
     # that says nothing about its fixture now gets prose.
     ap.add_argument("--data", default="text", choices=["text", "random", "both"])
@@ -496,8 +497,8 @@ def main():
                    data_default="text (C5); random ids are opt-in",
                    clock_recovery_warm_s=a.warm_s,
                    random_id_understatement=(
-                       "1.6-1.7x on every matched pair — any table citing a "
-                       "random-id cell states this factor beside it"),
+                       "1.40-1.80x over eight matched pairs (OLMoE-1B-7B, seq 512) "
+                       "— any table citing a random-id cell says so beside it"),
                    cells={})
     dest = Path(a.out)
     dest.mkdir(parents=True, exist_ok=True)
@@ -591,8 +592,8 @@ def main():
             mode, ("%.4f" % sp) if sp else "n/a",
             ("%.3f" % rt["occupancy_median"]) if rt.get("occupancy_median") else "?",
             ("%.3f" % rt["cv_median"]) if rt.get("cv_median") else "?",
-            "   [RANDOM-ID FIXTURE: understates the fused advantage by "
-            "1.6-1.7x — state this factor beside any number below]"
+            "   [RANDOM-ID FIXTURE: understates the fused advantage, by "
+            "1.40-1.80x on OLMoE at seq 512 — say so beside any number below]"
             if mode == "random" else ""))
         for name, r in results.items():
             if "failed" in r:
